@@ -1,0 +1,155 @@
+/* style.css — SIM-SIRFAL Design System (Stitch Finora + UI/UX Pro Max) */
+:root {
+  --sirfal-primary: #14532D;
+  --sirfal-primary-dark: #003B1B;
+  --sirfal-accent: #16A34A;
+  --sirfal-mint: #DCFCE7;
+  --sirfal-shadow: 0 4px 20px -2px rgba(20, 83, 45, 0.06);
+  --sirfal-shadow-lg: 0 12px 32px -4px rgba(20, 83, 45, 0.12);
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  user-select: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Focus ring wajib WCAG AA (ui-ux-pro-max #1) */
+:focus-visible {
+  outline: 3px solid #2563EB;
+  outline-offset: 2px;
+}
+
+/* Kartu & Depth Finora */
+.sirfal-card {
+  background-color: #FFFFFF;
+  border-radius: 20px;
+  border: 1px solid rgba(203, 213, 225, 0.45);
+  box-shadow: var(--sirfal-shadow);
+  transition: transform 150ms ease-out, box-shadow 150ms ease-out;
+}
+.dark .sirfal-card {
+  background-color: #121D16;
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.35);
+}
+
+.sirfal-hero-card {
+  background: linear-gradient(135deg, #14532D 0%, #003B1B 100%);
+  color: #FFFFFF;
+  border-radius: 24px;
+  box-shadow: var(--sirfal-shadow-lg);
+}
+
+/* Tombol Pil Minimal Touch Target 44px */
+.btn-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 9999px;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: transform 120ms ease-out, background-color 150ms ease-out, filter 150ms ease-out;
+  user-select: none;
+}
+.btn-pill:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.btn-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background-color: #14532D;
+  color: #FFFFFF;
+}
+.btn-primary:hover:not(:disabled) {
+  background-color: #003B1B;
+}
+.dark .btn-primary {
+  background-color: #16A34A;
+  color: #FFFFFF;
+}
+
+.btn-emerald {
+  background-color: #16A34A;
+  color: #FFFFFF;
+}
+.btn-emerald:hover:not(:disabled) {
+  background-color: #15803D;
+}
+
+.btn-mint {
+  background-color: #DCFCE7;
+  color: #14532D;
+}
+.btn-mint:hover:not(:disabled) {
+  background-color: #BBF7D0;
+}
+.dark .btn-mint {
+  background-color: #1E3A2A;
+  color: #86EFAC;
+}
+
+.btn-outline {
+  background-color: #FFFFFF;
+  color: #0F172A;
+  border: 1px solid #CBD5E1;
+}
+.btn-outline:hover:not(:disabled) {
+  background-color: #F0F7F3;
+}
+.dark .btn-outline {
+  background-color: #17241C;
+  color: #F1F5F9;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Mobile Safe Area Bottom Bar */
+.mobile-bottom-nav {
+  padding-bottom: max(8px, env(safe-area-inset-bottom, 8px));
+}
+
+/* Smooth page enter (150ms instan tanpa lag) */
+@keyframes viewFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.view-enter {
+  animation: viewFadeIn 150ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-enter, .sirfal-card, .btn-pill {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Custom scrollbar halus */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.35); border-radius: 9999px; }
+
+/* Print Mode untuk Rapor, Kartu Ujian, & Laporan */
+@media print {
+  aside, header, .no-print, .mobile-bottom-nav { display: none !important; }
+  body { background: #FFFFFF !important; color: #000000 !important; }
+  .sirfal-card { box-shadow: none !important; border: 1px solid #CBD5E1 !important; }
+}
