@@ -99,6 +99,7 @@
     }
     var res = await fetch(gasUrl, {
       method: 'POST',
+      redirect: 'follow',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // WAJIB text/plain agar bebas CORS preflight
       body: JSON.stringify({ action: action, data: data || {}, token: getToken() })
     });
@@ -210,6 +211,7 @@
       return {
         settings: {
           nama_madrasah: 'MTs Siraj Al-Falah',
+          subjudul_portal: 'Portal Resmi & SIM-SIRFAL',
           npsn: '20192837',
           alamat: 'Jl. Pendidikan Islam No. 45, Kota Nusantara',
           telepon: '(021) 8890-4412',
@@ -221,12 +223,45 @@
           hero_subjudul: 'Madrasah modern dengan kurikulum terpadu, pembinaan tahfidz, riset sains, dan keterbukaan informasi akademik serta keuangan langsung bagi orang tua.',
           hero_cta_daftar: 'Daftar PPDB 2026/2027',
           hero_cta_masuk: 'Masuk Portal',
+          eko_badge: 'Ekosistem Digital Madrasah',
+          eko_label: 'Transparansi Akademik & Keuangan',
+          eko_judul: 'Satu Portal 16 Peran Stakeholder',
+          eko_fitur_1_judul: 'Presensi & WA', eko_fitur_1_desc: 'Notifikasi real-time ke wali',
+          eko_fitur_2_judul: 'SPP & Kwitansi QR', eko_fitur_2_desc: 'Verifikasi HMAC anti-palsu',
+          eko_fitur_3_judul: 'E-Raport & LMS', eko_fitur_3_desc: 'Nilai, tugas & ujian CBT',
+          eko_fitur_4_judul: 'Laporan Dana BOS', eko_fitur_4_desc: 'Siap diaudit Excel/Word/PDF',
+          profil_1_judul: 'Kurikulum Terpadu', profil_1_isi: "Memadukan Kurikulum Nasional, Diniyah, dan program Tahfidz Al-Qur'an bersanad.",
+          profil_2_judul: 'Keuangan Transparan', profil_2_isi: 'Wali murid bebas mengecek tagihan SPP, unggah bukti, dan unduh kwitansi PDF ber-QR kapan saja.',
+          profil_3_judul: 'Pantau Kehadiran & Nilai', profil_3_isi: 'Presensi siswa, pengajuan izin digital, ekstrakurikuler, hingga E-Raport dalam satu portal.',
+          ppdb_banner_judul: 'Penerimaan Peserta Didik Baru Telah Dibuka',
+          ppdb_banner_subjudul: 'Daftar secara daring dari rumah, dapatkan nomor pendaftaran otomatis, dan pantau status verifikasi berkas secara real-time.',
+          footer_teks: '© 2026 MTs Siraj Al-Falah • Ditenagai SIM-SIRFAL (Google Apps Script + GitHub Pages)',
           ppdb_aktif: 'Ya',
           ppdb_kuota: '250',
           ppdb_tanggal_buka: '2026-11-01',
           ppdb_tanggal_tutup: '2027-03-31',
-          notif_wa_aktif: 'Ya'
+          notif_wa_aktif: 'Ya',
+          fitur_lms: 'Ya', fitur_cbt: 'Ya', fitur_ppdb: 'Ya', fitur_tabungan: 'Ya',
+          fitur_bos: 'Ya', fitur_bk: 'Ya', fitur_ekskul: 'Ya', fitur_perpus: 'Ya', fitur_presensi_gps: 'Ya'
         },
+        Bank_Soal: [
+          { SoalID: 'SOL-0001', MapelID: 'MPL-0001', NamaMapel: 'Matematika', Tingkat: '8', Kategori: 'Pilihan Ganda', Pertanyaan: 'Himpunan penyelesaian dari 2x + y = 7 dan x - y = 2 adalah...', OpsiA: '{(3, 1)}', OpsiB: '{(2, 3)}', OpsiC: '{(1, 5)}', OpsiD: '{(4, 2)}', KunciJawaban: 'A', Bobot: 10 }
+        ],
+        Perpustakaan_Buku: [
+          { BukuID: 'BKU-0001', KodeBuku: 'PAI-001', Judul: 'Bulughul Maram Min Adillatil Ahkam', Pengarang: 'Ibnu Hajar Al-Asqalani', Penerbit: 'Darul Kutub', Kategori: 'Kitab & Fiqih', Stok: 30, Tersedia: 28, Rak: 'A-01' },
+          { BukuID: 'BKU-0002', KodeBuku: 'MTK-008', Judul: 'Matematika MTs Kelas VIII', Pengarang: 'Kemenag RI', Penerbit: 'Kemenag', Kategori: 'Buku Paket', Stok: 120, Tersedia: 118, Rak: 'B-02' }
+        ],
+        Perpustakaan_Pinjam: [
+          { PinjamID: 'PJM-0001', BukuID: 'BKU-0001', JudulBuku: 'Bulughul Maram Min Adillatil Ahkam', SiswaID: 'SIS-0001', NamaSiswa: 'Aisyah Putri Rahmawati', TanggalPinjam: t, TanggalKembaliRencana: t, Status: 'Dipinjam' }
+        ],
+        Kalender_Kegiatan: [
+          { KalenderID: 'KLN-0001', TanggalMulai: t, TanggalSelesai: t, Judul: 'Penilaian Akhir Semester (PAS) Ganjil', Kategori: 'Akademik', Lokasi: 'Lab CBT & Ruang Kelas', Keterangan: 'Wajib membawa kartu ujian CBT.', Dipublikasikan: 'Ya' },
+          { KalenderID: 'KLN-0002', TanggalMulai: '2026-12-22', TanggalSelesai: '2026-12-22', Judul: 'Pembagian E-Raport & Pertemuan Wali Murid', Kategori: 'Kesiswaan', Lokasi: 'Aula Madrasah', Keterangan: 'Orang tua/wali hadir pukul 08.00 WIB.', Dipublikasikan: 'Ya' }
+        ],
+        Galeri_Foto: [
+          { GaleriID: 'GLR-0001', Judul: 'Wisuda Tahfidz Angkatan ke-12', Kategori: 'Keagamaan', Deskripsi: 'Prosesi wisuda 45 hafidz Juz 30 & Juz 29.', GambarURL: '', Tanggal: t, Dipublikasikan: 'Ya' },
+          { GaleriID: 'GLR-0002', Judul: 'Tim Riset Sains Juara 1 OSM Provinsi', Kategori: 'Prestasi', Deskripsi: 'Penyerahan piala Olimpiade Sains Madrasah.', GambarURL: '', Tanggal: t, Dipublikasikan: 'Ya' }
+        ],
         Tahun_Akademik: [{ TahunAkademikID: 'TA-0001', NamaTahun: '2026/2027', Semester: 'Ganjil', Aktif: 'Ya', TanggalMulai: '2026-07-13', TanggalSelesai: '2026-12-20' }],
         Kelas: [
           { KelasID: 'KLS-0001', NamaKelas: 'VII-A', Tingkat: '7', WaliKelasID: 'GRU-0003', NamaWaliKelas: 'Ustadzah Siti Aminah, S.Pd.', Kapasitas: 36, Ruangan: 'R.101' },
@@ -412,12 +447,31 @@
       switch (action) {
         case 'auth.config':
           return ok({ appName: 'SIM-SIRFAL', orgName: db.settings.nama_madrasah, googleLoginEnabled: false, demoMode: true });
-        case 'auth.emergency':
-        case 'auth.google': {
+        case 'auth.login':
+        case 'auth.emergency': {
+          var tipe = p.tipe || 'admin';
+          var idf = String(p.identifier || p.username || '').trim();
+          if (tipe === 'guru') {
+            var gr = db.Guru_Staff.filter(function (g) { return g.GuruID.toUpperCase() === idf.toUpperCase() || g.NIP === idf; })[0];
+            if (!gr) return fail('Kode Pegawai / NIP "' + idf + '" tidak ditemukan. Contoh pratinjau: GRU-0001 atau GRU-0003.');
+            var rg = p.roleKode || gr.RoleKode || 'GURU';
+            return ok({ token: 'demo-' + gr.GuruID, user: { email: gr.Email, nama: gr.NamaLengkap, kodePegawai: gr.GuruID, role: rg, baseRole: gr.RoleKode || 'GURU', roleNama: rg, refId: gr.GuruID } }, 'Selamat datang, ' + gr.NamaLengkap);
+          }
+          if (tipe === 'siswa') {
+            var sw = db.Siswa.filter(function (s) { return s.NISN === idf || s.NIS === idf; })[0];
+            if (!sw) return fail('NISN "' + idf + '" tidak ditemukan. Contoh pratinjau: 0112345671.');
+            var rs = (p.roleKode === 'ORTU') ? 'ORTU' : 'SISWA';
+            var nm = rs === 'ORTU' ? ('Wali dari ' + sw.NamaLengkap) : sw.NamaLengkap;
+            return ok({ token: 'demo-' + sw.SiswaID, user: { email: sw.EmailWali || 'siswa@sirajalfalah.sch.id', nama: nm, nisn: sw.NISN, role: rs, baseRole: rs, roleNama: rs, refId: sw.SiswaID } }, 'Selamat datang, ' + nm);
+          }
           var role = p.roleKode || 'SUPERADMIN';
-          var usr = { email: p.username || 'admin@sirajalfalah.sch.id', nama: 'Ustadz Ahmad Fauzi (' + role + ')', role: role, baseRole: 'SUPERADMIN', roleNama: role, refId: role === 'ORTU' || role === 'SISWA' ? 'SIS-0001' : 'GRU-0001' };
+          var usr = { email: idf || 'admin@sirajalfalah.sch.id', nama: 'Ustadz Ahmad Fauzi (' + role + ')', role: role, baseRole: 'SUPERADMIN', roleNama: role, refId: role === 'ORTU' || role === 'SISWA' ? 'SIS-0001' : 'GRU-0001', darurat: true };
           return ok({ token: 'demo-token-' + role, user: usr }, 'Masuk berhasil (Mode Pratinjau Lokal).');
         }
+        case 'auth.activate':
+          return ok(null, 'Akun berhasil diaktivasi (Mode Pratinjau). Silakan langsung masuk!');
+        case 'auth.resetUserPass':
+          return ok(null, 'Kata sandi pengguna ' + (p.refId || '') + ' berhasil diperbarui.');
         case 'auth.switchRole': {
           var nu = Object.assign({}, u, { role: p.roleKode, roleNama: p.roleKode, refId: (p.roleKode === 'ORTU' || p.roleKode === 'SISWA') ? 'SIS-0001' : 'GRU-0001' });
           return ok({ token: 'demo-token-' + p.roleKode, user: nu }, 'Berpindah peran ke ' + p.roleKode);
@@ -427,7 +481,9 @@
             settings: db.settings,
             stats: { siswaAktif: 1228, guruTersertifikasi: 86, pendaftarPpdb: db.SPMB.length + 183, kuotaPpdb: Number(db.settings.ppdb_kuota || 250) },
             artikel: db.Artikel,
-            pengumuman: db.Pengumuman
+            pengumuman: db.Pengumuman,
+            galeri: db.Galeri_Foto || [],
+            kalender: db.Kalender_Kegiatan || []
           });
         case 'public.ppdbSubmit': {
           var no = 'SPMB-2026-' + String(db.SPMB.length + 1).padStart(4, '0');
@@ -459,11 +515,35 @@
           var tn = mapT[p.entity];
           if (!tn) return ok(p.row);
           var r = Object.assign({}, p.row);
+          delete r.PasswordBaru;
           var pk = Object.keys(db[tn][0] || { ID: '' })[0];
           if (!r[pk]) { r[pk] = tn.slice(0, 3).toUpperCase() + '-' + String(db[tn].length + 1).padStart(4, '0'); db[tn].push(r); }
           else { db[tn] = db[tn].map(function (x) { return x[pk] === r[pk] ? r : x; }); }
           saveDb(db);
           return ok(r, 'Data tersimpan.');
+        }
+        case 'master.delete': {
+          var mapTd = { siswa: 'Siswa', guru: 'Guru_Staff', kelas: 'Kelas', mapel: 'Mapel', jadwal: 'Jadwal', tahun_akademik: 'Tahun_Akademik', tarif: 'Tarif', ekskul: 'Ekskul' };
+          var tnd = mapTd[p.entity];
+          if (!tnd) return fail('Entitas tidak dikenal.');
+          var pkd = Object.keys(db[tnd][0] || { ID: '' })[0];
+          db[tnd] = db[tnd].filter(function (x) { return String(x[pkd]) !== String(p.id); });
+          saveDb(db);
+          return ok(null, 'Data berhasil dihapus.');
+        }
+        case 'master.importBatch': {
+          var mapTi = { siswa: 'Siswa', guru: 'Guru_Staff', kelas: 'Kelas', mapel: 'Mapel', jadwal: 'Jadwal' };
+          var tni = mapTi[p.entity];
+          if (!tni) return fail('Entitas tidak dikenal.');
+          var pki = Object.keys(db[tni][0] || { ID: '' })[0];
+          var rowsIn = Array.isArray(p.rows) ? p.rows : [];
+          rowsIn.forEach(function (item, idx) {
+            var cp = Object.assign({}, item);
+            if (!cp[pki]) cp[pki] = tni.slice(0, 3).toUpperCase() + '-' + String(Date.now()).slice(-4) + idx;
+            db[tni].push(cp);
+          });
+          saveDb(db);
+          return ok({ inserted: rowsIn.length, skipped: 0 }, rowsIn.length + ' baris berhasil diimpor.');
         }
         case 'presensi.list':
           return ok(p.tipe === 'guru' ? db.Presensi_Guru : db.Presensi_Siswa);
@@ -663,6 +743,59 @@
           Object.assign(db.settings, p.settings || p);
           saveDb(db); return ok(db.settings, 'Pengaturan landing page disimpan.');
         }
+        case 'cbt.bankList': return ok(db.Bank_Soal || []);
+        case 'cbt.bankSave': {
+          var bs = Object.assign({ SoalID: 'SOL-' + Date.now() }, p.row || p);
+          db.Bank_Soal = db.Bank_Soal || [];
+          var idxBs = db.Bank_Soal.findIndex(function (x) { return x.SoalID === bs.SoalID; });
+          if (idxBs > -1) db.Bank_Soal[idxBs] = bs; else db.Bank_Soal.unshift(bs);
+          saveDb(db); return ok(bs, 'Soal disimpan ke Bank Soal.');
+        }
+        case 'cbt.bankDelete': {
+          db.Bank_Soal = (db.Bank_Soal || []).filter(function (x) { return x.SoalID !== p.SoalID; });
+          saveDb(db); return ok(null, 'Soal dihapus.');
+        }
+        case 'perpus.list': return ok({ buku: db.Perpustakaan_Buku || [], pinjam: db.Perpustakaan_Pinjam || [] });
+        case 'perpus.saveBuku': {
+          var bk = Object.assign({ BukuID: 'BKU-' + Date.now(), Tersedia: (p.row && p.row.Stok) || 1 }, p.row || p);
+          db.Perpustakaan_Buku = db.Perpustakaan_Buku || [];
+          var idxBk = db.Perpustakaan_Buku.findIndex(function (x) { return x.BukuID === bk.BukuID; });
+          if (idxBk > -1) db.Perpustakaan_Buku[idxBk] = bk; else db.Perpustakaan_Buku.unshift(bk);
+          saveDb(db); return ok(bk, 'Data buku disimpan.');
+        }
+        case 'perpus.pinjam': {
+          var pj = { PinjamID: 'PJM-' + Date.now(), BukuID: p.BukuID, JudulBuku: p.JudulBuku || p.BukuID, SiswaID: p.SiswaID, NamaSiswa: p.NamaSiswa || p.SiswaID, TanggalPinjam: today(), TanggalKembaliRencana: p.TanggalKembaliRencana || today(), Status: 'Dipinjam' };
+          db.Perpustakaan_Pinjam = db.Perpustakaan_Pinjam || [];
+          db.Perpustakaan_Pinjam.unshift(pj); saveDb(db); return ok(pj, 'Peminjaman dicatat.');
+        }
+        case 'perpus.kembali': {
+          db.Perpustakaan_Pinjam = (db.Perpustakaan_Pinjam || []).map(function (x) { return x.PinjamID === p.PinjamID ? Object.assign({}, x, { Status: 'Dikembalikan', TanggalKembaliAktual: today() }) : x; });
+          saveDb(db); return ok(null, 'Buku dikembalikan.');
+        }
+        case 'kalender.list': return ok(db.Kalender_Kegiatan || []);
+        case 'kalender.save': {
+          var kl = Object.assign({ KalenderID: 'KLN-' + Date.now(), Dipublikasikan: 'Ya' }, p.row || p);
+          db.Kalender_Kegiatan = db.Kalender_Kegiatan || [];
+          var idxKl = db.Kalender_Kegiatan.findIndex(function (x) { return x.KalenderID === kl.KalenderID; });
+          if (idxKl > -1) db.Kalender_Kegiatan[idxKl] = kl; else db.Kalender_Kegiatan.unshift(kl);
+          saveDb(db); return ok(kl, 'Kegiatan kalender disimpan.');
+        }
+        case 'kalender.delete': {
+          db.Kalender_Kegiatan = (db.Kalender_Kegiatan || []).filter(function (x) { return x.KalenderID !== p.KalenderID; });
+          saveDb(db); return ok(null, 'Kegiatan dihapus.');
+        }
+        case 'galeri.list': return ok(db.Galeri_Foto || []);
+        case 'galeri.save': {
+          var gl = Object.assign({ GaleriID: 'GLR-' + Date.now(), Tanggal: today(), Dipublikasikan: 'Ya' }, p.row || p);
+          db.Galeri_Foto = db.Galeri_Foto || [];
+          var idxGl = db.Galeri_Foto.findIndex(function (x) { return x.GaleriID === gl.GaleriID; });
+          if (idxGl > -1) db.Galeri_Foto[idxGl] = gl; else db.Galeri_Foto.unshift(gl);
+          saveDb(db); return ok(gl, 'Foto galeri disimpan.');
+        }
+        case 'galeri.delete': {
+          db.Galeri_Foto = (db.Galeri_Foto || []).filter(function (x) { return x.GaleriID !== p.GaleriID; });
+          saveDb(db); return ok(null, 'Foto galeri dihapus.');
+        }
         case 'system.rolesList':
           return ok({ roles: [], hakAkses: [], definisiStandar: global.Auth ? global.Auth.ALL_ROLES : [] });
         case 'system.secretsList':
@@ -671,8 +804,8 @@
             spreadsheetId: 'DEMO-SHEET-ID',
             rootFolderId: 'DEMO-DRIVE-FOLDER',
             secrets: [
-              { key: 'GOOGLE_CLIENT_ID', ada: false, masked: '' },
               { key: 'FONNTE_TOKEN', ada: true, masked: 'fnt_••••••92x' },
+              { key: 'WA_GATEWAY_URL', ada: true, masked: 'http••••••end' },
               { key: 'QR_SECRET', ada: true, masked: 'qr_s••••••a7B' },
               { key: 'SUPABASE_URL', ada: false, masked: '' },
               { key: 'SUPABASE_SERVICE_KEY', ada: false, masked: '' }

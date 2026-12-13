@@ -123,12 +123,12 @@
 
         /* Quick Actions Grid (Mobile & Desktop) */
         '<section class="grid grid-cols-4 sm:grid-cols-6 gap-2 sm:gap-4">' +
-          quickAction('qr_code_scanner', 'Presensi', 'app/presensi') +
-          quickAction('payments', 'Tagihan SPP', 'app/keuangan') +
-          quickAction('event_available', 'Izin', 'app/presensi') +
-          quickAction('school', 'E-Raport', 'app/akademik') +
-          quickAction('diversity_3', 'Ekskul & BK', 'app/kesiswaan') +
-          quickAction('how_to_reg', 'PPDB', 'app/ppdb') +
+          quickAction('qr_code_scanner', 'Presensi', 'app/kesiswaan/presensi_siswa') +
+          quickAction('payments', 'Tagihan SPP', 'app/keuangan/pembayaran') +
+          quickAction('event_available', 'Izin', 'app/kesiswaan/presensi_siswa') +
+          quickAction('school', 'E-Raport', 'app/akademik/nilai') +
+          quickAction('diversity_3', 'Ekstrakurikuler', 'app/akademik/ekskul') +
+          quickAction('how_to_reg', 'PPDB', 'app/kesiswaan/ppdb') +
         '</section>' +
 
         /* Row 2: Grafik Batang + Donut Chart */

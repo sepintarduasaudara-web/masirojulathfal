@@ -1,16 +1,14 @@
 /**
- * app.js — Router SPA Instan, Komponen UI Global, Shell Responsif (Sidebar Desktop + Bottom Tab Mobile),
- * Theme Toggle, dan Registrasi PWA Service Worker.
+ * app.js — Router SPA Instan, Struktur Menu Hierarki (Induk + Submenu di bawahnya),
+ * Shell Responsif Chrome Android & Desktop, serta PWA Service Worker.
  */
 (function (global) {
   'use strict';
 
   var _currentRoute = 'landing';
   var _bootData = null;
+  var _expandedGroup = 'master';
 
-  /* ==========================================================================
-   * 1. KOMPONEN UI GLOBAL (Toast, Modal, Tabel Responsif -> Kartu Mobile)
-   * ========================================================================== */
   function esc(str) {
     return String(str === undefined || str === null ? '' : str)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -35,7 +33,7 @@
     if (!root) return;
     root.innerHTML =
       '<div id="sirfal-modal-backdrop" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">' +
-        '<div role="dialog" aria-modal="true" class="w-full max-w-xl rounded-3xl bg-white dark:bg-dark-surface p-6 shadow-2xl border border-slate-200/60 dark:border-white/10 max-h-[90vh] overflow-y-auto">' +
+        '<div role="dialog" aria-modal="true" class="w-full max-w-xl rounded-3xl bg-white dark:bg-dark-surface p-5 sm:p-6 shadow-2xl border border-slate-200/60 dark:border-white/10 max-h-[88dvh] overflow-y-auto">' +
           '<div class="flex items-center justify-between gap-3 mb-4">' +
             '<h3 class="font-headline font-bold text-lg text-slate-900 dark:text-white">' + esc(title) + '</h3>' +
             '<button type="button" onclick="UI.closeModal()" aria-label="Tutup jendela" class="w-10 h-10 rounded-full hover:bg-slate-100 dark:hover:bg-dark-surface-2 flex items-center justify-center"><span class="material-symbols-outlined">close</span></button>' +
@@ -56,9 +54,9 @@
   function statusBadge(status) {
     var s = String(status || '-');
     var cls = 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200';
-    if (/^(Lunas|Hadir|Aktif|Disetujui|Disahkan|Terverifikasi|Selesai|Lulus|OK)$/i.test(s)) {
+    if (/^(Lunas|Hadir|Aktif|Disetujui|Disahkan|Terverifikasi|Selesai|Lulus|OK|Dikembalikan)$/i.test(s)) {
       cls = 'bg-mint-surface text-on-mint-surface dark:bg-emerald-950 dark:text-emerald-300';
-    } else if (/^(Menunggu|Menunggu Verifikasi|Menunggu Supervisi|Izin|Sakit|Pembinaan|SP 1|Perlu Perbaikan|Berjalan)$/i.test(s)) {
+    } else if (/^(Menunggu|Menunggu Verifikasi|Menunggu Supervisi|Izin|Sakit|Pembinaan|SP 1|Perlu Perbaikan|Berjalan|Dipinjam)$/i.test(s)) {
       cls = 'bg-warning-bg text-amber-900 dark:bg-amber-950 dark:text-amber-300';
     } else if (/^(Terlambat|Alfa|Ditolak|Tidak Lulus|SP 2|SP 3|Di Luar Radius)$/i.test(s)) {
       cls = 'bg-danger-bg text-danger dark:bg-red-950 dark:text-red-300';
@@ -68,9 +66,6 @@
     return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ' + cls + '">' + esc(s) + '</span>';
   }
 
-  /**
-   * Tabel Desktop + Daftar Kartu Mobile Otomatis (PRD Bagian 7)
-   */
   function responsiveTable(rows, cols) {
     if (!rows || !rows.length) {
       return '<p class="text-sm text-slate-500 py-6 text-center">Belum ada data untuk ditampilkan.</p>';
@@ -123,7 +118,7 @@
   };
 
   /* ==========================================================================
-   * 2. SHELL APLIKASI TERINTEGRASI & ROUTER SPA INSTAN (0ms CLICK)
+   * 2. ROUTER HASH (#app/group/submenu) & SHELL HIERARKI MENU
    * ========================================================================== */
   function navigate(route) {
     global.location.hash = '#' + route;
@@ -136,38 +131,79 @@
     if (h === 'ppdb') return { route: 'ppdb', param: 'daftar' };
     if (h === 'ppdb-cek') return { route: 'ppdb', param: 'cek' };
     if (h === 'login' || h === 'darurat') return { route: 'login', param: '' };
-    if (h.indexOf('app/') === 0) return { route: 'app', param: h.slice(4) || 'dashboard' };
-    if (h === 'app') return { route: 'app', param: 'dashboard' };
+    if (h === 'app' || h.indexOf('app/') === 0) {
+      var parts = h.slice(4).split('/').filter(Boolean);
+      var grp = parts[0] || 'dashboard';
+      var sub = parts[1] || '';
+      // Kompatibilitas link singkat lama (mis. #app/presensi -> #app/kesiswaan/presensi_siswa)
+      if (grp === 'presensi') { grp = 'kesiswaan'; sub = 'presensi_siswa'; }
+      if (grp === 'ppdb') { grp = 'kesiswaan'; sub = 'ppdb'; }
+      if (grp === 'pengaturan') { grp = 'sistem'; sub = 'database'; }
+      return { route: 'app', group: grp, sub: sub };
+    }
     return { route: 'landing', param: '' };
   }
 
-  function renderAppShell(moduleId) {
+  function renderSidebarTreeHtml(tree, activeGroup, activeSub) {
+    return tree.map(function (g) {
+      var isSingleDash = g.id === 'dashboard' && g.submenus.length === 1;
+      if (isSingleDash) {
+        var isDashActive = activeGroup === 'dashboard';
+        return '<a href="#app/dashboard" class="flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm font-semibold transition-colors min-h-[44px] ' +
+          (isDashActive ? 'bg-light-primary text-white shadow-sm' : 'text-slate-700 dark:text-slate-200 hover:bg-light-surface-low dark:hover:bg-dark-surface-2') + '">' +
+          '<span class="material-symbols-outlined text-lg">' + g.icon + '</span><span>Dashboard</span></a>';
+      }
+
+      var isGroupActive = activeGroup === g.id;
+      var isOpen = isGroupActive || _expandedGroup === g.id;
+      var firstSub = g.submenus[0] ? g.submenus[0].id : '';
+
+      return '<div class="flex flex-col">' +
+        '<button type="button" data-toggle-grp="' + g.id + '" data-first-sub="' + firstSub + '" class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-full text-sm font-semibold transition-colors min-h-[44px] w-full text-left ' +
+          (isGroupActive ? 'bg-mint-surface text-on-mint-surface dark:bg-emerald-950 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-200 hover:bg-light-surface-low dark:hover:bg-dark-surface-2') + '">' +
+          '<span class="flex items-center gap-3 min-w-0"><span class="material-symbols-outlined text-lg shrink-0">' + g.icon + '</span><span class="truncate">' + esc(g.label) + '</span></span>' +
+          '<span class="material-symbols-outlined text-base transition-transform ' + (isOpen ? 'rotate-180' : '') + '">expand_more</span>' +
+        '</button>' +
+        '<div data-sublist="' + g.id + '" class="' + (isOpen ? 'flex' : 'hidden') + ' flex-col gap-0.5 pl-4 mt-1 ml-4 border-l-2 border-slate-200/80 dark:border-white/10">' +
+          g.submenus.map(function (sub) {
+            var isSubAct = isGroupActive && (activeSub === sub.id || (!activeSub && sub.id === firstSub));
+            return '<a href="#app/' + g.id + '/' + sub.id + '" class="flex items-center gap-2.5 px-3 py-2 rounded-full text-xs font-semibold min-h-[38px] transition-colors ' +
+              (isSubAct ? 'bg-light-primary text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-light-surface-low dark:hover:bg-dark-surface-2') + '">' +
+              '<span class="material-symbols-outlined text-base shrink-0">' + sub.icon + '</span><span class="truncate">' + esc(sub.label) + '</span>' +
+            '</a>';
+          }).join('') +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function renderAppShell(groupId, subId) {
     var user = API.getStoredUser();
     if (!user || !API.getToken()) {
       navigate('login');
       return;
     }
 
-    var menus = Auth.getMenusForRole(user.role);
-    if (!menus.some(function (m) { return m.id === moduleId; })) {
-      moduleId = menus[0].id;
-    }
+    var tree = Auth.getMenuTreeForRole(user.role);
+    var activeGroupObj = tree.filter(function (g) { return g.id === groupId; })[0] || tree[0];
+    groupId = activeGroupObj.id;
+    var activeSubObj = activeGroupObj.submenus.filter(function (s) { return s.id === subId; })[0] || activeGroupObj.submenus[0];
+    subId = activeSubObj ? activeSubObj.id : '';
+    _expandedGroup = groupId;
 
     var root = document.getElementById('app');
-    var shellAlreadyMounted = !!document.getElementById('app-main-content') && root.getAttribute('data-role') === user.role;
+    var shellMounted = !!document.getElementById('app-main-content') && root.getAttribute('data-role') === user.role;
 
-    if (!shellAlreadyMounted) {
+    if (!shellMounted) {
       root.setAttribute('data-role', user.role);
-      var mobilePrimary = menus.slice(0, 4);
-      var mobileExtra = menus.slice(4);
       var canSwitchRole = user.baseRole === 'SUPERADMIN' || user.darurat || API.isDemoMode();
 
       root.innerHTML =
-        '<div class="min-h-screen flex flex-col md:flex-row">' +
-          /* Desktop Persistent Left Sidebar */
-          '<aside class="hidden md:flex w-64 shrink-0 bg-white dark:bg-dark-surface border-r border-slate-200/70 dark:border-white/10 flex-col justify-between p-5 sticky top-0 h-screen overflow-y-auto">' +
-            '<div class="flex flex-col gap-5">' +
-              '<a href="#landing" class="flex items-center gap-3 px-1">' +
+        '<div class="min-h-dvh flex flex-col md:flex-row">' +
+          /* Desktop Persistent Sidebar dengan Submenu di Bawah Setiap Menu Induk */
+          '<aside class="hidden md:flex w-72 shrink-0 bg-white dark:bg-dark-surface border-r border-slate-200/70 dark:border-white/10 flex-col justify-between p-4 sticky top-0 h-screen overflow-y-auto">' +
+            '<div class="flex flex-col gap-4">' +
+              '<a href="#landing" class="flex items-center gap-3 px-2 pt-1">' +
                 '<div class="w-10 h-10 rounded-xl bg-light-primary text-white flex items-center justify-center shadow-sm"><span class="material-symbols-outlined">mosque</span></div>' +
                 '<div><p class="font-title font-bold text-base leading-tight">SIM-SIRFAL</p><p class="text-[11px] text-slate-500">Manajemen Madrasah</p></div>' +
               '</a>' +
@@ -180,16 +216,10 @@
                   '</select>' +
                 '</div>' : '') +
 
-              '<nav aria-label="Menu utama aplikasi" class="flex flex-col gap-1">' +
-                menus.map(function (m) {
-                  return '<a href="#app/' + m.id + '" data-nav="' + m.id + '" class="desk-nav-link flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm font-semibold transition-colors min-h-[44px]">' +
-                    '<span class="material-symbols-outlined text-lg">' + m.icon + '</span><span>' + esc(m.label) + '</span>' +
-                  '</a>';
-                }).join('') +
-              '</nav>' +
+              '<nav id="desk-sidebar-nav" aria-label="Menu utama aplikasi" class="flex flex-col gap-1"></nav>' +
             '</div>' +
 
-            '<div class="flex flex-col gap-2 pt-4 border-t border-slate-200/70 dark:border-white/10">' +
+            '<div class="flex flex-col gap-2 pt-4 mt-4 border-t border-slate-200/70 dark:border-white/10">' +
               '<div class="p-3 rounded-2xl bg-mint-surface text-on-mint-surface dark:bg-emerald-950 dark:text-emerald-300 flex items-center gap-2.5 text-xs">' +
                 '<span class="material-symbols-outlined text-lg">cloud_done</span>' +
                 '<div><p class="font-bold">' + (API.isDemoMode() ? 'Mode Pratinjau' : 'Google Workspace') + '</p><p class="opacity-80">Cache Turbo Aktif</p></div>' +
@@ -200,10 +230,13 @@
 
           /* Main Workspace */
           '<div class="flex-1 min-w-0 flex flex-col pb-24 md:pb-8">' +
-            '<header class="px-4 sm:px-8 py-4 flex items-center justify-between gap-3 sticky top-0 z-20 bg-light-background/90 dark:bg-dark-bg/90 backdrop-blur">' +
-              '<div class="min-w-0">' +
-                '<p class="text-xs text-slate-500 truncate">Tahun Akademik 2026/2027 • ' + esc(user.roleNama || user.role) + '</p>' +
-                '<h1 id="page-title" class="font-headline font-bold text-lg sm:text-2xl truncate">Dashboard Utama</h1>' +
+            '<header class="px-4 sm:px-8 py-4 flex items-center justify-between gap-3 sticky top-0 z-20 bg-light-background/95 dark:bg-dark-bg/95 backdrop-blur border-b border-slate-200/40 dark:border-white/5">' +
+              '<div class="flex items-center gap-2.5 min-w-0">' +
+                '<button type="button" id="btn-mob-drawer" aria-label="Buka menu navigasi" class="md:hidden w-11 h-11 rounded-full bg-white dark:bg-dark-surface shadow-sm flex items-center justify-center shrink-0"><span class="material-symbols-outlined">menu</span></button>' +
+                '<div class="min-w-0">' +
+                  '<p id="page-breadcrumb" class="text-[11px] text-slate-500 truncate">Menu Utama • ' + esc(user.roleNama || user.role) + '</p>' +
+                  '<h1 id="page-title" class="font-headline font-bold text-lg sm:text-2xl truncate">Dashboard</h1>' +
+                '</div>' +
               '</div>' +
               '<div class="flex items-center gap-2 shrink-0">' +
                 '<button type="button" onclick="App.toggleTheme()" aria-label="Mode Gelap/Terang" class="w-11 h-11 rounded-full bg-white dark:bg-dark-surface shadow-sm flex items-center justify-center"><span class="material-symbols-outlined text-lg">dark_mode</span></button>' +
@@ -215,19 +248,16 @@
               '</div>' +
             '</header>' +
 
-            '<main id="app-main-content" class="px-4 sm:px-8 max-w-[1360px] w-full mx-auto"></main>' +
+            '<main id="app-main-content" class="px-4 sm:px-8 pt-4 max-w-[1360px] w-full mx-auto"></main>' +
           '</div>' +
 
-          /* Mobile Bottom Navigation (Maks 5 Item Sesuai PRD 7) */
-          '<nav aria-label="Navigasi ponsel" class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-dark-surface/95 backdrop-blur border-t border-slate-200/70 dark:border-white/10 mobile-bottom-nav grid grid-cols-5 px-1 pt-1">' +
-            mobilePrimary.map(function (m) {
-              return '<a href="#app/' + m.id + '" data-mnav="' + m.id + '" class="mob-nav-link flex flex-col items-center justify-center py-1.5 text-[11px] font-semibold min-h-[48px]">' +
-                '<span class="material-symbols-outlined text-xl">' + m.icon + '</span><span class="truncate max-w-[64px]">' + esc(m.label.split(' ')[0]) + '</span>' +
-              '</a>';
-            }).join('') +
-            '<button type="button" id="btn-mob-more" class="flex flex-col items-center justify-center py-1.5 text-[11px] font-semibold text-slate-500 min-h-[48px]">' +
-              '<span class="material-symbols-outlined text-xl">apps</span><span>Lainnya</span>' +
-            '</button>' +
+          /* Mobile Bottom Navigation (Ramah Chrome Android) */
+          '<nav aria-label="Navigasi cepat ponsel" class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-dark-surface/95 backdrop-blur border-t border-slate-200/70 dark:border-white/10 mobile-bottom-nav grid grid-cols-5 px-1 pt-1">' +
+            '<a href="#app/dashboard" data-mnav="dashboard" class="mob-nav-link flex flex-col items-center justify-center py-1.5 text-[11px] font-semibold min-h-[48px]"><span class="material-symbols-outlined text-xl">home</span><span>Beranda</span></a>' +
+            '<a href="#app/master/siswa" data-mnav="master" class="mob-nav-link flex flex-col items-center justify-center py-1.5 text-[11px] font-semibold min-h-[48px]"><span class="material-symbols-outlined text-xl">groups</span><span>Master</span></a>' +
+            '<a href="#app/akademik/jurnal" data-mnav="akademik" class="mob-nav-link flex flex-col items-center justify-center py-1.5 text-[11px] font-semibold min-h-[48px]"><span class="material-symbols-outlined text-xl">school</span><span>Akademik</span></a>' +
+            '<a href="#app/keuangan/pembayaran" data-mnav="keuangan" class="mob-nav-link flex flex-col items-center justify-center py-1.5 text-[11px] font-semibold min-h-[48px]"><span class="material-symbols-outlined text-xl">payments</span><span>Keuangan</span></a>' +
+            '<button type="button" id="btn-mob-more" class="flex flex-col items-center justify-center py-1.5 text-[11px] font-semibold text-slate-500 min-h-[48px]"><span class="material-symbols-outlined text-xl">apps</span><span>Menu</span></button>' +
           '</nav>' +
         '</div>';
 
@@ -239,7 +269,7 @@
             toast(res.message, 'success');
             root.removeAttribute('data-role');
             _bootData = null;
-            renderAppShell(moduleId);
+            renderAppShell(groupId, subId);
           }
         };
       }
@@ -247,21 +277,22 @@
       document.getElementById('btn-refresh-data').onclick = function () {
         API.invalidate();
         toast('Menyegarkan data terbaru...', 'info');
-        loadBootAndRender(moduleId, true);
+        loadBootAndRender(groupId, subId, true);
       };
-      document.getElementById('btn-mob-more').onclick = function () {
-        openModal('Menu Lainnya & Akun',
-          '<div class="flex flex-col gap-2">' +
-            mobileExtra.map(function (m) {
-              return '<a href="#app/' + m.id + '" onclick="UI.closeModal()" class="flex items-center gap-3 p-3 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 font-semibold text-sm"><span class="material-symbols-outlined">' + m.icon + '</span><span>' + esc(m.label) + '</span></a>';
-            }).join('') +
+
+      var openMobileDrawer = function () {
+        var cur = parseHash();
+        openModal('Menu Navigasi SIM-SIRFAL',
+          '<div class="flex flex-col gap-3">' +
+            '<div class="flex flex-col gap-1.5">' + renderSidebarTreeHtml(tree, cur.group || groupId, cur.sub || subId) + '</div>' +
             (canSwitchRole ?
-              '<div class="pt-2 border-t border-slate-200 dark:border-white/10"><label class="text-xs font-semibold block mb-1">Ganti Peran</label><select id="mob-role-sw" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+              '<div class="pt-3 border-t border-slate-200 dark:border-white/10"><label class="text-xs font-semibold block mb-1">Ganti Sudut Pandang Peran</label><select id="mob-role-sw" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
                 Auth.ALL_ROLES.map(function (r) { return '<option value="' + r.kode + '" ' + (r.kode === user.role ? 'selected' : '') + '>' + esc(r.nama) + '</option>'; }).join('') +
               '</select></div>' : '') +
-            '<button type="button" onclick="Auth.logout();UI.closeModal();document.getElementById(\'app\').removeAttribute(\'data-role\');App.navigate(\'landing\')" class="btn-pill bg-danger-bg text-danger text-sm mt-2">Keluar dari Akun</button>' +
+            '<button type="button" onclick="Auth.logout();UI.closeModal();document.getElementById(\'app\').removeAttribute(\'data-role\');App.navigate(\'landing\')" class="btn-pill bg-danger-bg text-danger text-sm mt-1">Keluar dari Akun</button>' +
           '</div>'
         );
+        bindDrawerEvents();
         var mSel = document.getElementById('mob-role-sw');
         if (mSel) {
           mSel.onchange = async function () {
@@ -269,56 +300,82 @@
             closeModal();
             root.removeAttribute('data-role');
             _bootData = null;
-            renderAppShell(moduleId);
+            renderAppShell(groupId, subId);
           };
         }
       };
+
+      function bindDrawerEvents() {
+        var rootM = document.getElementById('modal-root');
+        if (!rootM) return;
+        rootM.querySelectorAll('[data-toggle-grp]').forEach(function (btn) {
+          btn.onclick = function () {
+            var gid = btn.getAttribute('data-toggle-grp');
+            var subList = rootM.querySelector('[data-sublist="' + gid + '"]');
+            if (subList) subList.classList.toggle('hidden');
+          };
+        });
+        rootM.querySelectorAll('a[href^="#app/"]').forEach(function (a) {
+          a.addEventListener('click', function () { closeModal(); });
+        });
+      }
+
+      document.getElementById('btn-mob-more').onclick = openMobileDrawer;
+      document.getElementById('btn-mob-drawer').onclick = openMobileDrawer;
     }
 
-    // Highlight navigasi aktif dalam 0ms
-    document.querySelectorAll('.desk-nav-link').forEach(function (a) {
-      var active = a.getAttribute('data-nav') === moduleId;
-      a.className = 'desk-nav-link flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm font-semibold transition-colors min-h-[44px] ' +
-        (active ? 'bg-light-primary text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-light-surface-low dark:hover:bg-dark-surface-2');
-    });
+    // Update pohon menu sidebar desktop + highlight submenu aktif
+    var navEl = document.getElementById('desk-sidebar-nav');
+    if (navEl) {
+      navEl.innerHTML = renderSidebarTreeHtml(tree, groupId, subId);
+      navEl.querySelectorAll('[data-toggle-grp]').forEach(function (btn) {
+        btn.onclick = function () {
+          var gid = btn.getAttribute('data-toggle-grp');
+          var first = btn.getAttribute('data-first-sub');
+          _expandedGroup = gid;
+          navigate('app/' + gid + (first ? '/' + first : ''));
+        };
+      });
+    }
+
     document.querySelectorAll('.mob-nav-link').forEach(function (a) {
-      var active = a.getAttribute('data-mnav') === moduleId;
+      var active = a.getAttribute('data-mnav') === groupId;
       a.className = 'mob-nav-link flex flex-col items-center justify-center py-1.5 text-[11px] font-semibold min-h-[48px] ' +
         (active ? 'text-light-primary dark:text-dark-primary' : 'text-slate-500 dark:text-slate-400');
     });
 
-    var activeMenu = menus.filter(function (m) { return m.id === moduleId; })[0] || menus[0];
+    var bc = document.getElementById('page-breadcrumb');
+    if (bc) bc.textContent = activeGroupObj.label + ' • ' + (user.roleNama || user.role);
     var titleEl = document.getElementById('page-title');
-    if (titleEl) titleEl.textContent = activeMenu.label;
+    if (titleEl) titleEl.textContent = activeSubObj ? activeSubObj.label : activeGroupObj.label;
 
-    loadBootAndRender(moduleId, false);
+    loadBootAndRender(groupId, subId, false);
   }
 
-  function loadBootAndRender(moduleId, force) {
+  function loadBootAndRender(groupId, subId, force) {
     var main = document.getElementById('app-main-content');
     if (!main) return;
 
     var paintModule = function (boot) {
       _bootData = boot;
       global.App.bootData = boot;
-      switch (moduleId) {
+      switch (groupId) {
         case 'dashboard':  DashboardView.render(main, boot); break;
-        case 'master':     MasterView.render(main); break;
-        case 'presensi':   AkademikViews.renderPresensi(main); break;
-        case 'akademik':   AkademikViews.renderAkademik(main); break;
-        case 'kesiswaan':  AkademikViews.renderKesiswaan(main); break;
-        case 'keuangan':   KeuanganView.render(main); break;
-        case 'ppdb':       AdminViews.renderPpdbCms(main); break;
-        case 'pengaturan': AdminViews.renderSystem(main); break;
+        case 'master':     MasterView.render(main, subId); break;
+        case 'akademik':   AkademikViews.renderAkademik(main, subId); break;
+        case 'kesiswaan':  AkademikViews.renderKesiswaan(main, subId); break;
+        case 'keuangan':   KeuanganView.render(main, subId); break;
+        case 'informasi':  AdminViews.renderInformasi(main, subId); break;
+        case 'sistem':     AdminViews.renderSistem(main, subId); break;
         default:           DashboardView.render(main, boot);
       }
     };
 
     if (_bootData && !force) {
       paintModule(_bootData);
-      if (moduleId === 'dashboard') {
+      if (groupId === 'dashboard') {
         API.swr('app.boot', {}, function (fresh, fromCache) {
-          if (!fromCache && parseHash().param === 'dashboard') paintModule(fresh);
+          if (!fromCache && parseHash().group === 'dashboard') paintModule(fresh);
         });
       }
       return;
@@ -341,7 +398,7 @@
     else if (parsed.route === 'ppdb') PublicViews.renderPpdb(root, parsed.param);
     else if (parsed.route === 'kwitansi') PublicViews.renderKwitansiVerify(root, parsed.param);
     else if (parsed.route === 'login') PublicViews.renderLogin(root);
-    else renderAppShell(parsed.param);
+    else renderAppShell(parsed.group, parsed.sub);
   }
 
   function toggleTheme() {

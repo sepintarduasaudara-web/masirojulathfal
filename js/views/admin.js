@@ -1,38 +1,15 @@
 /**
- * admin.js — Modul PPDB Admin & CMS Publikasi + Sistem, Keamanan (Script Properties R5/R6),
- * RBAC, Migrasi Database Antar-Spreadsheet (Dry-Run & Delta-Sync), & Migrasi ke Supabase.
+ * admin.js — Modul Informasi (Publikasi, Kalender Kegiatan, Pengumuman Sekolah, Galeri Foto,
+ * Pengaturan Landing Page Lengkap) & Modul Sistem & Keamanan (Peran & Hak Akses,
+ * WhatsApp Gateway, Manajemen Modul Fitur, Database & Backup). Tanpa Google Auth.
  */
 (function (global) {
   'use strict';
 
-  var _ppdbTab = 'verifikasi';
-  var _sysTab = 'rahasia';
-
   /* ==========================================================================
-   * 1. PPDB & CMS PUBLIKASI (BERITA, PENGUMUMAN, PENGATURAN LANDING PAGE)
+   * 1. TABEL PPDB (Dipanggil dari menu Kesiswaan -> PPDB)
    * ========================================================================== */
-  function renderPpdbCms(container) {
-    container.innerHTML =
-      '<div class="flex flex-col gap-5 view-enter">' +
-        '<div class="flex flex-wrap gap-1.5 p-1 rounded-full bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10 self-start">' +
-          '<button type="button" data-ptab="verifikasi" class="c-tab-btn px-4 py-2 rounded-full text-xs sm:text-sm font-semibold ' + (_ppdbTab === 'verifikasi' ? 'bg-light-primary text-white' : 'text-slate-600 dark:text-slate-300') + '">Verifikasi PPDB (SPMB)</button>' +
-          '<button type="button" data-ptab="cms" class="c-tab-btn px-4 py-2 rounded-full text-xs sm:text-sm font-semibold ' + (_ppdbTab === 'cms' ? 'bg-light-primary text-white' : 'text-slate-600 dark:text-slate-300') + '">Berita & Pengumuman</button>' +
-          '<button type="button" data-ptab="landing" class="c-tab-btn px-4 py-2 rounded-full text-xs sm:text-sm font-semibold ' + (_ppdbTab === 'landing' ? 'bg-light-primary text-white' : 'text-slate-600 dark:text-slate-300') + '">Pengaturan Landing Page</button>' +
-        '</div>' +
-        '<div id="ppdb-cms-body"></div>' +
-      '</div>';
-
-    document.querySelectorAll('.c-tab-btn').forEach(function (b) {
-      b.onclick = function () { _ppdbTab = b.getAttribute('data-ptab'); renderPpdbCms(container); };
-    });
-
-    var body = document.getElementById('ppdb-cms-body');
-    if (_ppdbTab === 'verifikasi') renderPpdbAdmin(body);
-    else if (_ppdbTab === 'cms') renderCms(body);
-    else renderLandingEditor(body);
-  }
-
-  function renderPpdbAdmin(body) {
+  function renderPpdbTable(body) {
     body.innerHTML = '<div class="sirfal-card p-5"><h2 class="font-title font-bold text-lg mb-3">Daftar Pendaftar PPDB (SPMB)</h2><div id="ppdb-admin-tbl">Memuat...</div></div>';
     function load() {
       API.swr('ppdb.list', {}, function (rows) {
@@ -57,8 +34,7 @@
         el.querySelectorAll('[data-ppdb-sel]').forEach(function (sel) {
           sel.onchange = async function () {
             var res = await API.call('ppdb.updateStatus', { PendaftaranID: sel.getAttribute('data-ppdb-sel'), Status: sel.value });
-            UI.toast(res.message, res.success ? 'success' : 'error');
-            load();
+            UI.toast(res.message, res.success ? 'success' : 'error'); load();
           };
         });
       });
@@ -66,56 +42,261 @@
     load();
   }
 
-  function renderCms(body) {
+  /* ==========================================================================
+   * 2. MENU INFORMASI (5 SUBMENU)
+   * ========================================================================== */
+  function renderInformasi(container, subTab) {
+    var tabs = [
+      { id: 'publikasi', label: 'Publikasi' },
+      { id: 'kalender', label: 'Kalender Kegiatan' },
+      { id: 'pengumuman', label: 'Pengumuman Sekolah' },
+      { id: 'galeri', label: 'Galeri Foto' },
+      { id: 'landing', label: 'Pengaturan Landing Page' }
+    ];
+    var active = tabs.some(function (t) { return t.id === subTab; }) ? subTab : 'publikasi';
+
+    container.innerHTML =
+      '<div class="flex flex-col gap-5 view-enter">' +
+        '<div class="flex flex-wrap gap-1.5 p-1 rounded-2xl sm:rounded-full bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10 self-start">' +
+          tabs.map(function (t) {
+            return '<a href="#app/informasi/' + t.id + '" class="px-3.5 py-2 rounded-full text-xs font-semibold ' + (active === t.id ? 'bg-light-primary text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-light-surface-low') + '">' + t.label + '</a>';
+          }).join('') +
+        '</div>' +
+        '<div id="info-body"></div>' +
+      '</div>';
+
+    var body = document.getElementById('info-body');
+    if (active === 'publikasi') renderPublikasi(body);
+    else if (active === 'kalender') renderKalender(body);
+    else if (active === 'pengumuman') renderPengumuman(body);
+    else if (active === 'galeri') renderGaleri(body);
+    else renderLandingEditor(body);
+  }
+
+  function renderPublikasi(body) {
     body.innerHTML =
-      '<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">' +
-        '<div class="sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Terbitkan Berita / Artikel</h3>' +
+      '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
+        '<div class="lg:col-span-5 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Terbitkan Berita / Artikel</h3>' +
           '<form id="form-cms-art" class="flex flex-col gap-3">' +
             '<input required name="Judul" placeholder="Judul Berita *" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
             '<input name="Kategori" value="Madrasah" placeholder="Kategori" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
             '<input required name="Ringkasan" placeholder="Ringkasan singkat..." class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<textarea required name="Konten" rows="3" placeholder="Isi lengkap berita..." class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></textarea>' +
+            '<textarea required name="Konten" rows="4" placeholder="Isi lengkap berita..." class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></textarea>' +
             '<button type="submit" class="btn-pill btn-primary text-xs">Publikasikan Artikel</button>' +
           '</form></div>' +
-        '<div class="sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Buat Pengumuman Baru</h3>' +
-          '<form id="form-cms-png" class="flex flex-col gap-3">' +
-            '<input required name="Judul" placeholder="Judul Pengumuman *" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<select name="Kategori" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option>Akademik</option><option>PPDB</option><option>Keuangan</option><option>Kesiswaan</option></select>' +
-            '<textarea required name="Isi" rows="4" placeholder="Isi pengumuman..." class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></textarea>' +
-            '<button type="submit" class="btn-pill btn-emerald text-xs">Terbitkan Pengumuman</button>' +
-          '</form></div>' +
+        '<div class="lg:col-span-7 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Daftar Publikasi Berita</h3><div id="art-list-tbl">Memuat...</div></div>' +
       '</div>';
+
+    function loadA() {
+      API.swr('public.landing', {}, function (d) {
+        var el = document.getElementById('art-list-tbl');
+        if (el) el.innerHTML = UI.responsiveTable((d && d.artikel) || [], [
+          { key: 'TanggalTerbit', label: 'Tanggal', mono: true },
+          { key: 'Judul', label: 'Judul Berita', bold: true },
+          { key: 'Kategori', label: 'Kategori' },
+          { key: 'Penulis', label: 'Penulis' }
+        ]);
+      });
+    }
+    loadA();
 
     document.getElementById('form-cms-art').onsubmit = async function (e) {
       e.preventDefault();
       var row = {}; new FormData(e.target).forEach(function (v, k) { row[k] = v; });
       var res = await API.call('cms.saveArtikel', { row: row });
       UI.toast(res.message, res.success ? 'success' : 'error');
-      if (res.success) e.target.reset();
+      if (res.success) { e.target.reset(); loadA(); }
     };
+  }
+
+  function renderKalender(body) {
+    body.innerHTML =
+      '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
+        '<div class="lg:col-span-4 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Tambah Agenda Kalender</h3>' +
+          '<form id="form-kal-save" class="flex flex-col gap-3">' +
+            '<input required name="Judul" placeholder="Nama Kegiatan *" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+            '<input required type="date" name="TanggalMulai" value="' + new Date().toISOString().slice(0, 10) + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+            '<input type="date" name="TanggalSelesai" value="' + new Date().toISOString().slice(0, 10) + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+            '<select name="Kategori" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option>Akademik</option><option>Kesiswaan</option><option>Hari Besar Islam</option><option>Rapat</option></select>' +
+            '<input name="Lokasi" placeholder="Lokasi kegiatan" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+            '<input name="Keterangan" placeholder="Keterangan tambahan" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+            '<button type="submit" class="btn-pill btn-primary text-xs">Simpan Agenda</button>' +
+          '</form></div>' +
+        '<div class="lg:col-span-8 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Kalender Kegiatan Madrasah</h3><div id="kal-tbl">Memuat...</div></div>' +
+      '</div>';
+
+    function loadK() {
+      API.swr('kalender.list', {}, function (rows) {
+        var el = document.getElementById('kal-tbl');
+        if (!el) return;
+        el.innerHTML = UI.responsiveTable(rows || [], [
+          { key: 'TanggalMulai', label: 'Tanggal', mono: true },
+          { key: 'Judul', label: 'Kegiatan', bold: true },
+          { key: 'Kategori', label: 'Kategori' },
+          { key: 'Lokasi', label: 'Lokasi' },
+          { key: '_act', label: 'Aksi', render: function (r) {
+            return '<button type="button" data-del-kal="' + r.KalenderID + '" class="px-2.5 py-1 rounded-full bg-danger-bg text-danger text-xs font-semibold">Hapus</button>';
+          }}
+        ]);
+        el.querySelectorAll('[data-del-kal]').forEach(function (b) {
+          b.onclick = async function () {
+            var res = await API.call('kalender.delete', { KalenderID: b.getAttribute('data-del-kal') });
+            UI.toast(res.message, res.success ? 'success' : 'error'); loadK();
+          };
+        });
+      });
+    }
+    loadK();
+
+    document.getElementById('form-kal-save').onsubmit = async function (e) {
+      e.preventDefault();
+      var row = {}; new FormData(e.target).forEach(function (v, k) { row[k] = v; });
+      var res = await API.call('kalender.save', { row: row });
+      UI.toast(res.message, res.success ? 'success' : 'error');
+      if (res.success) { e.target.reset(); loadK(); }
+    };
+  }
+
+  function renderPengumuman(body) {
+    body.innerHTML =
+      '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
+        '<div class="lg:col-span-5 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Buat Pengumuman Sekolah</h3>' +
+          '<form id="form-cms-png" class="flex flex-col gap-3">' +
+            '<input required name="Judul" placeholder="Judul Pengumuman *" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+            '<select name="Kategori" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option>Akademik</option><option>PPDB</option><option>Keuangan</option><option>Kesiswaan</option></select>' +
+            '<input name="TargetPeran" value="Semua" placeholder="Target (Semua / Siswa,Ortu / Guru)" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+            '<textarea required name="Isi" rows="4" placeholder="Isi pengumuman..." class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></textarea>' +
+            '<button type="submit" class="btn-pill btn-emerald text-xs">Terbitkan Pengumuman</button>' +
+          '</form></div>' +
+        '<div class="lg:col-span-7 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Daftar Pengumuman Aktif</h3><div id="png-list-tbl">Memuat...</div></div>' +
+      '</div>';
+
+    function loadP() {
+      API.swr('public.landing', {}, function (d) {
+        var el = document.getElementById('png-list-tbl');
+        if (el) el.innerHTML = UI.responsiveTable((d && d.pengumuman) || [], [
+          { key: 'TanggalTerbit', label: 'Tanggal', mono: true },
+          { key: 'Judul', label: 'Judul', bold: true },
+          { key: 'Kategori', label: 'Kategori' },
+          { key: 'TargetPeran', label: 'Target' }
+        ]);
+      });
+    }
+    loadP();
+
     document.getElementById('form-cms-png').onsubmit = async function (e) {
       e.preventDefault();
       var row = {}; new FormData(e.target).forEach(function (v, k) { row[k] = v; });
       var res = await API.call('cms.savePengumuman', { row: row });
       UI.toast(res.message, res.success ? 'success' : 'error');
-      if (res.success) e.target.reset();
+      if (res.success) { e.target.reset(); loadP(); }
     };
   }
 
+  function renderGaleri(body) {
+    body.innerHTML =
+      '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
+        '<div class="lg:col-span-4 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Tambah Foto Galeri</h3>' +
+          '<form id="form-gal-save" class="flex flex-col gap-3">' +
+            '<input required name="Judul" placeholder="Judul Foto / Kegiatan *" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+            '<input name="Kategori" value="Kegiatan" placeholder="Kategori" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+            '<input name="GambarURL" placeholder="URL Gambar (atau unggah file di bawah)" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+            '<input id="inp-gal-file" type="file" accept="image/*" class="text-xs">' +
+            '<textarea name="Deskripsi" rows="2" placeholder="Deskripsi singkat..." class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></textarea>' +
+            '<button type="submit" class="btn-pill btn-primary text-xs">Simpan ke Galeri</button>' +
+          '</form></div>' +
+        '<div class="lg:col-span-8 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Koleksi Galeri Foto</h3><div id="gal-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3">Memuat...</div></div>' +
+      '</div>';
+
+    var fotoB64 = '';
+    document.getElementById('inp-gal-file').onchange = function (e) {
+      var f = e.target.files[0]; if (!f) return;
+      var rd = new FileReader(); rd.onload = function (ev) { fotoB64 = ev.target.result; }; rd.readAsDataURL(f);
+    };
+
+    function loadG() {
+      API.swr('galeri.list', {}, function (rows) {
+        var el = document.getElementById('gal-grid');
+        if (!el) return;
+        el.innerHTML = (rows || []).map(function (g) {
+          return '<div class="p-3 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 flex flex-col justify-between gap-2">' +
+            (g.GambarURL ? '<img src="' + UI.esc(g.GambarURL) + '" class="w-full h-32 object-cover rounded-xl">' : '') +
+            '<div><p class="font-bold text-sm">' + UI.esc(g.Judul) + '</p><p class="text-xs text-slate-500">' + UI.esc(g.Deskripsi || g.Kategori) + '</p></div>' +
+            '<button type="button" data-del-gal="' + g.GaleriID + '" class="self-end px-2.5 py-1 rounded-full bg-danger-bg text-danger text-xs font-semibold">Hapus</button>' +
+          '</div>';
+        }).join('') || '<p class="text-sm text-slate-500">Belum ada foto galeri.</p>';
+        el.querySelectorAll('[data-del-gal]').forEach(function (b) {
+          b.onclick = async function () {
+            var res = await API.call('galeri.delete', { GaleriID: b.getAttribute('data-del-gal') });
+            UI.toast(res.message, res.success ? 'success' : 'error'); loadG();
+          };
+        });
+      });
+    }
+    loadG();
+
+    document.getElementById('form-gal-save').onsubmit = async function (e) {
+      e.preventDefault();
+      var row = {}; new FormData(e.target).forEach(function (v, k) { row[k] = v; });
+      var res = await API.call('galeri.save', { row: row, fotoBase64: fotoB64 });
+      UI.toast(res.message, res.success ? 'success' : 'error');
+      if (res.success) { e.target.reset(); fotoB64 = ''; loadG(); }
+    };
+  }
+
+  /**
+   * Pengaturan Landing Page LENGKAP sesuai seluruh bagian tampilan publik
+   */
   function renderLandingEditor(body) {
     var s = (App.bootData && App.bootData.settings) || {};
+    var inp = function (name, label, def, span2) {
+      return '<div class="' + (span2 ? 'sm:col-span-2' : '') + '"><label class="text-xs font-semibold block mb-1">' + label + '</label>' +
+        '<input name="' + name + '" value="' + UI.esc(s[name] !== undefined ? s[name] : (def || '')) + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></div>';
+    };
+
     body.innerHTML =
       '<div class="sirfal-card p-6">' +
-        '<h2 class="font-title font-bold text-lg mb-1">Pengaturan Landing Page Publik (Tanpa Ubah Kode)</h2>' +
-        '<p class="text-xs text-slate-500 mb-4">Ubah judul hero, status buka/tutup PPDB, dan identitas madrasah.</p>' +
-        '<form id="form-landing-edit" class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
-          '<div><label class="text-xs font-semibold block mb-1">Nama Madrasah</label><input name="nama_madrasah" value="' + UI.esc(s.nama_madrasah || 'MTs Siraj Al-Falah') + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></div>' +
-          '<div><label class="text-xs font-semibold block mb-1">Badge Hero</label><input name="hero_badge" value="' + UI.esc(s.hero_badge || '') + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></div>' +
-          '<div class="sm:col-span-2"><label class="text-xs font-semibold block mb-1">Judul Utama Hero</label><input name="hero_judul" value="' + UI.esc(s.hero_judul || '') + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></div>' +
-          '<div class="sm:col-span-2"><label class="text-xs font-semibold block mb-1">Subjudul / Sambutan</label><textarea name="hero_subjudul" rows="2" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' + UI.esc(s.hero_subjudul || '') + '</textarea></div>' +
+        '<h2 class="font-title font-bold text-lg mb-1">Pengaturan Landing Page Lengkap (Sesuai Tampilan Publik)</h2>' +
+        '<p class="text-xs text-slate-500 mb-5">Sunting seluruh bagian halaman depan: Identitas Header, Hero, Kartu Ekosistem, 3 Kartu Profil, Banner PPDB, Kontak, hingga Footer.</p>' +
+        '<form id="form-landing-edit" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">' +
+          '<p class="sm:col-span-2 font-bold text-xs uppercase text-light-primary pt-2 border-t border-slate-200 dark:border-white/10">1. Identitas Madrasah & Header</p>' +
+          inp('nama_madrasah', 'Nama Madrasah', 'MTs Siraj Al-Falah') +
+          inp('subjudul_portal', 'Subjudul Header', 'Portal Resmi & SIM-SIRFAL') +
+          inp('alamat', 'Alamat Lengkap', 'Jl. Pendidikan Islam No. 45, Kota Nusantara', true) +
+          inp('telepon', 'Telepon', '(021) 8890-4412') +
+          inp('email_resmi', 'Email Resmi', 'info@sirajalfalah.sch.id') +
+
+          '<p class="sm:col-span-2 font-bold text-xs uppercase text-light-primary pt-3 border-t border-slate-200 dark:border-white/10">2. Bagian Hero Utama</p>' +
+          inp('hero_badge', 'Badge Hero', 'Akreditasi A • Terintegrasi SIM-SIRFAL') +
+          inp('hero_cta_daftar', 'Teks Tombol Utama', 'Daftar PPDB 2026/2027') +
+          inp('hero_judul', 'Judul Besar Hero', "Membentuk Generasi Qur'ani, Cerdas, dan Berakhlak Mulia", true) +
+          '<div class="sm:col-span-2"><label class="text-xs font-semibold block mb-1">Subjudul / Deskripsi Hero</label><textarea name="hero_subjudul" rows="2" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' + UI.esc(s.hero_subjudul || '') + '</textarea></div>' +
+          inp('hero_cta_masuk', 'Teks Tombol Masuk', 'Masuk Portal') +
+
+          '<p class="sm:col-span-2 font-bold text-xs uppercase text-light-primary pt-3 border-t border-slate-200 dark:border-white/10">3. Kartu Ekosistem (Kanan Hero)</p>' +
+          inp('eko_badge', 'Badge Kartu Ekosistem', 'Ekosistem Digital Madrasah') +
+          inp('eko_label', 'Subjudul Kartu Ekosistem', 'Transparansi Akademik & Keuangan') +
+          inp('eko_judul', 'Judul Kartu Ekosistem', 'Satu Portal 16 Peran Stakeholder', true) +
+          inp('eko_fitur_1_judul', 'Kotak 1 Judul', 'Presensi & WA') + inp('eko_fitur_1_desc', 'Kotak 1 Deskripsi', 'Notifikasi real-time ke wali') +
+          inp('eko_fitur_2_judul', 'Kotak 2 Judul', 'SPP & Kwitansi QR') + inp('eko_fitur_2_desc', 'Kotak 2 Deskripsi', 'Verifikasi HMAC anti-palsu') +
+          inp('eko_fitur_3_judul', 'Kotak 3 Judul', 'E-Raport & LMS') + inp('eko_fitur_3_desc', 'Kotak 3 Deskripsi', 'Nilai, tugas & ujian CBT') +
+          inp('eko_fitur_4_judul', 'Kotak 4 Judul', 'Laporan Dana BOS') + inp('eko_fitur_4_desc', 'Kotak 4 Deskripsi', 'Siap diaudit Excel/Word/PDF') +
+
+          '<p class="sm:col-span-2 font-bold text-xs uppercase text-light-primary pt-3 border-t border-slate-200 dark:border-white/10">4. Profil Madrasah & Sambutan</p>' +
+          '<div class="sm:col-span-2"><label class="text-xs font-semibold block mb-1">Sambutan Kepala Madrasah</label><textarea name="sambutan_kepsek" rows="2" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' + UI.esc(s.sambutan_kepsek || '') + '</textarea></div>' +
+          inp('visi_misi', 'Visi & Misi Singkat', '', true) +
+          inp('profil_1_judul', 'Kartu Profil 1 Judul', 'Kurikulum Terpadu') + inp('profil_1_isi', 'Kartu Profil 1 Isi', '') +
+          inp('profil_2_judul', 'Kartu Profil 2 Judul', 'Keuangan Transparan') + inp('profil_2_isi', 'Kartu Profil 2 Isi', '') +
+          inp('profil_3_judul', 'Kartu Profil 3 Judul', 'Pantau Kehadiran & Nilai') + inp('profil_3_isi', 'Kartu Profil 3 Isi', '') +
+
+          '<p class="sm:col-span-2 font-bold text-xs uppercase text-light-primary pt-3 border-t border-slate-200 dark:border-white/10">5. Banner PPDB & Footer</p>' +
           '<div><label class="text-xs font-semibold block mb-1">Status Pendaftaran PPDB</label><select name="ppdb_aktif" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option value="Ya" ' + (s.ppdb_aktif !== 'Tidak' ? 'selected' : '') + '>Dibuka (Aktif)</option><option value="Tidak" ' + (s.ppdb_aktif === 'Tidak' ? 'selected' : '') + '>Ditutup</option></select></div>' +
-          '<div><label class="text-xs font-semibold block mb-1">Kuota PPDB</label><input type="number" name="ppdb_kuota" value="' + UI.esc(s.ppdb_kuota || '250') + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></div>' +
-          '<div class="sm:col-span-2 flex justify-end pt-2"><button type="submit" class="btn-pill btn-primary text-xs">Simpan Pengaturan Landing</button></div>' +
+          inp('ppdb_kuota', 'Kuota PPDB', '250') +
+          inp('ppdb_banner_judul', 'Judul Banner PPDB', 'Penerimaan Peserta Didik Baru Telah Dibuka', true) +
+          inp('ppdb_banner_subjudul', 'Subjudul Banner PPDB', '', true) +
+          inp('footer_teks', 'Teks Footer Bawah', '© 2026 MTs Siraj Al-Falah • Ditenagai SIM-SIRFAL', true) +
+
+          '<div class="sm:col-span-2 flex justify-end pt-3"><button type="submit" class="btn-pill btn-primary text-xs">Simpan Seluruh Pengaturan Landing</button></div>' +
         '</form>' +
       '</div>';
 
@@ -129,78 +310,36 @@
   }
 
   /* ==========================================================================
-   * 2. SISTEM, KEAMANAN (SCRIPT PROPERTIES), RBAC, MIGRASI & SUPABASE
+   * 3. MENU SISTEM & KEAMANAN (4 SUBMENU — TANPA GOOGLE AUTH)
    * ========================================================================== */
-  function renderSystem(container) {
+  function renderSistem(container, subTab) {
     var tabs = [
-      { id: 'rahasia', label: 'Keamanan & Script Properties' },
-      { id: 'rbac', label: 'Peran & Hak Akses (RBAC)' },
-      { id: 'migrasi', label: 'Migrasi Spreadsheet (Dry-Run)' },
-      { id: 'supabase', label: 'Migrasi ke Supabase' },
-      { id: 'audit', label: 'Audit Log & Backup' }
+      { id: 'rbac', label: 'Peran & Hak Akses' },
+      { id: 'whatsapp', label: 'WhatsApp Gateway' },
+      { id: 'modul', label: 'Manajemen Modul Fitur' },
+      { id: 'database', label: 'Database & Backup' }
     ];
+    var active = tabs.some(function (t) { return t.id === subTab; }) ? subTab : 'rbac';
+
     container.innerHTML =
       '<div class="flex flex-col gap-5 view-enter">' +
-        '<div class="flex flex-wrap gap-1.5 p-1 rounded-full bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10 self-start">' +
+        '<div class="flex flex-wrap gap-1.5 p-1 rounded-2xl sm:rounded-full bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10 self-start">' +
           tabs.map(function (t) {
-            return '<button type="button" data-stab="' + t.id + '" class="s-tab-btn px-4 py-2 rounded-full text-xs sm:text-sm font-semibold ' + (_sysTab === t.id ? 'bg-light-primary text-white' : 'text-slate-600 dark:text-slate-300') + '">' + t.label + '</button>';
+            return '<a href="#app/sistem/' + t.id + '" class="px-3.5 py-2 rounded-full text-xs font-semibold ' + (active === t.id ? 'bg-light-primary text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-light-surface-low') + '">' + t.label + '</a>';
           }).join('') +
         '</div>' +
         '<div id="sys-body"></div>' +
       '</div>';
 
-    document.querySelectorAll('.s-tab-btn').forEach(function (b) {
-      b.onclick = function () { _sysTab = b.getAttribute('data-stab'); renderSystem(container); };
-    });
-
     var body = document.getElementById('sys-body');
-    if (_sysTab === 'rahasia') renderSecrets(body);
-    else if (_sysTab === 'rbac') renderRbac(body);
-    else if (_sysTab === 'migrasi') renderMigrasiSheets(body);
-    else if (_sysTab === 'supabase') renderMigrasiSupabase(body);
-    else renderAuditBackup(body);
-  }
-
-  function renderSecrets(body) {
-    body.innerHTML =
-      '<div class="sirfal-card p-6 flex flex-col gap-4">' +
-        '<div><h2 class="font-title font-bold text-lg">Manajemen Kunci Rahasia (Script Properties R1–R13)</h2>' +
-        '<p class="text-xs text-slate-500">Token pihak ketiga hanya disimpan di Google Script Properties dan ditampilkan tersamar (<code>ABCD••••••xyz</code>). Kosongkan kolom bila tidak ingin mengubah nilai yang sudah tersimpan.</p></div>' +
-        '<div id="secrets-form-wrap">Memuat status keamanan...</div>' +
-      '</div>';
-
-    API.swr('system.secretsList', {}, function (d) {
-      var wrap = document.getElementById('secrets-form-wrap');
-      if (!wrap || !d) return;
-      wrap.innerHTML =
-        '<form id="form-secrets-save" class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
-          '<div class="sm:col-span-2 p-3 rounded-xl bg-light-surface-low dark:bg-dark-surface-2 flex flex-wrap items-center justify-between gap-2 text-xs">' +
-            '<span>Engine Database Aktif: <strong class="uppercase">' + UI.esc(d.dbMode || 'sheets') + '</strong></span>' +
-            '<select name="dbMode" class="rounded-full border-slate-300 dark:bg-dark-surface text-xs py-1 px-3"><option value="sheets" ' + (d.dbMode !== 'supabase' ? 'selected' : '') + '>Google Sheets + CacheX</option><option value="supabase" ' + (d.dbMode === 'supabase' ? 'selected' : '') + '>Supabase PostgreSQL</option></select>' +
-          '</div>' +
-          (d.secrets || []).map(function (s) {
-            return '<div><label class="text-xs font-semibold flex items-center justify-between mb-1"><span>' + UI.esc(s.key) + '</span><span class="' + (s.ada ? 'text-emerald-accent' : 'text-slate-400') + '">' + (s.ada ? 'Tersimpan: ' + UI.esc(s.masked) : 'Belum diisi') + '</span></label>' +
-              '<input type="password" name="sec_' + s.key + '" placeholder="' + (s.ada ? 'Biarkan kosong atau ketik nilai baru' : 'Tempel nilai ' + s.key) + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm font-mono"></div>';
-          }).join('') +
-          '<div class="sm:col-span-2 flex justify-end pt-2"><button type="submit" class="btn-pill btn-primary text-xs">Simpan ke Script Properties</button></div>' +
-        '</form>';
-
-      document.getElementById('form-secrets-save').onsubmit = async function (e) {
-        e.preventDefault();
-        var fd = new FormData(e.target);
-        var secrets = {};
-        (d.secrets || []).forEach(function (s) {
-          var v = fd.get('sec_' + s.key);
-          if (v) secrets[s.key] = v;
-        });
-        var res = await API.call('system.secretsSave', { secrets: secrets, dbMode: fd.get('dbMode') });
-        UI.toast(res.message, res.success ? 'success' : 'error');
-      };
-    });
+    if (active === 'rbac') renderRbac(body);
+    else if (active === 'whatsapp') renderWhatsappGateway(body);
+    else if (active === 'modul') renderManajemenModul(body);
+    else renderDatabaseBackup(body);
   }
 
   function renderRbac(body) {
-    body.innerHTML = '<div class="sirfal-card p-5"><h2 class="font-title font-bold text-lg mb-3">Matriks 16 Peran Stakeholder (RBAC)</h2>' +
+    body.innerHTML = '<div class="sirfal-card p-5"><h2 class="font-title font-bold text-lg mb-1">Peran & Hak Akses (RBAC)</h2><p class="text-xs text-slate-500 mb-4">Login menggunakan Kode Pegawai (Guru/Staf), NISN (Siswa/Wali), atau akses Darurat Admin.</p>' +
       UI.responsiveTable(Auth.ALL_ROLES, [
         { key: 'kode', label: 'Kode Peran', mono: true },
         { key: 'nama', label: 'Nama Peran', bold: true },
@@ -209,100 +348,180 @@
     '</div>';
   }
 
-  function renderMigrasiSheets(body) {
+  function renderWhatsappGateway(body) {
+    var s = (App.bootData && App.bootData.settings) || {};
     body.innerHTML =
       '<div class="sirfal-card p-6 flex flex-col gap-4">' +
-        '<div><h2 class="font-title font-bold text-lg">Migrasi & Delta-Sync Antar-Spreadsheet (gas-migrasi-database)</h2>' +
-        '<p class="text-xs text-slate-500">Spreadsheet lama hanya dibaca (tidak disentuh). Gunakan mode <strong>Pindai (Dry-Run)</strong> terlebih dahulu untuk melihat simulasi baris masuk/diperbarui.</p></div>' +
-        '<div class="flex flex-col sm:flex-row gap-2">' +
-          '<input id="inp-mig-ss" class="flex-1 rounded-full border-slate-300 dark:bg-dark-surface-2 px-4 text-sm font-mono" placeholder="Tempel URL atau ID Spreadsheet LAMA...">' +
-          '<button type="button" id="btn-mig-scan" class="btn-pill btn-mint text-xs">1. Pindai (Dry-Run)</button>' +
-          '<button type="button" id="btn-mig-run" class="btn-pill btn-primary text-xs">2. Jalankan Impor / Delta-Sync</button>' +
-        '</div>' +
-        '<div id="mig-result"></div>' +
+        '<div><h2 class="font-title font-bold text-lg">Konfigurasi WhatsApp Gateway (Fonnte / API Resmi)</h2><p class="text-xs text-slate-500">Token disimpan aman di Script Properties dan ditampilkan tersamar (R6). Pengiriman berjalan di antrean asinkron.</p></div>' +
+        '<div id="wa-secrets-wrap">Memuat...</div>' +
       '</div>';
+
+    API.swr('system.secretsList', {}, function (d) {
+      var wrap = document.getElementById('wa-secrets-wrap');
+      if (!wrap || !d) return;
+      var fonnte = (d.secrets || []).filter(function (x) { return x.key === 'FONNTE_TOKEN'; })[0] || {};
+      var waUrl = (d.secrets || []).filter(function (x) { return x.key === 'WA_GATEWAY_URL'; })[0] || {};
+      wrap.innerHTML =
+        '<form id="form-wa-save" class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+          '<div><label class="text-xs font-semibold flex justify-between mb-1"><span>FONNTE_TOKEN</span><span class="text-emerald-accent">' + (fonnte.ada ? fonnte.masked : 'Belum diatur') + '</span></label><input type="password" name="FONNTE_TOKEN" placeholder="Tempel Token Baru (kosong = tidak ubah)" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm font-mono"></div>' +
+          '<div><label class="text-xs font-semibold flex justify-between mb-1"><span>WA_GATEWAY_URL</span><span class="text-slate-400">' + (waUrl.ada ? waUrl.masked : 'Default Fonnte') + '</span></label><input name="WA_GATEWAY_URL" placeholder="https://api.fonnte.com/send" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm font-mono"></div>' +
+          '<div class="sm:col-span-2"><label class="text-xs font-semibold block mb-1">Status Notifikasi WA Otomatis (Presensi & Tagihan)</label><select name="notif_wa_aktif" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option value="Ya" ' + (s.notif_wa_aktif !== 'Tidak' ? 'selected' : '') + '>Aktif</option><option value="Tidak" ' + (s.notif_wa_aktif === 'Tidak' ? 'selected' : '') + '>Nonaktif</option></select></div>' +
+          '<div class="sm:col-span-2 flex justify-end gap-2"><button type="button" id="btn-drain-wa" class="btn-pill btn-mint text-xs">Proses Antrean WA</button><button type="submit" class="btn-pill btn-primary text-xs">Simpan Pengaturan WA</button></div>' +
+        '</form>';
+
+      document.getElementById('form-wa-save').onsubmit = async function (e) {
+        e.preventDefault();
+        var fd = new FormData(e.target);
+        var secrets = {};
+        if (fd.get('FONNTE_TOKEN')) secrets.FONNTE_TOKEN = fd.get('FONNTE_TOKEN');
+        if (fd.get('WA_GATEWAY_URL')) secrets.WA_GATEWAY_URL = fd.get('WA_GATEWAY_URL');
+        await API.call('cms.saveLanding', { settings: { notif_wa_aktif: fd.get('notif_wa_aktif') } });
+        var res = await API.call('system.secretsSave', { secrets: secrets });
+        UI.toast(res.message, res.success ? 'success' : 'error');
+      };
+      document.getElementById('btn-drain-wa').onclick = async function () {
+        var r = await API.call('notif.drain', {});
+        UI.toast(r.message, r.success ? 'success' : 'error');
+      };
+    });
+  }
+
+  function renderManajemenModul(body) {
+    var s = (App.bootData && App.bootData.settings) || {};
+    var modules = [
+      { key: 'fitur_ppdb', label: 'PPDB / SPMB Online' },
+      { key: 'fitur_lms', label: 'LMS Materi & Tugas' },
+      { key: 'fitur_cbt', label: 'CBT & Ujian Online' },
+      { key: 'fitur_ekskul', label: 'Ekstrakurikuler & Jurnal' },
+      { key: 'fitur_bk', label: 'Bimbingan Konseling (BK)' },
+      { key: 'fitur_perpus', label: 'Perpustakaan Digital' },
+      { key: 'fitur_tabungan', label: 'Tabungan Siswa' },
+      { key: 'fitur_bos', label: 'Laporan Dana BOS' },
+      { key: 'fitur_presensi_gps', label: 'Presensi Guru Geofencing GPS' }
+    ];
+
+    body.innerHTML =
+      '<div class="sirfal-card p-6 flex flex-col gap-4">' +
+        '<div><h2 class="font-title font-bold text-lg">Manajemen Modul Fitur Aplikasi</h2><p class="text-xs text-slate-500">Aktifkan atau nonaktifkan modul fitur madrasah tanpa mengubah kode.</p></div>' +
+        '<form id="form-modul-fitur" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">' +
+          modules.map(function (m) {
+            var aktif = s[m.key] !== 'Tidak';
+            return '<label class="flex items-center justify-between p-3.5 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 cursor-pointer">' +
+              '<span class="text-sm font-semibold">' + m.label + '</span>' +
+              '<select name="' + m.key + '" class="rounded-full border-slate-300 dark:bg-dark-surface text-xs py-1 px-3"><option value="Ya" ' + (aktif ? 'selected' : '') + '>Aktif</option><option value="Tidak" ' + (!aktif ? 'selected' : '') + '>Nonaktif</option></select>' +
+            '</label>';
+          }).join('') +
+          '<div class="sm:col-span-2 lg:col-span-3 flex justify-end pt-2"><button type="submit" class="btn-pill btn-primary text-xs">Simpan Status Modul</button></div>' +
+        '</form>' +
+      '</div>';
+
+    document.getElementById('form-modul-fitur').onsubmit = async function (e) {
+      e.preventDefault();
+      var settings = {}; new FormData(e.target).forEach(function (v, k) { settings[k] = v; });
+      var res = await API.call('cms.saveLanding', { settings: settings });
+      UI.toast(res.message, res.success ? 'success' : 'error');
+      if (res.success && App.bootData) App.bootData.settings = res.data;
+    };
+  }
+
+  function renderDatabaseBackup(body) {
+    body.innerHTML =
+      '<div class="flex flex-col gap-5">' +
+        '<div class="sirfal-card p-6 flex flex-col gap-4">' +
+          '<h2 class="font-title font-bold text-lg">Koneksi Database & Kunci Rahasia (Tanpa Google Auth)</h2>' +
+          '<div id="db-secrets-wrap">Memuat...</div>' +
+        '</div>' +
+
+        '<div class="sirfal-card p-6 flex flex-col gap-3">' +
+          '<h3 class="font-title font-bold text-base">Migrasi Antar-Spreadsheet (Mode Pindai Dry-Run & Delta-Sync)</h3>' +
+          '<div class="flex flex-col sm:flex-row gap-2">' +
+            '<input id="inp-mig-ss" class="flex-1 rounded-full border-slate-300 dark:bg-dark-surface-2 px-4 text-sm font-mono" placeholder="URL atau ID Spreadsheet LAMA...">' +
+            '<button type="button" id="btn-mig-scan" class="btn-pill btn-mint text-xs">1. Pindai (Dry-Run)</button>' +
+            '<button type="button" id="btn-mig-run" class="btn-pill btn-primary text-xs">2. Eksekusi Impor</button>' +
+          '</div>' +
+          '<div id="mig-result"></div>' +
+        '</div>' +
+
+        '<div class="sirfal-card p-6 flex flex-wrap items-center justify-between gap-3">' +
+          '<div><h3 class="font-title font-bold text-base">Migrasi ke Supabase & Backup JSON</h3><p class="text-xs text-slate-500">Jalankan <code>supabase/SETUP_SUPABASE.sql</code> lalu migrasi tabel atau unduh backup penuh.</p></div>' +
+          '<div class="flex flex-wrap gap-2">' +
+            '<button type="button" id="btn-supa-migrate" class="btn-pill btn-mint text-xs">Migrasi Sheets → Supabase</button>' +
+            '<button type="button" id="btn-backup-json" class="btn-pill btn-primary text-xs">Unduh Backup JSON</button>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Audit Log Aktivitas</h3><div id="audit-tbl">Memuat...</div></div>' +
+      '</div>';
+
+    API.swr('system.secretsList', {}, function (d) {
+      var wrap = document.getElementById('db-secrets-wrap');
+      if (!wrap || !d) return;
+      var keys = (d.secrets || []).filter(function (s) { return s.key !== 'FONNTE_TOKEN' && s.key !== 'WA_GATEWAY_URL'; });
+      wrap.innerHTML =
+        '<form id="form-db-sec" class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+          '<div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-light-surface-low dark:bg-dark-surface-2 text-xs">' +
+            '<span>Engine Database Aktif: <strong class="uppercase">' + UI.esc(d.dbMode || 'sheets') + '</strong></span>' +
+            '<select name="dbMode" class="rounded-full border-slate-300 dark:bg-dark-surface text-xs py-1 px-3"><option value="sheets" ' + (d.dbMode !== 'supabase' ? 'selected' : '') + '>Google Sheets + CacheX</option><option value="supabase" ' + (d.dbMode === 'supabase' ? 'selected' : '') + '>Supabase PostgreSQL</option></select>' +
+          '</div>' +
+          keys.map(function (s) {
+            return '<div><label class="text-xs font-semibold flex justify-between mb-1"><span>' + UI.esc(s.key) + '</span><span class="text-slate-400">' + (s.ada ? s.masked : 'Belum diisi') + '</span></label>' +
+              '<input type="password" name="sec_' + s.key + '" placeholder="Kosongkan jika tidak diubah" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm font-mono"></div>';
+          }).join('') +
+          '<div class="sm:col-span-2 flex justify-end"><button type="submit" class="btn-pill btn-primary text-xs">Simpan Konfigurasi Database</button></div>' +
+        '</form>';
+      document.getElementById('form-db-sec').onsubmit = async function (e) {
+        e.preventDefault();
+        var fd = new FormData(e.target);
+        var secrets = {};
+        keys.forEach(function (s) { var v = fd.get('sec_' + s.key); if (v) secrets[s.key] = v; });
+        var res = await API.call('system.secretsSave', { secrets: secrets, dbMode: fd.get('dbMode') });
+        UI.toast(res.message, res.success ? 'success' : 'error');
+      };
+    });
 
     async function runMig(action) {
       var idOrUrl = document.getElementById('inp-mig-ss').value.trim();
-      if (!idOrUrl) { UI.toast('Masukkan ID atau URL Spreadsheet lama.', 'warning'); return; }
+      if (!idOrUrl) { UI.toast('Masukkan ID/URL Spreadsheet lama.', 'warning'); return; }
       var res = await API.call(action, { sourceIdOrUrl: idOrUrl });
-      var box = document.getElementById('mig-result');
+      UI.toast(res.message, res.success ? 'success' : 'error');
       if (res.success && res.data) {
-        UI.toast(res.message, 'success');
-        box.innerHTML = UI.responsiveTable(res.data.laporan || [], [
-          { key: 'sheet', label: 'Nama Sheet', bold: true },
-          { key: 'sourceRows', label: 'Sumber', mono: true },
-          { key: 'inserted', label: 'Ditambah', mono: true },
-          { key: 'updated', label: 'Diperbarui', mono: true },
-          { key: 'skipped', label: 'Dilewati', mono: true }
+        document.getElementById('mig-result').innerHTML = UI.responsiveTable(res.data.laporan || [], [
+          { key: 'sheet', label: 'Sheet', bold: true }, { key: 'sourceRows', label: 'Sumber', mono: true },
+          { key: 'inserted', label: 'Tambah', mono: true }, { key: 'updated', label: 'Update', mono: true }, { key: 'skipped', label: 'Lewat', mono: true }
         ]);
-      } else {
-        UI.toast(res.message, 'error');
       }
     }
     document.getElementById('btn-mig-scan').onclick = function () { runMig('migrasi.scan'); };
     document.getElementById('btn-mig-run').onclick = function () { runMig('migrasi.execute'); };
-  }
-
-  function renderMigrasiSupabase(body) {
-    body.innerHTML =
-      '<div class="sirfal-card p-6 flex flex-col gap-4">' +
-        '<div><h2 class="font-title font-bold text-lg">Migrasi Database ke Supabase PostgreSQL (migrasi-to-supabase)</h2>' +
-        '<p class="text-xs text-slate-500">Pastikan <code>supabase/SETUP_SUPABASE.sql</code> sudah dijalankan di Supabase SQL Editor, lalu isi <code>SUPABASE_URL</code> dan <code>SUPABASE_SERVICE_KEY</code> di tab Keamanan & Script Properties.</p></div>' +
-        '<div class="flex flex-wrap gap-3">' +
-          '<button type="button" id="btn-supa-migrate" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">cloud_upload</span><span>Jalankan Migrasi Sheets → Supabase</span></button>' +
-        '</div>' +
-        '<div id="supa-mig-out"></div>' +
-      '</div>';
 
     document.getElementById('btn-supa-migrate').onclick = async function () {
       var res = await API.call('supabase.migrate', {});
       UI.toast(res.message, res.success ? 'success' : 'error');
-      if (res.success && Array.isArray(res.data)) {
-        document.getElementById('supa-mig-out').innerHTML = UI.responsiveTable(res.data, [
-          { key: 'table', label: 'Tabel Supabase', bold: true },
-          { key: 'migrated', label: 'Baris Dimigrasi', mono: true }
-        ]);
-      }
     };
-  }
-
-  function renderAuditBackup(body) {
-    body.innerHTML =
-      '<div class="sirfal-card p-5 flex flex-col gap-4">' +
-        '<div class="flex flex-wrap items-center justify-between gap-2"><div><h2 class="font-title font-bold text-lg">Audit Log Aktivitas & Backup JSON</h2><p class="text-xs text-slate-500">Seluruh kata sandi & token otomatis disamarkan (R6).</p></div>' +
-        '<button type="button" id="btn-backup-json" class="btn-pill btn-mint text-xs"><span class="material-symbols-outlined text-base">download</span><span>Unduh Backup JSON</span></button></div>' +
-        '<div id="audit-tbl">Memuat...</div>' +
-      '</div>';
-
-    API.swr('system.auditList', {}, function (rows) {
-      var el = document.getElementById('audit-tbl');
-      if (el) el.innerHTML = UI.responsiveTable(rows || [], [
-        { key: 'Waktu', label: 'Waktu', mono: true },
-        { key: 'ActorEmail', label: 'Aktor', bold: true },
-        { key: 'ActorRole', label: 'Peran' },
-        { key: 'Aksi', label: 'Aksi', mono: true },
-        { key: 'Target', label: 'Target' },
-        { key: 'Status', label: 'Status', render: function (r) { return UI.statusBadge(r.Status); } }
-      ]);
-    });
-
     document.getElementById('btn-backup-json').onclick = async function () {
       var res = await API.call('system.backupJson', {});
       if (res.success && res.data) {
         var blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
         var url = URL.createObjectURL(blob);
-        var a = document.createElement('a');
-        a.href = url;
-        a.download = 'backup-sim-sirfal-' + new Date().toISOString().slice(0, 10) + '.json';
+        var a = document.createElement('a'); a.href = url; a.download = 'backup-sim-sirfal-' + new Date().toISOString().slice(0, 10) + '.json';
         document.body.appendChild(a); a.click(); a.remove();
         UI.toast('Backup JSON berhasil diunduh.', 'success');
       }
     };
+
+    API.swr('system.auditList', {}, function (rows) {
+      var el = document.getElementById('audit-tbl');
+      if (el) el.innerHTML = UI.responsiveTable(rows || [], [
+        { key: 'Waktu', label: 'Waktu', mono: true }, { key: 'ActorEmail', label: 'Aktor', bold: true },
+        { key: 'Aksi', label: 'Aksi', mono: true }, { key: 'Target', label: 'Target' },
+        { key: 'Status', label: 'Status', render: function (r) { return UI.statusBadge(r.Status); } }
+      ]);
+    });
   }
 
   global.AdminViews = {
-    renderPpdbCms: renderPpdbCms,
-    renderSystem: renderSystem
+    renderPpdbTable: renderPpdbTable,
+    renderInformasi: renderInformasi,
+    renderSistem: renderSistem
   };
 })(window);

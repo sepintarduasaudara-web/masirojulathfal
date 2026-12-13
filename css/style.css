@@ -153,3 +153,25 @@
   body { background: #FFFFFF !important; color: #000000 !important; }
   .sirfal-card { box-shadow: none !important; border: 1px solid #CBD5E1 !important; }
 }
+
+
+/* Kompatibilitas Chrome Android & Pencegahan Overflow Horizontal */
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: rgba(22, 163, 74, 0.14);
+  touch-action: manipulation;
+}
+
+.min-h-dvh {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

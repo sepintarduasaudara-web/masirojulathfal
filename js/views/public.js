@@ -1,6 +1,7 @@
 /**
- * public.js — Landing Page Publik, PPDB (SPMB) Online, Form Kontak,
- * Halaman Masuk & Pemilihan Peran, serta Verifikasi Kwitansi QR Publik.
+ * public.js — Landing Page Publik Dinamis, PPDB (SPMB) Online, Form Kontak,
+ * Halaman Masuk (Kode Pegawai Guru / NISN Siswa / Admin Darurat — Tanpa Google Auth),
+ * serta Verifikasi Kwitansi QR Publik.
  */
 (function (global) {
   'use strict';
@@ -8,15 +9,28 @@
   var _landingData = null;
 
   function renderLanding(root) {
-    // Render instan dari data cache atau default agar 0ms tanpa delay
     paintLanding(root, _landingData || {
       settings: {
         nama_madrasah: 'MTs Siraj Al-Falah',
+        subjudul_portal: 'Portal Resmi & SIM-SIRFAL',
         hero_badge: 'Akreditasi A • Terintegrasi SIM-SIRFAL',
         hero_judul: "Membentuk Generasi Qur'ani, Cerdas, dan Berakhlak Mulia",
         hero_subjudul: 'Madrasah modern dengan kurikulum terpadu, pembinaan tahfidz, riset sains, dan keterbukaan informasi akademik serta keuangan langsung bagi orang tua.',
         hero_cta_daftar: 'Daftar PPDB 2026/2027',
         hero_cta_masuk: 'Masuk Portal',
+        eko_badge: 'Ekosistem Digital Madrasah',
+        eko_label: 'Transparansi Akademik & Keuangan',
+        eko_judul: 'Satu Portal 16 Peran Stakeholder',
+        eko_fitur_1_judul: 'Presensi & WA', eko_fitur_1_desc: 'Notifikasi real-time ke wali',
+        eko_fitur_2_judul: 'SPP & Kwitansi QR', eko_fitur_2_desc: 'Verifikasi HMAC anti-palsu',
+        eko_fitur_3_judul: 'E-Raport & LMS', eko_fitur_3_desc: 'Nilai, tugas & ujian CBT',
+        eko_fitur_4_judul: 'Laporan Dana BOS', eko_fitur_4_desc: 'Siap diaudit Excel/Word/PDF',
+        profil_1_judul: 'Kurikulum Terpadu', profil_1_isi: "Memadukan Kurikulum Nasional, Diniyah, dan program Tahfidz Al-Qur'an bersanad.",
+        profil_2_judul: 'Keuangan Transparan', profil_2_isi: 'Wali murid bebas mengecek tagihan SPP, unggah bukti, dan unduh kwitansi PDF ber-QR kapan saja.',
+        profil_3_judul: 'Pantau Kehadiran & Nilai', profil_3_isi: 'Presensi siswa, pengajuan izin digital, ekstrakurikuler, hingga E-Raport dalam satu portal.',
+        ppdb_banner_judul: 'Penerimaan Peserta Didik Baru Telah Dibuka',
+        ppdb_banner_subjudul: 'Daftar secara daring dari rumah, dapatkan nomor pendaftaran otomatis, dan pantau status verifikasi berkas secara real-time.',
+        footer_teks: '© 2026 MTs Siraj Al-Falah • Ditenagai SIM-SIRFAL (Google Apps Script + GitHub Pages)',
         ppdb_aktif: 'Ya',
         alamat: 'Jl. Pendidikan Islam No. 45, Kota Nusantara',
         telepon: '(021) 8890-4412',
@@ -24,7 +38,9 @@
       },
       stats: { siswaAktif: 1228, guruTersertifikasi: 86, pendaftarPpdb: 184, kuotaPpdb: 250 },
       artikel: [],
-      pengumuman: []
+      pengumuman: [],
+      galeri: [],
+      kalender: []
     });
 
     API.swr('public.landing', {}, function (data) {
@@ -36,13 +52,14 @@
   function paintLanding(root, data) {
     var s = data.settings || {};
     var st = data.stats || {};
-    var ppdbAktif = s.ppdb_aktif !== 'Tidak';
+    var ppdbAktif = s.ppdb_aktif !== 'Tidak' && s.fitur_ppdb !== 'Tidak';
     var artikel = data.artikel || [];
     var pengumuman = data.pengumuman || [];
+    var galeri = data.galeri || [];
+    var kalender = data.kalender || [];
 
     root.innerHTML =
-      '<div class="min-h-screen flex flex-col view-enter">' +
-        /* Header Navigasi Publik */
+      '<div class="min-h-dvh flex flex-col view-enter">' +
         '<header class="sticky top-0 z-30 bg-white/95 dark:bg-dark-surface/95 backdrop-blur border-b border-slate-200/70 dark:border-white/10">' +
           '<div class="max-w-[1360px] mx-auto px-4 sm:px-8 h-20 flex items-center justify-between gap-4">' +
             '<a href="#landing" class="flex items-center gap-3 shrink-0">' +
@@ -51,7 +68,7 @@
               '</div>' +
               '<div>' +
                 '<p class="font-title font-bold text-base text-slate-900 dark:text-white leading-tight">' + UI.esc(s.nama_madrasah || 'MTs Siraj Al-Falah') + '</p>' +
-                '<p class="text-xs text-slate-500 dark:text-slate-400">Portal Resmi & SIM-SIRFAL</p>' +
+                '<p class="text-xs text-slate-500 dark:text-slate-400">' + UI.esc(s.subjudul_portal || 'Portal Resmi & SIM-SIRFAL') + '</p>' +
               '</div>' +
             '</a>' +
             '<nav aria-label="Navigasi publik utama" class="hidden lg:flex items-center gap-6">' +
@@ -89,7 +106,7 @@
               '</p>' +
               '<div class="flex flex-wrap items-center gap-3 pt-1">' +
                 (ppdbAktif ? '<a href="#ppdb" class="btn-pill btn-primary shadow-md"><span>' + UI.esc(s.hero_cta_daftar || 'Daftar PPDB 2026/2027') + '</span><span class="material-symbols-outlined text-lg">arrow_forward</span></a>' : '') +
-                '<a href="#login" class="btn-pill btn-outline">Masuk Portal Aplikasi</a>' +
+                '<a href="#login" class="btn-pill btn-outline">' + UI.esc(s.hero_cta_masuk || 'Masuk Portal') + '</a>' +
                 '<a href="#kwitansi" class="btn-pill btn-mint"><span class="material-symbols-outlined text-lg">qr_code_scanner</span><span>Verifikasi Kwitansi</span></a>' +
               '</div>' +
               '<div class="grid grid-cols-3 gap-4 pt-5 border-t border-slate-200 dark:border-white/10">' +
@@ -99,50 +116,41 @@
               '</div>' +
             '</div>' +
 
-            /* Kartu Ringkasan Ekosistem Finora-Style */
+            /* Kartu Ekosistem (Kustomisasi dari Pengaturan Landing Page) */
             '<div class="lg:col-span-5 flex flex-col gap-4">' +
               '<div class="sirfal-hero-card p-6 sm:p-8 flex flex-col gap-5">' +
                 '<div class="flex items-center justify-between">' +
-                  '<span class="px-3 py-1 rounded-full bg-white/15 text-xs font-semibold">Ekosistem Digital Madrasah</span>' +
+                  '<span class="px-3 py-1 rounded-full bg-white/15 text-xs font-semibold">' + UI.esc(s.eko_badge || 'Ekosistem Digital Madrasah') + '</span>' +
                   '<span class="material-symbols-outlined text-2xl text-emerald-300">cloud_done</span>' +
                 '</div>' +
                 '<div>' +
-                  '<p class="text-sm text-emerald-100">Transparansi Akademik & Keuangan</p>' +
-                  '<h2 class="font-headline font-bold text-2xl mt-1">Satu Portal 16 Peran Stakeholder</h2>' +
+                  '<p class="text-sm text-emerald-100">' + UI.esc(s.eko_label || 'Transparansi Akademik & Keuangan') + '</p>' +
+                  '<h2 class="font-headline font-bold text-2xl mt-1">' + UI.esc(s.eko_judul || 'Satu Portal 16 Peran Stakeholder') + '</h2>' +
                 '</div>' +
                 '<div class="grid grid-cols-2 gap-3 text-sm">' +
-                  '<div class="p-3 rounded-xl bg-white/10"><p class="font-semibold">Presensi & WA</p><p class="text-xs text-emerald-100 mt-0.5">Notifikasi real-time ke wali</p></div>' +
-                  '<div class="p-3 rounded-xl bg-white/10"><p class="font-semibold">SPP & Kwitansi QR</p><p class="text-xs text-emerald-100 mt-0.5">Verifikasi HMAC anti-palsu</p></div>' +
-                  '<div class="p-3 rounded-xl bg-white/10"><p class="font-semibold">E-Raport & LMS</p><p class="text-xs text-emerald-100 mt-0.5">Nilai, tugas & ujian CBT</p></div>' +
-                  '<div class="p-3 rounded-xl bg-white/10"><p class="font-semibold">Laporan Dana BOS</p><p class="text-xs text-emerald-100 mt-0.5">Siap diaudit Excel/Word/PDF</p></div>' +
+                  '<div class="p-3 rounded-xl bg-white/10"><p class="font-semibold">' + UI.esc(s.eko_fitur_1_judul || 'Presensi & WA') + '</p><p class="text-xs text-emerald-100 mt-0.5">' + UI.esc(s.eko_fitur_1_desc || 'Notifikasi real-time ke wali') + '</p></div>' +
+                  '<div class="p-3 rounded-xl bg-white/10"><p class="font-semibold">' + UI.esc(s.eko_fitur_2_judul || 'SPP & Kwitansi QR') + '</p><p class="text-xs text-emerald-100 mt-0.5">' + UI.esc(s.eko_fitur_2_desc || 'Verifikasi HMAC anti-palsu') + '</p></div>' +
+                  '<div class="p-3 rounded-xl bg-white/10"><p class="font-semibold">' + UI.esc(s.eko_fitur_3_judul || 'E-Raport & LMS') + '</p><p class="text-xs text-emerald-100 mt-0.5">' + UI.esc(s.eko_fitur_3_desc || 'Nilai, tugas & ujian CBT') + '</p></div>' +
+                  '<div class="p-3 rounded-xl bg-white/10"><p class="font-semibold">' + UI.esc(s.eko_fitur_4_judul || 'Laporan Dana BOS') + '</p><p class="text-xs text-emerald-100 mt-0.5">' + UI.esc(s.eko_fitur_4_desc || 'Siap diaudit Excel/Word/PDF') + '</p></div>' +
                 '</div>' +
               '</div>' +
             '</div>' +
           '</section>' +
 
-          /* Profil & Keunggulan */
-          '<section id="sec-profil" class="grid grid-cols-1 md:grid-cols-3 gap-5">' +
-            '<article class="sirfal-card p-6 flex flex-col gap-2">' +
-              '<span class="w-11 h-11 rounded-xl bg-mint-surface text-on-mint-surface flex items-center justify-center"><span class="material-symbols-outlined">menu_book</span></span>' +
-              '<h3 class="font-title font-bold text-lg mt-1">Kurikulum Terpadu</h3>' +
-              '<p class="text-sm text-slate-600 dark:text-slate-300">Memadukan Kurikulum Nasional, Diniyah, dan program Tahfidz Al-Qur\'an bersanad.</p>' +
-            '</article>' +
-            '<article class="sirfal-card p-6 flex flex-col gap-2">' +
-              '<span class="w-11 h-11 rounded-xl bg-info-bg text-info flex items-center justify-center"><span class="material-symbols-outlined">payments</span></span>' +
-              '<h3 class="font-title font-bold text-lg mt-1">Keuangan Transparan</h3>' +
-              '<p class="text-sm text-slate-600 dark:text-slate-300">Wali murid bebas mengecek tagihan SPP, unggah bukti, dan unduh kwitansi PDF ber-QR kapan saja.</p>' +
-            '</article>' +
-            '<article class="sirfal-card p-6 flex flex-col gap-2">' +
-              '<span class="w-11 h-11 rounded-xl bg-warning-bg text-warning flex items-center justify-center"><span class="material-symbols-outlined">monitoring</span></span>' +
-              '<h3 class="font-title font-bold text-lg mt-1">Pantau Kehadiran & Nilai</h3>' +
-              '<p class="text-sm text-slate-600 dark:text-slate-300">Presensi siswa, pengajuan izin digital, ekstrakurikuler, hingga E-Raport dalam satu portal.</p>' +
-            '</article>' +
+          /* Profil & Keunggulan (3 Kartu Dinamis + Sambutan & Visi Misi) */
+          '<section id="sec-profil" class="flex flex-col gap-5">' +
+            (s.sambutan_kepsek ? '<div class="sirfal-card p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 border-l-4 border-l-light-primary"><div><p class="text-xs font-semibold text-light-primary uppercase">Sambutan & Visi Madrasah</p><p class="text-sm text-slate-700 dark:text-slate-200 mt-1">' + UI.esc(s.sambutan_kepsek) + '</p>' + (s.visi_misi ? '<p class="text-xs text-slate-500 mt-1"><strong>Visi:</strong> ' + UI.esc(s.visi_misi) + '</p>' : '') + '</div></div>' : '') +
+            '<div class="grid grid-cols-1 md:grid-cols-3 gap-5">' +
+              '<article class="sirfal-card p-6 flex flex-col gap-2"><span class="w-11 h-11 rounded-xl bg-mint-surface text-on-mint-surface flex items-center justify-center"><span class="material-symbols-outlined">menu_book</span></span><h3 class="font-title font-bold text-lg mt-1">' + UI.esc(s.profil_1_judul || 'Kurikulum Terpadu') + '</h3><p class="text-sm text-slate-600 dark:text-slate-300">' + UI.esc(s.profil_1_isi || '') + '</p></article>' +
+              '<article class="sirfal-card p-6 flex flex-col gap-2"><span class="w-11 h-11 rounded-xl bg-info-bg text-info flex items-center justify-center"><span class="material-symbols-outlined">payments</span></span><h3 class="font-title font-bold text-lg mt-1">' + UI.esc(s.profil_2_judul || 'Keuangan Transparan') + '</h3><p class="text-sm text-slate-600 dark:text-slate-300">' + UI.esc(s.profil_2_isi || '') + '</p></article>' +
+              '<article class="sirfal-card p-6 flex flex-col gap-2"><span class="w-11 h-11 rounded-xl bg-warning-bg text-warning flex items-center justify-center"><span class="material-symbols-outlined">monitoring</span></span><h3 class="font-title font-bold text-lg mt-1">' + UI.esc(s.profil_3_judul || 'Pantau Kehadiran & Nilai') + '</h3><p class="text-sm text-slate-600 dark:text-slate-300">' + UI.esc(s.profil_3_isi || '') + '</p></article>' +
+            '</div>' +
           '</section>' +
 
           /* Berita & Pengumuman */
           '<section id="sec-berita" class="grid grid-cols-1 lg:grid-cols-12 gap-6">' +
             '<div class="lg:col-span-7 flex flex-col gap-4">' +
-              '<div class="flex items-center justify-between"><h2 class="font-headline font-bold text-xl">Berita & Prestasi Madrasah</h2></div>' +
+              '<h2 class="font-headline font-bold text-xl">Berita & Prestasi Madrasah</h2>' +
               '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">' +
                 (artikel.length ? artikel.map(function (a) {
                   return '<article class="sirfal-card p-5 flex flex-col justify-between gap-3">' +
@@ -154,9 +162,8 @@
                 }).join('') : '<div class="sirfal-card p-6 text-sm text-slate-500">Memuat berita madrasah...</div>') +
               '</div>' +
             '</div>' +
-
             '<div id="sec-pengumuman" class="lg:col-span-5 flex flex-col gap-4">' +
-              '<h2 class="font-headline font-bold text-xl">Pengumuman Resmi</h2>' +
+              '<h2 class="font-headline font-bold text-xl">Pengumuman & Kalender</h2>' +
               '<div class="flex flex-col gap-3">' +
                 (pengumuman.length ? pengumuman.map(function (p) {
                   return '<article class="sirfal-card p-4 flex items-start gap-3">' +
@@ -165,33 +172,45 @@
                     '<p class="text-xs text-slate-600 dark:text-slate-300 mt-1">' + UI.esc(p.Isi) + '</p>' +
                     '<p class="text-[11px] text-slate-400 mt-1">' + UI.esc(p.Kategori || '') + ' • ' + UI.esc(p.TanggalTerbit || '') + '</p></div>' +
                   '</article>';
-                }).join('') : '<div class="sirfal-card p-6 text-sm text-slate-500">Memuat pengumuman...</div>') +
+                }).join('') : '') +
+                (kalender.slice(0, 3).map(function (k) {
+                  return '<article class="sirfal-card p-3.5 flex items-center justify-between gap-3">' +
+                    '<div><p class="font-semibold text-xs text-slate-900 dark:text-white">' + UI.esc(k.Judul) + '</p><p class="text-[11px] text-slate-500">' + UI.esc(k.Lokasi || '') + '</p></div>' +
+                    '<span class="px-2.5 py-1 rounded-full bg-mint-surface text-on-mint-surface font-mono text-[11px] font-semibold shrink-0">' + UI.esc(k.TanggalMulai) + '</span>' +
+                  '</article>';
+                }).join('')) +
               '</div>' +
             '</div>' +
           '</section>' +
 
-          /* Galeri & PPDB CTA */
-          '<section id="sec-ppdb" class="sirfal-hero-card p-6 sm:p-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">' +
-            '<div class="max-w-xl">' +
-              '<span class="px-3 py-1 rounded-full bg-white/15 text-xs font-semibold">SPMB / PPDB Online ' + UI.esc(s.tahun_akademik_aktif || '2026/2027') + '</span>' +
-              '<h2 class="font-headline font-bold text-2xl sm:text-3xl mt-3">Penerimaan Peserta Didik Baru Telah Dibuka</h2>' +
-              '<p class="text-sm sm:text-base text-emerald-100 mt-2">Daftar secara daring dari rumah, dapatkan nomor pendaftaran otomatis, dan pantau status verifikasi berkas secara real-time.</p>' +
-            '</div>' +
-            '<div class="flex flex-wrap gap-3 shrink-0">' +
-              '<a href="#ppdb" class="btn-pill bg-white text-light-primary hover:bg-mint-surface shadow-md">Isi Formulir PPDB</a>' +
-              '<a href="#ppdb-cek" class="btn-pill bg-white/15 text-white hover:bg-white/25">Cek Status Pendaftaran</a>' +
-            '</div>' +
-          '</section>' +
+          /* PPDB CTA Banner */
+          (ppdbAktif ?
+            '<section id="sec-ppdb" class="sirfal-hero-card p-6 sm:p-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">' +
+              '<div class="max-w-xl">' +
+                '<span class="px-3 py-1 rounded-full bg-white/15 text-xs font-semibold">SPMB / PPDB Online ' + UI.esc(s.tahun_akademik_aktif || '2026/2027') + '</span>' +
+                '<h2 class="font-headline font-bold text-2xl sm:text-3xl mt-3">' + UI.esc(s.ppdb_banner_judul || 'Penerimaan Peserta Didik Baru Telah Dibuka') + '</h2>' +
+                '<p class="text-sm sm:text-base text-emerald-100 mt-2">' + UI.esc(s.ppdb_banner_subjudul || '') + '</p>' +
+              '</div>' +
+              '<div class="flex flex-wrap gap-3 shrink-0">' +
+                '<a href="#ppdb" class="btn-pill bg-white text-light-primary hover:bg-mint-surface shadow-md">Isi Formulir PPDB</a>' +
+                '<a href="#ppdb-cek" class="btn-pill bg-white/15 text-white hover:bg-white/25">Cek Status Pendaftaran</a>' +
+              '</div>' +
+            '</section>' : '') +
 
-          /* Galeri & Form Kontak */
+          /* Galeri Foto & Form Kontak */
           '<section id="sec-galeri" class="grid grid-cols-1 lg:grid-cols-12 gap-6">' +
             '<div class="lg:col-span-6 sirfal-card p-6 flex flex-col gap-4">' +
               '<h2 class="font-headline font-bold text-xl">Galeri Kegiatan Madrasah</h2>' +
               '<div class="grid grid-cols-2 gap-3">' +
-                '<div class="rounded-xl p-4 bg-light-surface-low dark:bg-dark-surface-2 flex flex-col gap-1"><span class="material-symbols-outlined text-light-primary text-2xl">menu_book</span><p class="font-semibold text-sm">Wisuda Tahfidz</p><p class="text-xs text-slate-500">Angkatan ke-12 Tahun 2026</p></div>' +
-                '<div class="rounded-xl p-4 bg-light-surface-low dark:bg-dark-surface-2 flex flex-col gap-1"><span class="material-symbols-outlined text-emerald-accent text-2xl">science</span><p class="font-semibold text-sm">Klub Riset & Sains</p><p class="text-xs text-slate-500">Juara 1 OSM Provinsi</p></div>' +
-                '<div class="rounded-xl p-4 bg-light-surface-low dark:bg-dark-surface-2 flex flex-col gap-1"><span class="material-symbols-outlined text-info text-2xl">computer</span><p class="font-semibold text-sm">Lab Komputer CBT</p><p class="text-xs text-slate-500">Ujian Digital Terintegrasi</p></div>' +
-                '<div class="rounded-xl p-4 bg-light-surface-low dark:bg-dark-surface-2 flex flex-col gap-1"><span class="material-symbols-outlined text-warning text-2xl">hiking</span><p class="font-semibold text-sm">Pramuka & Ekskul</p><p class="text-xs text-slate-500">Pembinaan Karakter & Bakat</p></div>' +
+                (galeri.length ? galeri.slice(0, 4).map(function (g) {
+                  return '<div class="rounded-2xl overflow-hidden bg-light-surface-low dark:bg-dark-surface-2 border border-slate-200/60 dark:border-white/10">' +
+                    (g.GambarURL ? '<img src="' + UI.esc(g.GambarURL) + '" alt="' + UI.esc(g.Judul) + '" class="w-full h-28 object-cover">' : '<div class="h-20 flex items-center justify-center text-light-primary"><span class="material-symbols-outlined text-3xl">photo_library</span></div>') +
+                    '<div class="p-3"><p class="font-semibold text-xs text-slate-900 dark:text-white">' + UI.esc(g.Judul) + '</p><p class="text-[11px] text-slate-500 mt-0.5">' + UI.esc(g.Deskripsi || g.Kategori || '') + '</p></div>' +
+                  '</div>';
+                }).join('') :
+                  '<div class="rounded-xl p-4 bg-light-surface-low dark:bg-dark-surface-2"><span class="material-symbols-outlined text-light-primary text-2xl">menu_book</span><p class="font-semibold text-sm mt-1">Wisuda Tahfidz</p><p class="text-xs text-slate-500">Angkatan ke-12</p></div>' +
+                  '<div class="rounded-xl p-4 bg-light-surface-low dark:bg-dark-surface-2"><span class="material-symbols-outlined text-emerald-accent text-2xl">science</span><p class="font-semibold text-sm mt-1">Klub Riset Sains</p><p class="text-xs text-slate-500">Juara 1 OSM Provinsi</p></div>'
+                ) +
               '</div>' +
             '</div>' +
 
@@ -209,7 +228,7 @@
         '</main>' +
 
         '<footer class="mt-auto border-t border-slate-200/70 dark:border-white/10 py-6 px-6 text-center text-xs text-slate-500">' +
-          '© ' + new Date().getFullYear() + ' ' + UI.esc(s.nama_madrasah || 'MTs Siraj Al-Falah') + ' • Ditenagai SIM-SIRFAL (Google Apps Script + GitHub Pages)' +
+          UI.esc(s.footer_teks || ('© ' + new Date().getFullYear() + ' ' + (s.nama_madrasah || 'MTs Siraj Al-Falah') + ' • Ditenagai SIM-SIRFAL')) +
         '</footer>' +
       '</div>';
 
@@ -225,13 +244,10 @@
     }
   }
 
-  /* ==========================================================================
-   * FORMULIR PPDB (SPMB) ONLINE & CEK STATUS
-   * ========================================================================== */
   function renderPpdb(root, tab) {
     var activeTab = tab === 'cek' ? 'cek' : 'daftar';
     root.innerHTML =
-      '<div class="min-h-screen py-8 px-4 max-w-4xl mx-auto flex flex-col gap-6 view-enter">' +
+      '<div class="min-h-dvh py-8 px-4 max-w-4xl mx-auto flex flex-col gap-6 view-enter">' +
         '<div class="flex items-center justify-between gap-3">' +
           '<a href="#landing" class="btn-pill btn-outline text-sm"><span class="material-symbols-outlined text-lg">arrow_back</span><span>Kembali ke Beranda</span></a>' +
           '<div class="inline-flex p-1 rounded-full bg-white dark:bg-dark-surface border border-slate-200 dark:border-white/10">' +
@@ -280,12 +296,10 @@
         var box = document.getElementById('ppdb-result-box');
         if (res.success) {
           box.classList.remove('hidden');
-          box.innerHTML = '<p class="font-bold text-lg">Pendaftaran Berhasil!</p><p class="mt-1">Nomor Pendaftaran: <strong class="font-mono text-xl">' + UI.esc(res.data.NoPendaftaran) + '</strong></p><p class="text-sm mt-1">Simpan nomor ini untuk memantau hasil seleksi di menu Cek Status.</p>';
+          box.innerHTML = '<p class="font-bold text-lg">Pendaftaran Berhasil!</p><p class="mt-1">Nomor Pendaftaran: <strong class="font-mono text-xl">' + UI.esc(res.data.NoPendaftaran) + '</strong></p>';
           fSubmit.reset();
           UI.toast(res.message, 'success');
-        } else {
-          UI.toast(res.message, 'error');
-        }
+        } else UI.toast(res.message, 'error');
       });
     }
 
@@ -293,30 +307,24 @@
     if (fTrack) {
       fTrack.addEventListener('submit', async function (e) {
         e.preventDefault();
-        var kode = new FormData(fTrack).get('kode');
-        var res = await API.call('public.ppdbTrack', { kode: kode });
+        var res = await API.call('public.ppdbTrack', { kode: new FormData(fTrack).get('kode') });
         var box = document.getElementById('ppdb-track-result');
         if (res.success && res.data) {
           var d = res.data;
           box.innerHTML = '<div class="p-5 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 border border-slate-200 dark:border-white/10 flex flex-col gap-2">' +
             '<div class="flex items-center justify-between"><span class="font-mono font-bold text-light-primary">' + UI.esc(d.NoPendaftaran) + '</span>' + UI.statusBadge(d.Status) + '</div>' +
             '<p class="font-bold text-lg">' + UI.esc(d.NamaLengkap) + '</p>' +
-            '<p class="text-sm text-slate-600 dark:text-slate-300">' + UI.esc(d.Gelombang) + ' • Jalur ' + UI.esc(d.Jalur) + ' • Asal: ' + UI.esc(d.AsalSekolah || '-') + '</p>' +
+            '<p class="text-sm text-slate-600 dark:text-slate-300">' + UI.esc(d.Gelombang) + ' • Jalur ' + UI.esc(d.Jalur) + '</p>' +
             '<p class="text-sm mt-1 p-3 rounded-xl bg-white dark:bg-dark-surface">' + UI.esc(d.CatatanVerifikasi || '-') + '</p>' +
           '</div>';
-        } else {
-          box.innerHTML = '<p class="text-sm text-danger font-semibold">' + UI.esc(res.message) + '</p>';
-        }
+        } else box.innerHTML = '<p class="text-sm text-danger font-semibold">' + UI.esc(res.message) + '</p>';
       });
     }
   }
 
-  /* ==========================================================================
-   * VERIFIKASI KWITANSI QR PUBLIK (#kwitansi=KW-2026-000001.HMAC)
-   * ========================================================================== */
   function renderKwitansiVerify(root, initialCode) {
     root.innerHTML =
-      '<div class="min-h-screen py-10 px-4 max-w-xl mx-auto flex flex-col gap-5 view-enter">' +
+      '<div class="min-h-dvh py-10 px-4 max-w-xl mx-auto flex flex-col gap-5 view-enter">' +
         '<a href="#landing" class="self-start btn-pill btn-outline text-sm"><span class="material-symbols-outlined">arrow_back</span><span>Kembali ke Beranda</span></a>' +
         '<div class="sirfal-card p-6 sm:p-8 flex flex-col gap-4">' +
           '<div class="flex items-center gap-3"><span class="w-12 h-12 rounded-2xl bg-mint-surface text-on-mint-surface flex items-center justify-center"><span class="material-symbols-outlined text-2xl">verified_user</span></span>' +
@@ -342,34 +350,30 @@
           '<p class="text-sm">Atas Nama: <strong>' + UI.esc(d.namaSiswa) + '</strong> (' + UI.esc(d.kelas) + ')</p>' +
           '<p class="text-sm">Tanggal Bayar: ' + UI.esc(d.tanggalBayar) + ' • Total: <strong class="tabular-nums">' + Exporter.formatRp(d.totalNominal) + '</strong></p>' +
         '</div>';
-      } else {
-        box.innerHTML = '<div class="p-4 rounded-2xl bg-danger-bg text-danger text-sm font-semibold">' + UI.esc(res.message) + '</div>';
-      }
+      } else box.innerHTML = '<div class="p-4 rounded-2xl bg-danger-bg text-danger text-sm font-semibold">' + UI.esc(res.message) + '</div>';
     }
 
     document.getElementById('form-cek-kw').addEventListener('submit', function (e) {
-      e.preventDefault();
-      cek(document.getElementById('inp-kw-kode').value.trim());
+      e.preventDefault(); cek(document.getElementById('inp-kw-kode').value.trim());
     });
     if (initialCode) cek(initialCode);
   }
 
   /* ==========================================================================
-   * HALAMAN MASUK & PEMILIHAN PERAN (Stitch Desktop/Mobile Split Card)
+   * HALAMAN MASUK: KODE PEGAWAI (GURU) • NISN (SISWA/WALI) • ADMIN DARURAT
+   * (Tanpa Google Authentication)
    * ========================================================================== */
   function renderLogin(root) {
-    var selectedRole = 'SUPERADMIN';
+    var mode = 'guru'; // 'guru' | 'siswa' | 'admin'
     var demoBanner = API.isDemoMode()
-      ? '<div class="p-3.5 rounded-xl bg-info-bg text-info text-xs font-medium flex items-start gap-2">' +
+      ? '<div class="p-3 rounded-xl bg-info-bg text-info text-xs font-medium flex items-start gap-2">' +
           '<span class="material-symbols-outlined text-base shrink-0">info</span>' +
-          '<span><strong>Mode Pratinjau Lokal Aktif:</strong> URL backend GAS di <code>js/config.js</code> belum diisi. Anda dapat langsung memilih peran dan klik <strong>Masuk Instan</strong> untuk mencoba seluruh aplikasi.</span>' +
+          '<span><strong>Mode Pratinjau Lokal:</strong> Coba Kode Pegawai <code>GRU-0001</code> (Kepsek) / <code>GRU-0002</code> (Bendahara) / <code>GRU-0003</code> (Guru), NISN <code>0112345671</code>, atau <code>darurat</code>.</span>' +
         '</div>'
       : '';
 
-    var featuredRoles = Auth.ALL_ROLES.slice(0, 11);
-
     root.innerHTML =
-      '<div class="min-h-screen flex items-center justify-center p-4 sm:p-8 view-enter">' +
+      '<div class="min-h-dvh flex items-center justify-center p-4 sm:p-8 view-enter">' +
         '<main class="w-full max-w-5xl rounded-3xl bg-white dark:bg-dark-surface shadow-xl border border-slate-200/60 dark:border-white/10 overflow-hidden grid grid-cols-1 lg:grid-cols-12">' +
           /* Panel Hijau Kiri */
           '<section class="lg:col-span-5 sirfal-hero-card rounded-none p-7 sm:p-9 flex flex-col justify-between gap-6">' +
@@ -381,101 +385,144 @@
                 '<div class="w-12 h-12 rounded-2xl bg-white text-light-primary flex items-center justify-center shadow-sm"><span class="material-symbols-outlined text-2xl">mosque</span></div>' +
                 '<div><p class="font-title font-bold text-lg">MTs Siraj Al-Falah</p><p class="text-xs text-emerald-100">Sistem Informasi Manajemen Madrasah</p></div>' +
               '</div>' +
-              '<h1 class="font-headline font-bold text-2xl leading-snug">Satu Portal Terpadu untuk Seluruh Ekosistem Madrasah</h1>' +
-              '<p class="text-sm text-emerald-100 leading-relaxed">Akses akademik, presensi GPS, E-Raport, keuangan SPP, laporan BOS, dan PPDB berbasis hak akses peran (RBAC).</p>' +
+              '<h1 class="font-headline font-bold text-2xl leading-snug">Masuk Portal dengan Kode Pegawai atau NISN</h1>' +
+              '<p class="text-sm text-emerald-100 leading-relaxed">Guru dan staf masuk menggunakan Kode Pegawai (NIP / ID Pegawai), sedangkan siswa dan wali murid masuk menggunakan NISN.</p>' +
             '</div>' +
             '<div class="pt-5 border-t border-white/20 flex flex-col gap-2 text-xs text-emerald-100">' +
-              '<div class="flex items-center gap-2"><span class="material-symbols-outlined text-base">verified_user</span><span>16 Peran Stakeholder (Kepala Madrasah s.d. Wali Murid)</span></div>' +
-              '<div class="flex items-center gap-2"><span class="material-symbols-outlined text-base">bolt</span><span>Arsitektur Turbo SWR — Navigasi Instan Tanpa Delay</span></div>' +
+              '<div class="flex items-center gap-2"><span class="material-symbols-outlined text-base">badge</span><span>Guru/Staf: Kode Pegawai (contoh: GRU-0003 / NIP)</span></div>' +
+              '<div class="flex items-center gap-2"><span class="material-symbols-outlined text-base">school</span><span>Siswa/Wali: Nomor Induk Siswa Nasional (NISN)</span></div>' +
             '</div>' +
           '</section>' +
 
           /* Panel Form Login Kanan */
           '<section class="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center gap-5">' +
             '<div class="flex items-start justify-between gap-3">' +
-              '<div><h2 class="font-headline font-bold text-2xl text-slate-900 dark:text-white">Masuk ke Akun Anda</h2>' +
-              '<p class="text-sm text-slate-500 mt-1">Pilih peran akses lalu masuk dengan akun Google atau kredensial lokal/darurat.</p></div>' +
+              '<div><h2 class="font-headline font-bold text-2xl text-slate-900 dark:text-white">Masuk ke SIM-SIRFAL</h2>' +
+              '<p class="text-sm text-slate-500 mt-1">Pilih jenis akun Anda lalu masukkan kredensial.</p></div>' +
               '<span class="px-3 py-1 rounded-full bg-mint-surface text-on-mint-surface text-xs font-semibold shrink-0">RBAC Aktif</span>' +
             '</div>' +
 
             demoBanner +
 
-            '<div class="flex flex-col gap-2">' +
-              '<div class="flex items-center justify-between"><span class="text-xs font-semibold text-slate-600 dark:text-slate-300">Pilih Sudut Pandang Peran</span><span id="login-role-label" class="text-xs font-bold text-light-primary dark:text-dark-primary">Superadmin</span></div>' +
-              '<div id="login-role-pills" class="flex flex-wrap gap-1.5">' +
-                featuredRoles.map(function (r, idx) {
-                  return '<button type="button" data-role="' + r.kode + '" data-nama="' + UI.esc(r.nama) + '" class="login-role-btn px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ' + (idx === 0 ? 'bg-light-primary text-white' : 'bg-light-surface-low dark:bg-dark-surface-2 text-slate-600 dark:text-slate-300 hover:bg-mint-surface') + '">' + UI.esc(r.nama) + '</button>';
-                }).join('') +
+            /* Segmented Tab Jenis Akun */
+            '<div role="tablist" class="grid grid-cols-3 p-1 rounded-full bg-light-surface-container dark:bg-dark-surface-2 gap-1">' +
+              '<button type="button" data-lmode="guru" class="l-mode-btn py-2.5 px-2 rounded-full text-xs sm:text-sm font-semibold bg-light-primary text-white shadow-sm">Guru & Staf</button>' +
+              '<button type="button" data-lmode="siswa" class="l-mode-btn py-2.5 px-2 rounded-full text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300">Siswa / Wali</button>' +
+              '<button type="button" data-lmode="admin" class="l-mode-btn py-2.5 px-2 rounded-full text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300">Admin</button>' +
+            '</div>' +
+
+            '<form id="form-login-main" class="flex flex-col gap-3.5">' +
+              '<div>' +
+                '<label id="lbl-login-id" class="text-xs font-semibold block mb-1">Kode Pegawai / NIP *</label>' +
+                '<input id="inp-login-id" required value="' + (API.isDemoMode() ? 'GRU-0001' : '') + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 dark:border-white/15 font-mono text-sm" placeholder="Contoh: GRU-0001 atau NIP">' +
               '</div>' +
-            '</div>' +
-
-            '<div id="google-signin-wrap" class="hidden flex flex-col gap-2">' +
-              '<div id="google-btn-container"></div>' +
-              '<div class="relative flex py-1 items-center"><div class="flex-grow border-t border-slate-200 dark:border-white/10"></div><span class="mx-3 text-xs text-slate-400">atau kredensial darurat / lokal</span><div class="flex-grow border-t border-slate-200 dark:border-white/10"></div></div>' +
-            '</div>' +
-
-            '<form id="form-login-darurat" class="flex flex-col gap-3">' +
-              '<div><label class="text-xs font-semibold block mb-1">Username / Email</label><input id="login-user" required value="' + (API.isDemoMode() ? 'admin@sirajalfalah.sch.id' : '') + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 dark:border-white/15 text-sm" placeholder="darurat atau email@madrasah.sch.id"></div>' +
-              '<div><label class="text-xs font-semibold block mb-1">Kata Sandi</label><input id="login-pass" type="password" required value="' + (API.isDemoMode() ? 'demo1234' : '') + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 dark:border-white/15 text-sm" placeholder="Masukkan kata sandi"></div>' +
+              '<div id="wrap-siswa-role" class="hidden">' +
+                '<label class="text-xs font-semibold block mb-1">Masuk Sebagai</label>' +
+                '<select id="inp-siswa-role" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option value="SISWA">Siswa</option><option value="ORTU">Orang Tua / Wali Murid</option></select>' +
+              '</div>' +
+              '<div id="wrap-admin-role" class="hidden">' +
+                '<label class="text-xs font-semibold block mb-1">Sudut Pandang Peran</label>' +
+                '<select id="inp-admin-role" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+                  Auth.ALL_ROLES.map(function (r) { return '<option value="' + r.kode + '">' + UI.esc(r.nama) + '</option>'; }).join('') +
+                '</select>' +
+              '</div>' +
+              '<div>' +
+                '<label class="text-xs font-semibold block mb-1">Kata Sandi *</label>' +
+                '<input id="inp-login-pass" type="password" required value="' + (API.isDemoMode() ? 'demo1234' : '') + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 dark:border-white/15 text-sm" placeholder="Masukkan kata sandi">' +
+              '</div>' +
               '<button type="submit" id="btn-login-submit" class="btn-pill btn-primary w-full mt-1 shadow-md">' +
-                '<span class="material-symbols-outlined text-lg">login</span>' +
-                '<span>' + (API.isDemoMode() ? 'Masuk Instan (Mode Pratinjau)' : 'Masuk ke SIM-SIRFAL') + '</span>' +
+                '<span class="material-symbols-outlined text-lg">login</span><span>Masuk ke Portal</span>' +
               '</button>' +
             '</form>' +
+
+            '<div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-white/10 text-xs">' +
+              '<span class="text-slate-500">Baru pertama kali masuk dengan Kode Pegawai / NISN?</span>' +
+              '<button type="button" id="btn-open-aktivasi" class="font-bold text-light-primary dark:text-dark-primary hover:underline">Aktivasi Akun & Buat Sandi →</button>' +
+            '</div>' +
           '</section>' +
         '</main>' +
       '</div>';
 
-    document.querySelectorAll('.login-role-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        selectedRole = btn.getAttribute('data-role');
-        document.getElementById('login-role-label').textContent = btn.getAttribute('data-nama');
-        document.querySelectorAll('.login-role-btn').forEach(function (b) {
-          b.className = 'login-role-btn px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ' +
-            (b === btn ? 'bg-light-primary text-white' : 'bg-light-surface-low dark:bg-dark-surface-2 text-slate-600 dark:text-slate-300 hover:bg-mint-surface');
-        });
+    function switchMode(newMode) {
+      mode = newMode;
+      document.querySelectorAll('.l-mode-btn').forEach(function (b) {
+        var active = b.getAttribute('data-lmode') === mode;
+        b.className = 'l-mode-btn py-2.5 px-2 rounded-full text-xs sm:text-sm font-semibold transition-colors ' +
+          (active ? 'bg-light-primary text-white shadow-sm' : 'text-slate-600 dark:text-slate-300');
       });
+      var lbl = document.getElementById('lbl-login-id');
+      var inp = document.getElementById('inp-login-id');
+      document.getElementById('wrap-siswa-role').classList.toggle('hidden', mode !== 'siswa');
+      document.getElementById('wrap-admin-role').classList.toggle('hidden', mode !== 'admin');
+
+      if (mode === 'guru') {
+        lbl.textContent = 'Kode Pegawai / NIP *';
+        inp.placeholder = 'Contoh: GRU-0001 atau NIP';
+        if (API.isDemoMode()) inp.value = 'GRU-0001';
+      } else if (mode === 'siswa') {
+        lbl.textContent = 'NISN Siswa *';
+        inp.placeholder = 'Contoh: 0112345671 (10 digit NISN)';
+        if (API.isDemoMode()) inp.value = '0112345671';
+      } else {
+        lbl.textContent = 'Username Darurat / Email Admin *';
+        inp.placeholder = 'darurat';
+        if (API.isDemoMode()) inp.value = 'darurat';
+      }
+    }
+
+    document.querySelectorAll('.l-mode-btn').forEach(function (b) {
+      b.onclick = function () { switchMode(b.getAttribute('data-lmode')); };
     });
 
-    document.getElementById('form-login-darurat').addEventListener('submit', async function (e) {
+    document.getElementById('form-login-main').onsubmit = async function (e) {
       e.preventDefault();
       var btn = document.getElementById('btn-login-submit');
       btn.disabled = true;
-      var res = await Auth.loginEmergency(
-        document.getElementById('login-user').value.trim(),
-        document.getElementById('login-pass').value,
-        selectedRole
-      );
+      var roleKode = mode === 'siswa'
+        ? document.getElementById('inp-siswa-role').value
+        : (mode === 'admin' ? document.getElementById('inp-admin-role').value : '');
+      var res = await Auth.loginByCredential({
+        tipe: mode,
+        identifier: document.getElementById('inp-login-id').value.trim(),
+        password: document.getElementById('inp-login-pass').value,
+        roleKode: roleKode
+      });
       btn.disabled = false;
       if (res && res.success) {
         UI.toast(res.message, 'success');
         App.navigate('app/dashboard');
       } else {
         UI.toast((res && res.message) || 'Gagal masuk', 'error');
+        if (res && res.code === 'NEEDS_ACTIVATION') openAktivasiModal(mode);
       }
-    });
+    };
 
-    // Muat Google Sign-In jika Client ID tersedia di server
-    if (!API.isDemoMode()) {
-      API.call('auth.config', {}).then(function (res) {
-        if (res && res.success && res.data && res.data.googleLoginEnabled && global.google && global.google.accounts) {
-          document.getElementById('google-signin-wrap').classList.remove('hidden');
-          global.google.accounts.id.initialize({
-            client_id: res.data.googleClientId,
-            callback: async function (resp) {
-              var gRes = await Auth.loginGoogle(resp.credential, selectedRole);
-              if (gRes && gRes.success) {
-                UI.toast(gRes.message, 'success');
-                App.navigate('app/dashboard');
-              } else {
-                UI.toast((gRes && gRes.message) || 'Login Google ditolak', 'error');
-              }
-            }
-          });
-          global.google.accounts.id.renderButton(document.getElementById('google-btn-container'), { theme: 'outline', size: 'large', width: '100%' });
-        }
+    document.getElementById('btn-open-aktivasi').onclick = function () { openAktivasiModal(mode === 'siswa' ? 'siswa' : 'guru'); };
+  }
+
+  function openAktivasiModal(defaultTipe) {
+    UI.openModal('Aktivasi Akun Pertama Kali',
+      '<form id="form-aktivasi-akun" class="flex flex-col gap-3">' +
+        '<p class="text-xs text-slate-500">Buat kata sandi pribadi untuk masuk menggunakan Kode Pegawai (Guru/Staf) atau NISN (Siswa/Wali).</p>' +
+        '<select id="akt-tipe" name="tipe" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option value="guru" ' + (defaultTipe === 'guru' ? 'selected' : '') + '>Guru / Staf (Kode Pegawai)</option><option value="siswa" ' + (defaultTipe === 'siswa' ? 'selected' : '') + '>Siswa / Wali (NISN)</option></select>' +
+        '<input required id="akt-id" name="identifier" placeholder="Kode Pegawai (GRU-0001 / NIP) atau NISN" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 font-mono text-sm">' +
+        '<input required id="akt-ver" name="verifier" placeholder="Verifikator: No. WA terdaftar (Guru) atau NIS (Siswa)" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 font-mono text-sm">' +
+        '<input required type="password" minlength="6" name="password" placeholder="Kata Sandi Baru (min. 6 karakter)" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-emerald text-xs">Aktifkan Akun</button></div>' +
+      '</form>'
+    );
+    document.getElementById('form-aktivasi-akun').onsubmit = async function (e) {
+      e.preventDefault();
+      var fd = new FormData(e.target);
+      var res = await Auth.activateAccount({
+        tipe: fd.get('tipe'),
+        identifier: fd.get('identifier'),
+        verifier: fd.get('verifier'),
+        password: fd.get('password')
       });
-    }
+      UI.toast(res.message, res.success ? 'success' : 'error');
+      if (res.success) UI.closeModal();
+    };
   }
 
   global.PublicViews = {
