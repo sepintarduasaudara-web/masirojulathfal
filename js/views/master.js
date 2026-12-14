@@ -5,7 +5,9 @@
  * - Data Guru & Staf: NIK, mapel dari submenu Mata Pelajaran, Akun Guru + Jabatan Tambahan,
  *   Aktif/Nonaktif, foto profil
  * - Kelas: wali kelas dari Data Guru & Staf, jumlah siswa otomatis dari Data Siswa
- * - Mata Pelajaran, Jadwal Pelajaran, Reset Akun (Superadmin)
+ * - Mata Pelajaran (KKM/KKTP), Jadwal Pelajaran, Tahun Akademik
+ * - Reset Akun (Superadmin): akun guru/siswa, akun superadmin & akun darurat
+ * - QR siswa (NIS, NISN, Nama, TTL) = QR yang sama di kartu pelajar
  * Semua submenu (kecuali Reset Akun) mendukung Template & Impor Excel serta ekspor Excel/PDF.
  */
 (function (global) {
@@ -104,7 +106,7 @@
         { key: 'KodeMapel', label: 'Kode', mono: true },
         { key: 'NamaMapel', label: 'Mata Pelajaran', bold: true },
         { key: 'Kelompok', label: 'Kelompok' },
-        { key: 'KKM', label: 'KKM', mono: true },
+        { key: 'KKM', label: 'KKM/KKTP', mono: true },
         { key: 'JamPerMinggu', label: 'JP/Minggu', mono: true }
       ]
     },
@@ -121,6 +123,19 @@
         { key: 'NamaMapel', label: 'Mapel' },
         { key: 'NamaGuru', label: 'Guru' },
         { key: 'Ruangan', label: 'Ruang' }
+      ]
+    },
+    {
+      id: 'tahun_akademik',
+      label: 'Tahun Akademik',
+      pk: 'TahunAkademikID',
+      templateSample: { NamaTahun: '2027/2028', Semester: 'Ganjil', TanggalMulai: '2027-07-12', TanggalSelesai: '2027-12-18', Aktif: 'Tidak' },
+      cols: [
+        { key: 'NamaTahun', label: 'Tahun Akademik', bold: true, mono: true },
+        { key: 'Semester', label: 'Semester' },
+        { key: 'TanggalMulai', label: 'Mulai', render: function (r) { return UI.esc(tglIndo(r.TanggalMulai)); } },
+        { key: 'TanggalSelesai', label: 'Selesai', render: function (r) { return UI.esc(tglIndo(r.TanggalSelesai)); } },
+        { key: 'Aktif', label: 'Status', render: function (r) { return r.Aktif === 'Ya' ? UI.statusBadge('Aktif') : '<span class="text-xs text-slate-400">Tidak aktif</span>'; } }
       ]
     },
     { id: 'reset', label: 'Reset Akun', pk: 'RefID', cols: [] }
@@ -242,6 +257,7 @@
         key: '_kartu', label: 'Kartu',
         render: function (r) {
           return '<div class="flex gap-1">' +
+            '<button type="button" data-qr-siswa="' + UI.esc(r.SiswaID) + '" title="QR siswa (NIS, NISN, Nama, TTL)" class="px-2.5 py-1 rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1"><span class="material-symbols-outlined text-sm">qr_code_2</span>QR</button>' +
             '<button type="button" data-kartu-pelajar="' + UI.esc(r.SiswaID) + '" class="px-2.5 py-1 rounded-full bg-mint-surface text-on-mint-surface text-xs font-semibold">Pelajar</button>' +
             '<button type="button" data-kartu-ujian="' + UI.esc(r.SiswaID) + '" class="px-2.5 py-1 rounded-full bg-info-bg text-info text-xs font-semibold">Ujian</button>' +
           '</div>';
@@ -254,6 +270,11 @@
         key: '_aksi', label: 'Aksi',
         render: function (r) {
           var id = r[activeDef.pk];
+          if (activeDef.id === 'tahun_akademik' && r.Aktif !== 'Ya') {
+            return '<div class="flex flex-wrap gap-1"><button type="button" data-aktifkan-ta="' + UI.esc(id) + '" class="px-2.5 py-1 rounded-full bg-mint-surface text-on-mint-surface text-xs font-semibold">Jadikan Aktif</button>' +
+              '<button type="button" data-edit-id="' + UI.esc(id) + '" class="px-2.5 py-1 rounded-full bg-warning-bg text-amber-900 text-xs font-semibold">Edit</button>' +
+              '<button type="button" data-del-id="' + UI.esc(id) + '" class="px-2.5 py-1 rounded-full bg-danger-bg text-danger text-xs font-semibold">Hapus</button></div>';
+          }
           var status = (activeDef.id === 'siswa' || activeDef.id === 'guru')
             ? '<button type="button" data-status-id="' + UI.esc(id) + '" class="px-2.5 py-1 rounded-full ' + (r.Status === 'Nonaktif' ? 'bg-mint-surface text-on-mint-surface' : 'bg-slate-100 text-slate-700 dark:bg-dark-surface-3 dark:text-slate-200') + ' text-xs font-semibold">' + (r.Status === 'Nonaktif' ? 'Aktifkan' : 'Nonaktifkan') + '</button>'
             : '';
@@ -275,6 +296,20 @@
         _modeSiswa = 'cetak';
         _pilihanCetak = [btn.getAttribute('data-kartu-pelajar')];
         render(container, 'siswa');
+      };
+    });
+    wrap.querySelectorAll('[data-qr-siswa]').forEach(function (btn) {
+      btn.onclick = function () { tampilkanQrSiswa(btn.getAttribute('data-qr-siswa')); };
+    });
+    wrap.querySelectorAll('[data-aktifkan-ta]').forEach(function (btn) {
+      btn.onclick = async function () {
+        var item = _rows.filter(function (x) { return x.TahunAkademikID === btn.getAttribute('data-aktifkan-ta'); })[0];
+        if (!item || !global.confirm('Jadikan ' + item.NamaTahun + ' semester ' + item.Semester + ' sebagai tahun akademik aktif?')) return;
+        await UI.withBusy(btn, async function () {
+          var res = await API.call('master.save', { entity: 'tahun_akademik', row: Object.assign({}, item, { Aktif: 'Ya' }) });
+          UI.toast(res.message, res.success ? 'success' : 'error');
+          if (res.success) { API.invalidate(); render(container, 'tahun_akademik'); }
+        });
       };
     });
     wrap.querySelectorAll('[data-kartu-ujian]').forEach(function (btn) {
@@ -418,6 +453,23 @@
         field('Kelas', '<select name="KelasID" class="' + INPUT + '">' + (boot.kelas || []).map(function (k) { return '<option value="' + UI.esc(k.KelasID) + '" ' + (v('KelasID') === k.KelasID ? 'selected' : '') + '>' + UI.esc(k.NamaKelas) + '</option>'; }).join('') + '</select>') +
         field('Mata Pelajaran', '<select name="MapelID" class="' + INPUT + '">' + (boot.mapel || []).map(function (m) { return '<option value="' + UI.esc(m.MapelID) + '" ' + (v('MapelID') === m.MapelID ? 'selected' : '') + '>' + UI.esc(m.NamaMapel) + '</option>'; }).join('') + '</select>') +
         field('Guru Pengampu', '<select name="GuruID" class="' + INPUT + '">' + (boot.guru || []).filter(function (g) { return g.Status !== 'Nonaktif'; }).map(function (g) { return '<option value="' + UI.esc(g.GuruID) + '" ' + (v('GuruID') === g.GuruID ? 'selected' : '') + '>' + UI.esc(g.NamaLengkap) + (g.MapelAmpu ? ' — ' + UI.esc(g.MapelAmpu) : '') + '</option>'; }).join('') + '</select>', true);
+    } else if (activeDef.id === 'tahun_akademik') {
+      var y = new Date().getFullYear();
+      fieldsHtml =
+        field('Tahun Akademik * (format 2026/2027)', '<input required name="NamaTahun" pattern="\\d{4}/\\d{4}" placeholder="' + y + '/' + (y + 1) + '" value="' + UI.esc(v('NamaTahun')) + '" class="' + INPUT + ' font-mono">') +
+        field('Semester', '<select name="Semester" class="' + INPUT + '">' + ['Ganjil', 'Genap'].map(function (x) { return '<option ' + (v('Semester', 'Ganjil') === x ? 'selected' : '') + '>' + x + '</option>'; }).join('') + '</select>') +
+        field('Tanggal Mulai', '<input name="TanggalMulai" type="date" value="' + UI.esc(v('TanggalMulai')) + '" class="' + INPUT + '">') +
+        field('Tanggal Selesai', '<input name="TanggalSelesai" type="date" value="' + UI.esc(v('TanggalSelesai')) + '" class="' + INPUT + '">') +
+        field('Status', '<select name="Aktif" class="' + INPUT + '"><option value="Tidak">Tidak aktif</option><option value="Ya" ' + (v('Aktif') === 'Ya' ? 'selected' : '') + '>Aktif (tahun berjalan)</option></select>', true) +
+        '<p class="sm:col-span-2 text-xs p-3 rounded-xl bg-mint-surface text-on-mint-surface">Hanya satu tahun akademik yang aktif. Saat diaktifkan, tahun & semester aktif di portal, kartu pelajar, dan raport ikut berganti otomatis.</p>';
+    } else if (activeDef.id === 'mapel') {
+      fieldsHtml =
+        field('Kode Mapel *', '<input required name="KodeMapel" value="' + UI.esc(v('KodeMapel')) + '" class="' + INPUT + ' font-mono">') +
+        field('Nama Mata Pelajaran *', '<input required name="NamaMapel" value="' + UI.esc(v('NamaMapel')) + '" class="' + INPUT + '">') +
+        field('Kelompok', '<input name="Kelompok" value="' + UI.esc(v('Kelompok')) + '" placeholder="Umum / PAI / Muatan Lokal" class="' + INPUT + '">') +
+        field('KKM/KKTP', '<input name="KKM" type="number" min="0" max="100" value="' + UI.esc(v('KKM', 75)) + '" class="' + INPUT + ' font-mono">') +
+        field('JP per Minggu', '<input name="JamPerMinggu" type="number" min="0" max="20" value="' + UI.esc(v('JamPerMinggu', 2)) + '" class="' + INPUT + ' font-mono">') +
+        '<p class="sm:col-span-2 text-[11px] text-slate-500">KKTP = Kriteria Ketercapaian Tujuan Pembelajaran (Kurikulum Merdeka); KKM untuk Kurikulum 2013.</p>';
     } else {
       activeDef.cols.forEach(function (c) {
         if (!c.render && c.key !== activeDef.pk) {
@@ -467,7 +519,7 @@
         if (res.success) {
           UI.closeModal();
           UI.toast(res.message, 'success');
-          if (activeDef.id === 'kelas' || activeDef.id === 'guru' || activeDef.id === 'mapel') API.invalidate();
+          if (['kelas', 'guru', 'mapel', 'tahun_akademik'].indexOf(activeDef.id) > -1) API.invalidate();
           onSaved();
         } else {
           UI.toast(res.message, 'error');
@@ -499,6 +551,7 @@
   var _resetCari = '';
   function renderReset(el) {
     el.innerHTML =
+      '<div id="rs-super" class="sirfal-card p-5 flex flex-col gap-4 border-l-4 border-l-light-primary"><p class="text-sm text-slate-500">Memuat akun superadmin...</p></div>' +
       '<div class="sirfal-card p-5 flex flex-col gap-4">' +
         '<div><h2 class="font-title font-bold text-lg">Reset Akun Login</h2>' +
           '<p class="text-xs text-slate-500">Pilih akun guru/staf atau siswa, lalu pilih tindakan. Sandi baru hanya ditampilkan sekali — unduh atau cetak daftarnya untuk dibagikan.</p></div>' +
@@ -573,6 +626,118 @@
       };
     });
     load();
+    renderSuperadmin(document.getElementById('rs-super'));
+  }
+
+  /* Akun Superadmin & akun darurat (break-glass) */
+  function renderSuperadmin(box) {
+    API.call('akun.superList', {}, { force: true }).then(function (res) {
+      if (!res || !res.success) { box.innerHTML = '<p class="text-sm text-danger">' + UI.esc((res && res.message) || 'Gagal memuat') + '</p>'; return; }
+      var d = res.data, me = API.getStoredUser() || {};
+      box.innerHTML =
+        '<div class="flex flex-wrap items-center justify-between gap-2"><div><h2 class="font-title font-bold text-lg">Akun Superadmin</h2>' +
+          '<p class="text-xs text-slate-500">Ubah email/nama, reset atau ganti sandi superadmin, dan reset akun darurat. Sesi lama otomatis keluar setelah sandi diganti.</p></div>' +
+          '<button type="button" id="sa-tambah" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">person_add</span>Tambah Superadmin</button></div>' +
+        UI.responsiveTable(d.akun, [
+          { key: 'Email', label: 'Email Login', mono: true },
+          { key: 'Nama', label: 'Nama', bold: true },
+          { key: 'Status', label: 'Status', render: function (r) { return UI.statusBadge(r.Status === 'Nonaktif' ? 'Nonaktif' : 'Aktif'); } },
+          { key: 'TerakhirLogin', label: 'Login Terakhir', mono: true },
+          { key: '_a', label: 'Aksi', render: function (r) {
+            return '<span class="inline-flex flex-wrap gap-1"><button type="button" data-sa-edit="' + UI.esc(r.UserID) + '" class="px-2.5 py-1 rounded-full bg-warning-bg text-amber-900 text-xs font-semibold">Ubah / Ganti Sandi</button>' +
+              '<button type="button" data-sa-acak="' + UI.esc(r.UserID) + '" class="px-2.5 py-1 rounded-full bg-light-primary text-white text-xs font-semibold">Reset Sandi</button></span>';
+          } }
+        ]) +
+        '<div class="flex flex-wrap items-center justify-between gap-3 p-3 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2">' +
+          '<div class="text-xs"><p class="font-bold text-sm">Akun Darurat (break-glass)</p><p class="text-slate-500">Username: <span class="font-mono font-semibold">' + UI.esc(d.darurat.username) + '</span>' + (d.darurat.terkunci ? ' • <span class="text-danger font-semibold">sedang terkunci</span>' : '') + '. Dipakai bila semua akun superadmin tidak bisa login.</p></div>' +
+          '<button type="button" id="sa-darurat" class="btn-pill btn-outline text-xs">Reset Akun Darurat</button>' +
+        '</div>';
+      document.getElementById('sa-tambah').onclick = function () { formSuper(null); };
+      box.querySelectorAll('[data-sa-edit]').forEach(function (b) {
+        b.onclick = function () { formSuper(d.akun.filter(function (x) { return x.UserID === b.getAttribute('data-sa-edit'); })[0]); };
+      });
+      box.querySelectorAll('[data-sa-acak]').forEach(function (b) {
+        b.onclick = function () {
+          var a = d.akun.filter(function (x) { return x.UserID === b.getAttribute('data-sa-acak'); })[0];
+          if (!global.confirm('Buat sandi baru acak untuk ' + a.Email + '? Sandi lama langsung tidak berlaku' + (String(a.Email).toLowerCase() === String(me.email || '').toLowerCase() ? ' dan Anda harus login ulang.' : '.'))) return;
+          simpanSuper({ UserID: a.UserID, Email: a.Email, Nama: a.Nama, Status: a.Status }, 'acak', '');
+        };
+      });
+      document.getElementById('sa-darurat').onclick = function () {
+        UI.openModal('Reset Akun Darurat',
+          '<form id="f-darurat" class="flex flex-col gap-3">' +
+            '<label class="text-xs font-semibold flex flex-col gap-1">Username darurat (boleh diganti)<input name="username" value="' + UI.esc(d.darurat.username) + '" pattern="[a-z0-9._\\-]{4,32}" class="' + INPUT + ' font-mono"></label>' +
+            '<p class="text-xs text-slate-500">Sistem membuat sandi acak 16 karakter yang hanya tampil sekali. Simpan di tempat aman (mis. amplop tertutup di brankas madrasah).</p>' +
+            '<div class="flex justify-end gap-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-primary text-xs">Reset Sekarang</button></div>' +
+          '</form>');
+        var f = document.getElementById('f-darurat');
+        f.onsubmit = function (ev) {
+          ev.preventDefault();
+          UI.withBusy(f.querySelector('[type=submit]'), async function () {
+            var r = await API.call('akun.daruratReset', { username: f.username.value.trim().toLowerCase() });
+            if (!r.success) { UI.toast(r.message, 'error'); return; }
+            UI.openModal('Akun Darurat Baru — simpan sekarang',
+              '<div class="flex flex-col gap-3"><div class="p-4 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 font-mono text-sm">Username: <b>' + UI.esc(r.data.username) + '</b><br>Sandi: <b>' + UI.esc(r.data.sandi) + '</b></div>' +
+              '<p class="text-xs text-danger font-semibold">Sandi ini hanya tampil sekali. Sesi akun darurat lama sudah dikeluarkan.</p>' +
+              '<div class="flex justify-end"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-primary text-xs">Sudah Saya Simpan</button></div></div>');
+            renderSuperadmin(box);
+          });
+        };
+      };
+    });
+
+    function formSuper(a) {
+      a = a || {};
+      UI.openModal(a.UserID ? 'Ubah Akun Superadmin' : 'Tambah Akun Superadmin',
+        '<form id="f-super" class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+          field('Email Login *', '<input required type="email" name="Email" value="' + UI.esc(a.Email || '') + '" class="' + INPUT + '">') +
+          field('Nama *', '<input required name="Nama" value="' + UI.esc(a.Nama || '') + '" class="' + INPUT + '">') +
+          field('Status', '<select name="Status" class="' + INPUT + '"><option>Aktif</option><option ' + (a.Status === 'Nonaktif' ? 'selected' : '') + '>Nonaktif</option></select>') +
+          field('Kata Sandi', '<select name="sandiMode" class="' + INPUT + '">' + (a.UserID ? '<option value="">Tidak diubah</option>' : '') + '<option value="acak">Buat sandi acak</option><option value="manual">Ketik sandi sendiri</option></select>') +
+          '<div id="sa-manual" class="sm:col-span-2 hidden">' + field('Sandi baru (min. 8, huruf + angka)', '<input name="sandi" type="password" minlength="8" autocomplete="new-password" class="' + INPUT + '">') + '</div>' +
+          '<div class="sm:col-span-2 flex justify-end gap-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-primary text-xs">Simpan</button></div>' +
+        '</form>');
+      var f = document.getElementById('f-super');
+      f.sandiMode.onchange = function () { document.getElementById('sa-manual').classList.toggle('hidden', f.sandiMode.value !== 'manual'); };
+      f.onsubmit = function (ev) {
+        ev.preventDefault();
+        UI.withBusy(f.querySelector('[type=submit]'), function () {
+          return simpanSuper({ UserID: a.UserID || '', Email: f.Email.value, Nama: f.Nama.value, Status: f.Status.value }, f.sandiMode.value, f.sandi.value);
+        });
+      };
+    }
+    async function simpanSuper(row, mode, sandi) {
+      var r = await API.call('akun.superSave', { row: row, sandiMode: mode, sandi: sandi });
+      UI.toast(r.message, r.success ? 'success' : 'error');
+      if (!r.success) return;
+      if (r.data.Sandi) tampilkanSandi([{ LoginID: r.data.Email, Nama: r.data.Nama, Sandi: r.data.Sandi, Hasil: 'Sandi superadmin baru' }]);
+      else UI.closeModal();
+      renderSuperadmin(box);
+    }
+  }
+
+  /* QR siswa: NIS, NISN, Nama, TTL + kode presensi — sama persis dengan QR di kartu pelajar */
+  async function tampilkanQrSiswa(siswaId) {
+    UI.openModal('QR Siswa', '<p class="text-sm text-slate-500 py-8 text-center">Membuat QR...</p>');
+    var res = await API.call('kartu.data', { siswaIds: [siswaId], tanpaFoto: true });
+    if (!res.success || !res.data[0]) { UI.closeModal(); UI.toast(res.message || 'Data tidak ditemukan', 'error'); return; }
+    var s = res.data[0];
+    if (!global.QRCode) { UI.closeModal(); UI.toast('Library QR sedang dimuat, coba lagi.', 'warning'); return; }
+    var url = await global.QRCode.toDataURL(s.qr, { width: 520, margin: 2, errorCorrectionLevel: 'M' });
+    var baris = s.qr.split('\n').filter(function (x) { return !/^ID:/.test(x); });
+    UI.closeModal();
+    UI.openModal('QR Siswa — ' + s.NamaLengkap,
+      '<div class="flex flex-col sm:flex-row items-center gap-5">' +
+        '<img src="' + url + '" alt="QR ' + UI.esc(s.NamaLengkap) + '" class="w-56 h-56 rounded-2xl border border-slate-200 bg-white p-2">' +
+        '<div class="flex flex-col gap-1.5 text-sm">' +
+          '<p><span class="text-slate-500 w-14 inline-block">NIS</span>: <b class="font-mono">' + UI.esc(s.NIS) + '</b></p>' +
+          '<p><span class="text-slate-500 w-14 inline-block">NISN</span>: <b class="font-mono">' + UI.esc(s.NISN) + '</b></p>' +
+          '<p><span class="text-slate-500 w-14 inline-block">Nama</span>: <b>' + UI.esc(s.NamaLengkap) + '</b></p>' +
+          '<p><span class="text-slate-500 w-14 inline-block">TTL</span>: <b>' + UI.esc((baris.filter(function (x) { return /^TTL:/.test(x); })[0] || 'TTL: -').slice(5)) + '</b></p>' +
+          '<p class="text-[11px] text-slate-500 mt-2 max-w-xs">QR ini sama dengan QR di kartu pelajar dan dipakai untuk presensi siswa & latihan ekstrakurikuler. Dipindai dengan HP biasa, isinya terbaca sebagai teks identitas siswa.</p>' +
+          '<a download="QR-' + UI.esc(s.NIS) + '-' + UI.esc(String(s.NamaLengkap).replace(/[^A-Za-z0-9]+/g, '-')) + '.png" href="' + url + '" class="btn-pill btn-primary text-xs self-start mt-2"><span class="material-symbols-outlined text-base">download</span>Unduh PNG</a>' +
+        '</div>' +
+      '</div>');
   }
 
   function tampilkanSandi(list) {

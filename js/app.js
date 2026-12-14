@@ -452,7 +452,7 @@
         case 'dashboard':  DashboardView.render(main, boot); break;
         case 'master':     MasterView.render(main, subId); break;
         case 'akademik':   AkademikViews.renderAkademik(main, subId); break;
-        case 'ekskul':     AkademikViews.renderEkskulUtama(main); break;
+        case 'ekskul':     EkskulView.render(main, subId); break;
         case 'presensi_guru': AkademikViews.renderPresensiGuruUtama(main); break;
         case 'ppdb':       AdminViews.renderPpdbUtama(main); break;
         case 'kesiswaan':  AkademikViews.renderKesiswaan(main, subId); break;

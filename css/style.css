@@ -175,3 +175,40 @@ html, body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* ==========================================================================
+ * LANDING v1.3 — gaya portal layanan (hero krem-hijau, pita hijau melengkung,
+ * ubin layanan, ticker data, pojok kepala madrasah, berita utama)
+ * ========================================================================== */
+.lp-hero {
+  background:
+    radial-gradient(60rem 30rem at 78% -10%, rgba(250, 224, 120, 0.45), transparent 60%),
+    radial-gradient(40rem 26rem at 10% 20%, rgba(220, 252, 231, 0.7), transparent 65%),
+    linear-gradient(180deg, #FFFDF4 0%, #F6FBF3 100%);
+}
+.dark .lp-hero {
+  background:
+    radial-gradient(60rem 30rem at 78% -10%, rgba(250, 204, 21, 0.12), transparent 60%),
+    linear-gradient(180deg, #0B1410 0%, #0F1A14 100%);
+}
+.lp-hero-dots {
+  background-image: radial-gradient(rgba(20, 83, 45, 0.10) 1px, transparent 1px);
+  background-size: 22px 22px;
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, transparent 55%);
+  mask-image: linear-gradient(90deg, #000 0%, transparent 55%);
+}
+.lp-swoosh { position: relative; display: inline-block; padding-bottom: .12em; }
+.lp-swoosh svg { position: absolute; left: 0; right: 0; bottom: -0.18em; width: 100%; height: .38em; }
+.lp-band { background: #0B6B2B; }
+.lp-tile { transition: transform .18s ease, box-shadow .18s ease; }
+.lp-tile:hover { transform: translateY(-3px); box-shadow: 0 14px 28px -10px rgba(11, 107, 43, 0.35); }
+.lp-ticker { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); }
+.lp-ticker-track { display: inline-flex; gap: 2.5rem; white-space: nowrap; animation: lp-geser 38s linear infinite; padding-left: 1rem; }
+.lp-ticker:hover .lp-ticker-track { animation-play-state: paused; }
+@keyframes lp-geser { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.lp-pojok { background: linear-gradient(100deg, #F2FBF4 0%, #FFFFFF 45%, #FFF9E3 100%); }
+.dark .lp-pojok { background: linear-gradient(100deg, #10201A 0%, #121A16 60%, #1D1A0E 100%); }
+@media (prefers-reduced-motion: reduce) {
+  .lp-ticker-track { animation: none; }
+  .lp-tile:hover { transform: none; }
+}

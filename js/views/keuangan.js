@@ -3,7 +3,7 @@
  * 1. Pembayaran (Tagihan SPP, Verifikasi 1-Klik, Kwitansi QR PDF, Tabungan Siswa)
  * 2. Kas (Buku Kas Madrasah, Penggajian Guru & Staf, Realisasi Dana BOS)
  * 3. Settingan Keuangan (Master Tarif, Beasiswa/Potongan, Pengingat WA H-3/H-0)
- * 4. Laporan (Grafik Keuangan, Laporan Tunggakan, Laporan Dana BOS + Excel/Word/PDF)
+ * 4. Laporan & Bantuan Operasional (BOS) ada di views/laporan.js
  */
 (function (global) {
   'use strict';
@@ -44,8 +44,10 @@
       HonorView.renderHonor(body);
     } else if (active === 'honor_kegiatan') {
       HonorView.renderHonorKegiatan(body);
+    } else if (active === 'bos') {
+      LaporanView.renderBos(body);
     } else {
-      renderLaporanKeuangan(body, canManage);
+      LaporanView.renderLaporan(body);
     }
   }
 
@@ -521,76 +523,5 @@
   /* ==========================================================================
    * 4. LAPORAN KEUANGAN & DANA BOS (GRAFIK + TABEL + EKSPOR EXCEL/WORD/PDF)
    * ========================================================================== */
-  function renderLaporanKeuangan(body, canManage) {
-    body.innerHTML =
-      '<div class="flex flex-col gap-5">' +
-        '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
-          '<div class="lg:col-span-7 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-2">Grafik Realisasi Pemasukan & BOS</h3>' +
-            Charts.barChart([{ label: 'Jul', value: 78 }, { label: 'Agu', value: 92 }, { label: 'Sep', value: 84 }, { label: 'Okt', value: 98 }, { label: 'Nov', value: 89 }, { label: 'Des', value: 114, highlight: true }]) +
-          '</div>' +
-          '<div class="lg:col-span-5 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-2">Komposisi Status Tagihan</h3>' +
-            Charts.donutChart([{ label: 'Lunas', value: 792, color: '#14532D' }, { label: 'Menunggu', value: 24, color: '#D97706' }, { label: 'Tunggakan', value: 48, color: '#DC2626' }], '864', 'Tagihan') +
-          '</div>' +
-        '</div>' +
-        '<div class="sirfal-card p-5 flex flex-col gap-4">' +
-          '<div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-title font-bold text-lg">Laporan Dana BOS & Keuangan</h2><p class="text-xs text-slate-500">Siap diaudit dengan ekspor ke Excel, Word, atau PDF resmi.</p></div>' +
-          '<div class="flex flex-wrap gap-2">' +
-            (canManage ? '<button type="button" id="btn-bos-add" class="btn-pill btn-mint text-xs">Catat Belanja BOS</button>' : '') +
-            '<button type="button" id="btn-bos-xlsx" class="btn-pill btn-outline text-xs">Excel</button>' +
-            '<button type="button" id="btn-bos-doc" class="btn-pill btn-outline text-xs">Word</button>' +
-            '<button type="button" id="btn-bos-pdf" class="btn-pill btn-primary text-xs">PDF BOS</button>' +
-          '</div></div>' +
-          '<div id="bos-tbl">Memuat...</div>' +
-        '</div>' +
-      '</div>';
-
-    var outRows = [];
-    var cols = [
-      { key: 'Tanggal', label: 'Tanggal', mono: true },
-      { key: 'NamaKegiatan', label: 'Kegiatan RKAS', bold: true },
-      { key: 'Uraian', label: 'Uraian Belanja' },
-      { key: 'Kategori', label: 'Kategori' },
-      { key: 'NoNota', label: 'No. Nota', mono: true },
-      { key: 'Nominal', label: 'Nominal', mono: true, render: function (r) { return Exporter.formatRp(r.Nominal); } },
-      { key: 'StatusVerifikasi', label: 'Status', render: function (r) { return UI.statusBadge(r.StatusVerifikasi); } }
-    ];
-
-    function loadB() {
-      API.swr('finance.bosList', {}, function (d) {
-        outRows = (d && d.pengeluaran) || [];
-        var el = document.getElementById('bos-tbl');
-        if (el) el.innerHTML = UI.responsiveTable(outRows, cols);
-      });
-    }
-    loadB();
-
-    document.getElementById('btn-bos-xlsx').onclick = function () { Exporter.exportExcel('laporan-bos-sim-sirfal', 'BOS', outRows, cols); };
-    document.getElementById('btn-bos-doc').onclick = function () { Exporter.exportWord('laporan-bos-sim-sirfal', 'Laporan Realisasi Dana BOS', 'Tahun Anggaran 2026', outRows, cols); };
-    document.getElementById('btn-bos-pdf').onclick = function () { Exporter.exportTablePdf('laporan-bos-sim-sirfal', 'Laporan Realisasi Dana BOS', 'Tahun Anggaran 2026', outRows, cols); };
-
-    var addBtn = document.getElementById('btn-bos-add');
-    if (addBtn) {
-      addBtn.onclick = function () {
-        UI.openModal('Catat Pengeluaran Dana BOS',
-          '<form id="form-bos-save" class="flex flex-col gap-3">' +
-            '<input required name="NamaKegiatan" placeholder="Nama Kegiatan RKAS" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<input required name="Uraian" placeholder="Uraian Belanja" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<select name="Kategori" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option>Belanja Barang</option><option>Belanja Modal</option><option>Honorarium</option></select>' +
-            '<input required type="number" name="Nominal" placeholder="Nominal (Rp)" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<input name="NoNota" placeholder="Nomor Nota / Kwitansi" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<div class="flex justify-end gap-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-primary text-xs">Simpan</button></div>' +
-          '</form>'
-        );
-        document.getElementById('form-bos-save').onsubmit = async function (e) {
-          e.preventDefault();
-          var row = {}; new FormData(e.target).forEach(function (v, k) { row[k] = v; });
-          var res = await API.call('finance.bosSave', { tipe: 'pengeluaran', row: row });
-          UI.toast(res.message, res.success ? 'success' : 'error');
-          if (res.success) { UI.closeModal(); loadB(); }
-        };
-      };
-    }
-  }
-
   global.KeuanganView = { render: render };
 })(window);

@@ -2,7 +2,8 @@
  * kartu.js — Kartu Pelajar MAS Sirojul Athfal
  * - Editor desain halaman DEPAN & BELAKANG (ukuran ID card 8,6 × 5,4 cm)
  * - Data tersinkron dengan Data Siswa: NIS, NISN, Nama, Jenis Kelamin, Tempat & Tanggal Lahir, Foto
- * - QR presensi bertanda tangan (dipindai di Kesiswaan → Presensi Siswa)
+ * - QR berisi NIS, NISN, Nama, TTL + kode presensi bertanda tangan (sama dengan QR di Data Siswa)
+ * - Tipografi: grid label/titik dua/nilai sejajar, pilihan jenis huruf & warna aksen
  * - Cetak sebagai JPG 300 dpi (1016 × 638 px), satuan per siswa, ZIP satu kelas, atau lembar A4
  */
 (function (global) {
@@ -18,7 +19,7 @@
 
   var CONTOH = {
     SiswaID: 'SIS-CONTOH', NIS: '20260001', NISN: '0123456789', NamaLengkap: 'Muhammad Contoh Siswa', JenisKelamin: 'Laki-laki',
-    TempatLahir: 'Bogor', TanggalLahir: '2010-01-17', NamaKelas: 'X-A', foto: '', qr: 'SRF1.SIS-CONTOH.contohqr00'
+    TempatLahir: 'Bogor', TanggalLahir: '2010-01-17', NamaKelas: 'X-A', foto: '', qr: 'KARTU PELAJAR MAS SIROJUL ATHFAL\nNIS: 20260001\nNISN: 0123456789\nNama: Muhammad Contoh Siswa\nTTL: Bogor, 17 Januari 2010\nID: SRF2.SIS-CONTOH.contohqr00'
   };
 
   /* ---------- util gambar ---------- */
@@ -54,16 +55,49 @@
     ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
     ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
+  /* ---------- tipografi ---------- */
+  var FONT_LIST = ['Plus Jakarta Sans', 'Poppins', 'Montserrat', 'Inter', 'Lato', 'Roboto', 'Source Sans 3', 'Nunito Sans'];
+  var _fontSiap = {};
+  /** Muat font Google sekali, lalu tunggu sampai siap dipakai canvas */
+  function siapkanFont(nama) {
+    nama = FONT_LIST.indexOf(nama) > -1 ? nama : FONT_LIST[0];
+    if (_fontSiap[nama]) return _fontSiap[nama];
+    var id = 'font-kartu-' + nama.replace(/\s+/g, '-');
+    if (!document.getElementById(id) && nama !== 'Plus Jakarta Sans') {
+      var l = document.createElement('link');
+      l.id = id; l.rel = 'stylesheet';
+      var berat = nama === 'Lato' ? '400;700;900' : '400;500;600;700;800';
+      l.href = 'https://fonts.googleapis.com/css2?family=' + nama.replace(/\s+/g, '+') + ':wght@' + berat + '&display=swap';
+      document.head.appendChild(l);
+    }
+    _fontSiap[nama] = !document.fonts ? Promise.resolve(nama) : Promise.all(['400', '600', '700', '800'].map(function (w) {
+      return document.fonts.load(w + ' 24px "' + nama + '"').catch(function () {});
+    })).then(function () { return nama; });
+    return _fontSiap[nama];
+  }
+  function f(berat, ukuran, nama) { return berat + ' ' + ukuran + 'px "' + (nama || FONT_LIST[0]) + '", "Plus Jakarta Sans", Arial, sans-serif'; }
   /** Tulis teks; perkecil huruf bila tidak muat */
-  function teksMuat(ctx, teks, x, y, maxW, ukuran, berat, min) {
+  function teksMuat(ctx, teks, x, y, maxW, ukuran, berat, min, nama) {
     var s = ukuran;
     do {
-      ctx.font = (berat || '600') + ' ' + s + 'px "Plus Jakarta Sans", "Instrument Sans", Arial, sans-serif';
+      ctx.font = f(berat || '600', s, nama);
       if (ctx.measureText(teks).width <= maxW || s <= (min || 14)) break;
       s -= 1;
     } while (true);
     ctx.fillText(teks, x, y);
+    return s;
   }
+  /** Teks berspasi huruf (tracking) untuk judul kecil kapital */
+  function teksSpasi(ctx, teks, x, y, spasi) {
+    teks = String(teks || '');
+    if ('letterSpacing' in ctx) { ctx.letterSpacing = spasi + 'px'; ctx.fillText(teks, x + (ctx.textAlign === 'center' ? spasi / 2 : 0), y); ctx.letterSpacing = '0px'; return; }
+    var lebar = ctx.measureText(teks).width + spasi * Math.max(0, teks.length - 1);
+    var rata = ctx.textAlign, cx = rata === 'center' ? x - lebar / 2 : x;
+    ctx.textAlign = 'left';
+    for (var i = 0; i < teks.length; i++) { ctx.fillText(teks[i], cx, y); cx += ctx.measureText(teks[i]).width + spasi; }
+    ctx.textAlign = rata;
+  }
+
   function bungkus(ctx, teks, maxW) {
     var baris = [];
     String(teks || '').split('\n').forEach(function (par) {
@@ -89,127 +123,182 @@
   }
 
   /* ---------- gambar kartu ---------- */
+  /*
+   * Grid kartu depan (1016 × 638 px @300 dpi, margin 40 px):
+   *  - Kepala 0–168: logo 108 px, judul kecil berspasi, nama madrasah, alamat
+   *  - Garis aksen 4 px pada y=168
+   *  - Foto 3×4 (180 × 240) di x=40, y=200
+   *  - Data: kolom label rata kiri, titik dua sejajar, nilai; baris 44 px
+   *  - QR 156 px di pojok kanan bawah, pita aksen 10 px di dasar kartu
+   */
   async function gambarDepan(canvas, s, cfg, gbr) {
     var d = cfg.depan;
+    var FN = await siapkanFont(d.font);
     var ctx = canvas.getContext('2d');
     canvas.width = W; canvas.height = H;
+    ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
     var bg = await muatGambar(gbr.latarDepan);
     latar(ctx, d.warna1, d.warna2, bg);
+    var aksen = d.warnaAksen || '#F5C518';
+    var M = 40;
 
     // Kepala kartu
     var lg = d.tampilLogo ? await logo() : null;
-    var xTeks = 36;
+    var xTeks = M;
     if (lg) {
-      ctx.save(); ctx.fillStyle = '#FFFFFF'; kotakBulat(ctx, 30, 24, 118, 118, 22); ctx.fill(); ctx.restore();
-      ctx.drawImage(lg, 36, 30, 106, 106);
-      xTeks = 168;
+      ctx.save(); ctx.fillStyle = '#FFFFFF'; ctx.shadowColor = 'rgba(0,0,0,0.18)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+      kotakBulat(ctx, M, 30, 112, 112, 24); ctx.fill(); ctx.restore();
+      var sk = Math.min(92 / lg.width, 92 / lg.height);
+      ctx.drawImage(lg, M + 56 - lg.width * sk / 2, 86 - lg.height * sk / 2, lg.width * sk, lg.height * sk);
+      xTeks = M + 112 + 26;
     }
-    ctx.fillStyle = d.warnaTeks; ctx.textBaseline = 'alphabetic';
-    teksMuat(ctx, d.judul, xTeks, 64, W - xTeks - 30, 34, '800');
-    teksMuat(ctx, d.namaSekolah, xTeks, 104, W - xTeks - 30, 30, '700');
-    teksMuat(ctx, d.alamat, xTeks, 134, W - xTeks - 30, 19, '500', 12);
-    ctx.save(); ctx.globalAlpha = 0.6; ctx.fillRect(30, 156, W - 60, 3); ctx.restore();
+    var lebarKepala = W - xTeks - M;
+    ctx.fillStyle = aksen; ctx.font = f('700', 19, FN);
+    teksSpasi(ctx, String(d.judul || '').toUpperCase(), xTeks, 60, 4);
+    ctx.fillStyle = d.warnaTeks;
+    teksMuat(ctx, d.namaSekolah, xTeks, 104, lebarKepala, 38, '800', 22, FN);
+    ctx.save(); ctx.globalAlpha = 0.85;
+    teksMuat(ctx, d.alamat, xTeks, 136, lebarKepala, 18, '500', 12, FN);
+    ctx.restore();
+    ctx.fillStyle = aksen; ctx.fillRect(M, 166, W - M * 2, 4);
 
     // Foto 3×4
-    var fx = 40, fy = 184, fw = 198, fh = 264;
-    ctx.save(); ctx.fillStyle = '#FFFFFF'; kotakBulat(ctx, fx - 6, fy - 6, fw + 12, fh + 12, 16); ctx.fill(); ctx.restore();
+    var fx = M, fy = 200, fw = 180, fh = 240;
+    ctx.save(); ctx.fillStyle = '#FFFFFF'; ctx.shadowColor = 'rgba(0,0,0,0.2)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 4;
+    kotakBulat(ctx, fx - 5, fy - 5, fw + 10, fh + 10, 16); ctx.fill(); ctx.restore();
     var foto = await muatGambar(s.foto);
     ctx.save(); kotakBulat(ctx, fx, fy, fw, fh, 12); ctx.clip();
     if (foto) gambarCover(ctx, foto, fx, fy, fw, fh);
     else {
       ctx.fillStyle = '#E2E8F0'; ctx.fillRect(fx, fy, fw, fh);
       ctx.fillStyle = '#94A3B8';
-      ctx.beginPath(); ctx.arc(fx + fw / 2, fy + 100, 52, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(fx + fw / 2, fy + fh + 10, 92, 100, 0, Math.PI, 0); ctx.fill();
+      ctx.beginPath(); ctx.arc(fx + fw / 2, fy + 92, 48, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(fx + fw / 2, fy + fh + 10, 84, 92, 0, Math.PI, 0); ctx.fill();
     }
     ctx.restore();
+    // Kelas di bawah foto
+    if (s.NamaKelas) {
+      ctx.save(); ctx.fillStyle = aksen; kotakBulat(ctx, fx, fy + fh + 18, fw, 40, 20); ctx.fill(); ctx.restore();
+      ctx.fillStyle = d.warna1; ctx.textAlign = 'center';
+      teksMuat(ctx, 'KELAS ' + s.NamaKelas, fx + fw / 2, fy + fh + 45, fw - 20, 20, '800', 14, FN);
+      ctx.textAlign = 'left';
+    }
 
-    // Data siswa (sinkron dari Data Siswa)
+    // Data siswa: label | : | nilai (kolom sejajar)
     var tampilQR = d.tampilQR && s.qr;
-    var dx = 272, lebarData = (tampilQR ? 790 : W - 36) - dx;
+    var qrUk = 168, qrX = W - M - qrUk, qrY = H - 26 - qrUk;
+    var dx = fx + fw + 40;
     var baris = [
       ['Nama', s.NamaLengkap],
       ['NIS', s.NIS],
       ['NISN', s.NISN],
       ['Jenis Kelamin', s.JenisKelamin],
-      ['Tempat, Tgl. Lahir', [s.TempatLahir, tanggalIndo(s.TanggalLahir)].filter(Boolean).join(', ')]
+      ['Tempat Lahir', s.TempatLahir],
+      ['Tanggal Lahir', tanggalIndo(s.TanggalLahir)]
     ];
-    if (s.NamaKelas) baris.push(['Kelas', s.NamaKelas]);
-    var y = 206, gap = Math.min(52, Math.floor(300 / baris.length));
-    baris.forEach(function (b) {
+    ctx.font = f('500', 20, FN);
+    var lebarLabel = Math.max.apply(null, baris.map(function (b) { return ctx.measureText(b[0]).width; }));
+    var xTitik = dx + lebarLabel + 14, xNilai = xTitik + 18;
+    var y = 226, tinggiBaris = 42;
+    baris.forEach(function (b, i) {
+      var nama = i === 0;
+      // Baris yang sejajar QR dibatasi agar tidak menabrak QR
+      var batasKanan = (tampilQR && y > qrY - 30) ? qrX - 24 : W - M;
       ctx.fillStyle = d.warnaTeks;
-      ctx.save(); ctx.globalAlpha = 0.78;
-      ctx.font = '600 17px "Instrument Sans", Arial, sans-serif';
-      ctx.fillText(b[0].toUpperCase(), dx, y);
-      ctx.restore();
-      teksMuat(ctx, b[1] || '-', dx, y + 27, lebarData, b[0] === 'Nama' ? 28 : 24, b[0] === 'Nama' ? '800' : '700', 14);
-      y += gap;
+      ctx.save(); ctx.globalAlpha = 0.8; ctx.font = f('500', 20, FN); ctx.fillText(b[0], dx, y); ctx.fillText(':', xTitik, y); ctx.restore();
+      teksMuat(ctx, String(b[1] || '-'), xNilai, y, batasKanan - xNilai, nama ? 25 : 22, nama ? '800' : '700', 15, FN);
+      if (nama) { ctx.save(); ctx.globalAlpha = 0.25; ctx.fillRect(dx, y + 15, (tampilQR ? qrX - 24 : W - M) - dx, 1.5); ctx.restore(); y += 10; }
+      y += tinggiBaris;
     });
 
     // QR presensi
     if (tampilQR) {
-      var q = await qrGambar(s.qr, 360);
+      var q = await qrGambar(s.qr, 420);
       if (q) {
-        ctx.save(); ctx.fillStyle = '#FFFFFF'; kotakBulat(ctx, 806, 420, 182, 182, 14); ctx.fill(); ctx.restore();
-        ctx.drawImage(q, 812, 426, 170, 170);
-        ctx.fillStyle = d.warnaTeks; ctx.font = '700 15px "Instrument Sans", Arial, sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText('SCAN PRESENSI', 897, 412); ctx.textAlign = 'left';
+        ctx.save(); ctx.fillStyle = '#FFFFFF'; kotakBulat(ctx, qrX - 8, qrY - 8, qrUk + 16, qrUk + 16, 14); ctx.fill(); ctx.restore();
+        ctx.drawImage(q, qrX, qrY, qrUk, qrUk);
+        ctx.fillStyle = d.warnaTeks; ctx.textAlign = 'center'; ctx.font = f('700', 13, FN);
+        teksSpasi(ctx, 'SCAN PRESENSI', qrX + qrUk / 2, qrY - 18, 2);
+        ctx.textAlign = 'left';
       }
     }
+    // Pita aksen dasar
+    ctx.fillStyle = aksen; ctx.fillRect(0, H - 10, W, 10);
     return canvas;
   }
 
   async function gambarBelakang(canvas, s, cfg, gbr) {
     var b = cfg.belakang;
+    var FN = await siapkanFont(b.font);
     var ctx = canvas.getContext('2d');
     canvas.width = W; canvas.height = H;
+    ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
     var bg = await muatGambar(gbr.latarBelakang);
     latar(ctx, b.warna1, b.warna2, bg);
-    ctx.fillStyle = b.warnaTeks;
+    var aksen = b.warnaAksen || '#14532D';
+    var M = 48;
 
     // Logo samar di tengah sebagai watermark
     var lg = await logo();
-    if (lg && !bg) { ctx.save(); ctx.globalAlpha = 0.07; ctx.drawImage(lg, W / 2 - 200, H / 2 - 200, 400, 400); ctx.restore(); }
+    if (lg && !bg) { ctx.save(); ctx.globalAlpha = 0.06; ctx.drawImage(lg, W / 2 - 190, H / 2 - 170, 380, 380); ctx.restore(); }
 
-    ctx.textAlign = 'center';
-    teksMuat(ctx, b.judul, W / 2, 62, W - 80, 32, '800');
+    // Pita aksen atas + judul
+    ctx.fillStyle = aksen; ctx.fillRect(0, 0, W, 10);
+    ctx.fillStyle = aksen; ctx.textAlign = 'center'; ctx.font = f('800', 26, FN);
+    teksSpasi(ctx, String(b.judul || '').toUpperCase(), W / 2, 64, 5);
     ctx.textAlign = 'left';
-    ctx.save(); ctx.globalAlpha = 0.5; ctx.fillRect(40, 80, W - 80, 2); ctx.restore();
+    ctx.fillRect(W / 2 - 40, 80, 80, 4);
 
+    // Isi ketentuan: nomor menggantung (hanging indent) agar rapi
     var tampilQR = b.tampilQR && s.qr;
-    var isiLebar = W - 80;
-    ctx.font = '500 21px "Instrument Sans", Arial, sans-serif';
-    var baris = bungkus(ctx, b.isi, isiLebar);
-    var y = 118;
-    baris.slice(0, 9).forEach(function (t) { ctx.fillText(t, 40, y); y += 30; });
+    ctx.fillStyle = b.warnaTeks;
+    ctx.font = f('500', 20, FN);
+    var y = 122, maxY = 388;
+    String(b.isi || '').split('\n').forEach(function (par) {
+      if (y > maxY) return;
+      var m = par.match(/^\s*(\d+[.)]|[-•])\s+(.*)$/);
+      var nomor = m ? m[1] : '', teks = m ? m[2] : par;
+      var xIsi = nomor ? M + 34 : M;
+      if (nomor) { ctx.save(); ctx.font = f('700', 20, FN); ctx.fillStyle = aksen; ctx.fillText(nomor, M, y); ctx.restore(); }
+      bungkus(ctx, teks, W - M - xIsi).forEach(function (t) {
+        if (y > maxY) return;
+        ctx.fillText(t, xIsi, y); y += 29;
+      });
+      y += 4;
+    });
 
-    // Tanda tangan (kanan bawah)
-    var tx = W - 60;
-    ctx.textAlign = 'right';
-    ctx.font = '500 19px "Instrument Sans", Arial, sans-serif';
-    ctx.fillText(b.kotaTanggal || '', tx, 420);
-    ctx.fillText(b.jabatanTtd || '', tx, 446);
+    // Tanda tangan (kanan bawah, rata tengah blok)
+    var tx = W - M - 150;
+    ctx.textAlign = 'center';
+    ctx.font = f('500', 18, FN);
+    ctx.fillText(b.kotaTanggal || '', tx, 428);
+    ctx.fillText(b.jabatanTtd || '', tx, 452);
     var ttd = await muatGambar(gbr.ttd);
     if (ttd) {
-      var th = 90, tw = Math.min(260, ttd.width * th / ttd.height);
-      ctx.drawImage(ttd, tx - tw, 456, tw, th);
+      var th = 86, tw = Math.min(250, ttd.width * th / ttd.height);
+      ctx.drawImage(ttd, tx - tw / 2, 460, tw, th);
     }
     if (b.namaTtd) {
-      ctx.font = '800 21px "Plus Jakarta Sans", Arial, sans-serif';
-      ctx.fillText(b.namaTtd, tx, 574);
-      var lebarNama = ctx.measureText(b.namaTtd).width;
-      ctx.fillRect(tx - lebarNama, 580, lebarNama, 2);
+      teksMuat(ctx, b.namaTtd, tx, 572, 300, 20, '800', 14, FN);
+      var lebarNama = Math.min(300, ctx.measureText(b.namaTtd).width);
+      ctx.fillRect(tx - lebarNama / 2, 579, lebarNama, 2);
     }
-    if (b.nipTtd) { ctx.font = '500 17px "Instrument Sans", Arial, sans-serif'; ctx.fillText(b.nipTtd, tx, 604); }
+    if (b.nipTtd) { ctx.font = f('500', 16, FN); ctx.fillText(b.nipTtd, tx, 602); }
     ctx.textAlign = 'left';
 
     // Kiri bawah: QR (opsional) & masa berlaku
     if (tampilQR) {
-      var q = await qrGambar(s.qr, 300);
-      if (q) { ctx.save(); ctx.fillStyle = '#FFFFFF'; kotakBulat(ctx, 36, 440, 160, 160, 12); ctx.fill(); ctx.restore(); ctx.drawImage(q, 42, 446, 148, 148); }
+      var q = await qrGambar(s.qr, 360);
+      if (q) { ctx.save(); ctx.fillStyle = '#FFFFFF'; kotakBulat(ctx, M - 6, 430, 166, 166, 12); ctx.fill(); ctx.restore(); ctx.drawImage(q, M, 436, 154, 154); }
     }
-    ctx.font = '600 16px "Instrument Sans", Arial, sans-serif';
-    ctx.fillText(b.berlaku || '', tampilQR ? 214 : 40, 600);
+    if (b.berlaku) {
+      var bx = tampilQR ? M + 180 : M;
+      ctx.font = f('700', 15, FN);
+      var lb = ctx.measureText(b.berlaku).width + 32;
+      ctx.save(); ctx.globalAlpha = 0.12; ctx.fillStyle = aksen; kotakBulat(ctx, bx, 568, lb, 36, 18); ctx.fill(); ctx.restore();
+      ctx.fillStyle = aksen; ctx.fillText(b.berlaku, bx + 16, 592);
+    }
+    ctx.fillStyle = aksen; ctx.fillRect(0, H - 10, W, 10);
     return canvas;
   }
 
@@ -253,6 +342,11 @@
       if (type === 'area') return '<label class="sm:col-span-3 text-[11px] font-semibold flex flex-col gap-1">' + label + '<textarea rows="5" data-k="' + side + '.' + key + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' + UI.esc(v) + '</textarea></label>';
       return '<label class="text-[11px] font-semibold flex flex-col gap-1 ' + (type === 'wide' ? 'sm:col-span-3' : '') + '">' + label + '<input data-k="' + side + '.' + key + '" value="' + UI.esc(v) + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></label>';
     };
+    var pilihFont = function (side) {
+      var v = (side === 'depan' ? d : b).font || FONT_LIST[0];
+      return '<label class="sm:col-span-2 text-[11px] font-semibold flex flex-col gap-1">Jenis huruf<select data-k="' + side + '.font" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+        FONT_LIST.map(function (n) { return '<option ' + (n === v ? 'selected' : '') + ' style="font-family:\'' + n + '\'">' + n + '</option>'; }).join('') + '</select></label>';
+    };
     var unggah = function (id, label) {
       return '<div class="text-[11px] font-semibold flex flex-col gap-1">' + label +
         '<div class="flex gap-2 items-center"><input type="file" accept="image/*" id="' + id + '" class="text-xs w-full"><button type="button" data-hapus="' + id + '" class="px-2.5 py-1 rounded-full bg-danger-bg text-danger text-xs font-semibold shrink-0">Hapus</button></div></div>';
@@ -264,6 +358,7 @@
           '<div class="sirfal-card p-5 flex flex-col gap-3"><h3 class="font-title font-bold text-base">Halaman Depan</h3>' +
             '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' +
               inp('depan', 'warna1', 'Warna latar 1', 'color') + inp('depan', 'warna2', 'Warna latar 2', 'color') + inp('depan', 'warnaTeks', 'Warna teks', 'color') +
+              inp('depan', 'warnaAksen', 'Warna aksen (garis, judul)', 'color') + pilihFont('depan') +
               inp('depan', 'judul', 'Judul kartu', 'wide') + inp('depan', 'namaSekolah', 'Nama sekolah', 'wide') + inp('depan', 'alamat', 'Alamat', 'wide') +
             '</div>' +
             '<div class="flex flex-wrap gap-4">' + inp('depan', 'tampilLogo', 'Tampilkan logo', 'check') + inp('depan', 'tampilQR', 'QR presensi di depan', 'check') + '</div>' +
@@ -272,6 +367,7 @@
           '<div class="sirfal-card p-5 flex flex-col gap-3"><h3 class="font-title font-bold text-base">Halaman Belakang</h3>' +
             '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' +
               inp('belakang', 'warna1', 'Warna latar 1', 'color') + inp('belakang', 'warna2', 'Warna latar 2', 'color') + inp('belakang', 'warnaTeks', 'Warna teks', 'color') +
+              inp('belakang', 'warnaAksen', 'Warna aksen', 'color') + pilihFont('belakang') +
               inp('belakang', 'judul', 'Judul', 'wide') + inp('belakang', 'isi', 'Isi / ketentuan kartu', 'area') +
               inp('belakang', 'kotaTanggal', 'Kota & tanggal terbit', 'wide') +
               inp('belakang', 'jabatanTtd', 'Jabatan penanda tangan', 'wide') + inp('belakang', 'namaTtd', 'Nama penanda tangan', 'wide') + inp('belakang', 'nipTtd', 'NIP / NIK penanda tangan', 'wide') +

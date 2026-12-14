@@ -30,6 +30,9 @@
    * - Ekstrakurikuler, Presensi Guru & Staf, dan PPDB menjadi menu utama
    * - Akun guru: Akademik, Kesiswaan, Informasi, Keuangan (Honorarium & Honorarium Kegiatan)
    */
+  // Pembina ditetapkan per ekskul (PembinaID), jadi semua akun guru dapat membuka menu ini;
+  // server hanya menampilkan ekskul yang dibina akun tersebut.
+  var PEMBINA_EKS = GURU;
   var MENU_TREE = [
     { id: 'dashboard', label: 'Menu Utama', icon: 'home', roles: '*', single: true,
       submenus: [{ id: 'dashboard', label: 'Dashboard', icon: 'dashboard', roles: '*' }] },
@@ -41,6 +44,7 @@
         { id: 'kelas', label: 'Kelas', icon: 'meeting_room', roles: '*' },
         { id: 'mapel', label: 'Mata Pelajaran', icon: 'menu_book', roles: '*' },
         { id: 'jadwal', label: 'Jadwal Pelajaran', icon: 'calendar_clock', roles: '*' },
+        { id: 'tahun_akademik', label: 'Tahun Akademik', icon: 'event_note', roles: '*' },
         { id: 'reset', label: 'Reset Akun', icon: 'lock_reset', roles: ['SUPERADMIN'] }
       ]
     },
@@ -56,8 +60,16 @@
         { id: 'perpustakaan', label: 'Perpustakaan', icon: 'local_library', roles: ['WAKA_KURIKULUM', 'GURU', 'SISWA'] }
       ]
     },
-    { id: 'ekskul', label: 'Ekstrakurikuler', icon: 'sports_soccer', roles: GURU.concat(['SISWA', 'ORTU']), single: true,
-      submenus: [{ id: 'daftar', label: 'Daftar Ekstrakurikuler', icon: 'sports_soccer', roles: '*' }] },
+    {
+      id: 'ekskul', label: 'Ekstrakurikuler', icon: 'sports_soccer', roles: GURU.concat(['SISWA', 'ORTU']),
+      submenus: [
+        { id: 'daftar', label: 'Daftar Ekstrakurikuler', icon: 'sports_soccer', roles: '*' },
+        { id: 'persetujuan', label: 'Anggota Disetujui Pembina', icon: 'how_to_reg', roles: PEMBINA_EKS },
+        { id: 'presensi', label: 'Presensi Latihan (QR)', icon: 'qr_code_2', roles: PEMBINA_EKS.concat(['SISWA']) },
+        { id: 'rekap', label: 'Rekap Absensi Latihan', icon: 'summarize', roles: PEMBINA_EKS },
+        { id: 'jurnal', label: 'Jurnal Ekskul', icon: 'edit_note', roles: PEMBINA_EKS.concat(['PEMBINA_OSIS']) }
+      ]
+    },
     { id: 'presensi_guru', label: 'Presensi Guru & Staf', icon: 'my_location', roles: GURU, single: true,
       submenus: [{ id: 'presensi', label: 'Presensi Guru & Staf', icon: 'my_location', roles: '*' }] },
     { id: 'ppdb', label: 'PPDB', icon: 'how_to_reg', roles: ['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN'], single: true,
@@ -77,6 +89,7 @@
         { id: 'kas', label: 'Kas', icon: 'account_balance', roles: ['BENDAHARA', 'KEPSEK', 'KEPALA_MADRASAH'] },
         { id: 'setting', label: 'Settingan Keuangan', icon: 'tune', roles: ['BENDAHARA'] },
         { id: 'laporan', label: 'Laporan', icon: 'bar_chart', roles: ['BENDAHARA', 'KEPSEK', 'KEPALA_MADRASAH'] },
+        { id: 'bos', label: 'Bantuan Operasional (BOS)', icon: 'account_balance', roles: ['BENDAHARA', 'KEPSEK', 'KEPALA_MADRASAH'] },
         { id: 'honor', label: 'Honorarium', icon: 'request_quote', roles: GURU },
         { id: 'honor_kegiatan', label: 'Honorarium Kegiatan', icon: 'volunteer_activism', roles: GURU }
       ]

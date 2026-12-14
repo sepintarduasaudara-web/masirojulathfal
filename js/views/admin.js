@@ -275,7 +275,9 @@
           '<p class="sm:col-span-2 font-bold text-xs uppercase text-light-primary pt-3 border-t border-slate-200 dark:border-white/10">2. Bagian Hero Utama</p>' +
           inp('hero_badge', 'Badge Hero', 'Akreditasi A • Terintegrasi SIM-SIRFAL') +
           inp('hero_cta_daftar', 'Teks Tombol Utama', 'Daftar PPDB 2026/2027') +
-          inp('hero_judul', 'Judul Besar Hero', "Membentuk Generasi Qur'ani, Cerdas, dan Berakhlak Mulia", true) +
+          inp('hero_judul', 'Judul Hero Baris 1 (hijau tua)', 'Yuk, Belajar di') +
+          inp('hero_judul_2', 'Judul Hero Baris 2 (hijau + garis kuning)', 'MAS Sirojul Athfal!') +
+          inp('hero_gambar', 'URL Foto Hero (https://… atau img/hero.jpg; kosong = foto galeri terbaru)', '', true) +
           '<div class="sm:col-span-2"><label class="text-xs font-semibold block mb-1">Subjudul / Deskripsi Hero</label><textarea name="hero_subjudul" rows="2" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' + UI.esc(s.hero_subjudul || '') + '</textarea></div>' +
           inp('hero_cta_masuk', 'Teks Tombol Masuk', 'Masuk Portal') +
 
@@ -288,8 +290,11 @@
           inp('eko_fitur_3_judul', 'Kotak 3 Judul', 'E-Raport & LMS') + inp('eko_fitur_3_desc', 'Kotak 3 Deskripsi', 'Nilai, tugas & ujian CBT') +
           inp('eko_fitur_4_judul', 'Kotak 4 Judul', 'Laporan Dana BOS') + inp('eko_fitur_4_desc', 'Kotak 4 Deskripsi', 'Siap diaudit Excel/Word/PDF') +
 
-          '<p class="sm:col-span-2 font-bold text-xs uppercase text-light-primary pt-3 border-t border-slate-200 dark:border-white/10">4. Profil Madrasah & Sambutan</p>' +
+          '<p class="sm:col-span-2 font-bold text-xs uppercase text-light-primary pt-3 border-t border-slate-200 dark:border-white/10">4. Pojok Kepala Madrasah & Profil</p>' +
           '<div class="sm:col-span-2"><label class="text-xs font-semibold block mb-1">Sambutan Kepala Madrasah</label><textarea name="sambutan_kepsek" rows="2" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' + UI.esc(s.sambutan_kepsek || '') + '</textarea></div>' +
+          inp('nama_kepsek', 'Nama Kepala Madrasah', '') +
+          inp('akreditasi', 'Akreditasi', 'A') +
+          inp('foto_kepsek', 'URL Foto Kepala Madrasah (https://… atau img/kepsek.jpg)', '', true) +
           inp('visi_misi', 'Visi & Misi Singkat', '', true) +
           inp('profil_1_judul', 'Kartu Profil 1 Judul', 'Kurikulum Terpadu') + inp('profil_1_isi', 'Kartu Profil 1 Isi', '') +
           inp('profil_2_judul', 'Kartu Profil 2 Judul', 'Keuangan Transparan') + inp('profil_2_isi', 'Kartu Profil 2 Isi', '') +

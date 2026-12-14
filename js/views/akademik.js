@@ -629,7 +629,7 @@
         e.preventDefault();
         var fd = new FormData(f);
         var kode = String(fd.get('NIS') || '').trim();
-        var res = await API.call('presensi.catatSiswa', { NIS: kode, Status: fd.get('Status'), Metode: /^SRF1\./.test(kode) ? 'Scan QR' : fd.get('Metode') });
+        var res = await API.call('presensi.catatSiswa', { NIS: kode, Status: fd.get('Status'), Metode: /SRF[12]\./.test(kode) ? 'Scan QR' : fd.get('Metode') });
         UI.toast(res.message, res.success ? 'success' : 'error');
         f.querySelector('[name="NIS"]').value = '';
         f.querySelector('[name="NIS"]').focus();
@@ -694,7 +694,19 @@
     var w = document.getElementById('scan-kamera-wrap');
     if (w) { w.classList.add('hidden'); w.classList.remove('flex'); }
   }
-  async function mulaiScanKamera(onTercatat) {
+  /** Markup kamera pemindai (dipakai Presensi Siswa & Presensi Latihan Ekskul) */
+  function scanWrapHtml(petunjuk) {
+    return '<div id="scan-kamera-wrap" class="hidden flex-col sm:flex-row gap-3 items-start">' +
+      '<div class="relative w-full sm:w-80 aspect-square rounded-2xl overflow-hidden bg-slate-900"><video id="scan-video" playsinline muted class="w-full h-full object-cover"></video><div class="absolute inset-8 border-2 border-white/80 rounded-2xl pointer-events-none"></div></div>' +
+      '<div class="flex-1 flex flex-col gap-2"><p class="text-xs text-slate-500">' + UI.esc(petunjuk || 'Arahkan QR ke kamera.') + '</p><div id="scan-log" class="flex flex-col gap-1.5 text-xs"></div><button type="button" id="btn-scan-stop" class="btn-pill btn-outline text-xs self-start">Tutup Kamera</button></div>' +
+    '</div>';
+  }
+
+  /**
+   * Kamera pemindai QR. handler(kode) -> Promise<{success,message}>; bila kosong,
+   * kode dikirim sebagai presensi siswa (QR kartu pelajar).
+   */
+  async function mulaiScanKamera(onTercatat, handler) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { UI.toast('Kamera tidak didukung di perangkat ini.', 'error'); return; }
     hentikanScan();
     var wrap = document.getElementById('scan-kamera-wrap');
@@ -732,7 +744,8 @@
         if (kode && (!_scan.terakhir[kode] || Date.now() - _scan.terakhir[kode] > 8000)) {
           _scan.terakhir[kode] = Date.now();
           if (navigator.vibrate) navigator.vibrate(80);
-          var res = await API.call('presensi.catatSiswa', { NIS: kode, Status: 'Hadir', Metode: 'Scan QR' });
+          var res = handler ? await handler(kode) : await API.call('presensi.catatSiswa', { NIS: kode, Status: 'Hadir', Metode: 'Scan QR' });
+          if (res && res.berhenti) hentikanScan();
           var item = document.createElement('div');
           item.className = 'px-3 py-2 rounded-xl ' + (res.success ? 'bg-mint-surface text-on-mint-surface' : 'bg-danger-bg text-danger');
           item.textContent = new Date().toTimeString().slice(0, 8) + ' — ' + res.message;
@@ -751,8 +764,8 @@
     var lihatSemua = Auth.hasRole(['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WAKA_KURIKULUM', 'BENDAHARA']);
     body.innerHTML =
       '<div class="sirfal-card p-5 flex flex-wrap items-center justify-between gap-4">' +
-        '<div><h2 class="font-title font-bold text-base">Presensi Guru & Staf (GPS)</h2>' +
-          '<p class="text-xs text-slate-500 max-w-2xl">Presensi pertama hari ini = masuk, presensi kedua = pulang. Jam mengajar (JP) dihitung otomatis dari Jadwal Pelajaran Anda hari ini dan dipakai untuk Honorarium.</p></div>' +
+        '<div><h2 class="font-title font-bold text-base">Presensi Guru & Staf</h2>' +
+          '<p class="text-xs text-slate-500 max-w-2xl">Langkah: <b>1.</b> isi jam mengajar (JP) hari ini → <b>2.</b> foto selfie / verifikasi wajah → <b>3.</b> lokasi GPS. Presensi pertama = masuk, kedua = pulang (JP masih bisa dikoreksi). JP yang tersimpan otomatis dihitung di Honorarium.</p></div>' +
         '<button type="button" id="btn-guru-checkin" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">my_location</span><span>Presensi Sekarang</span></button>' +
       '</div>' +
       '<div class="sirfal-card p-5 flex flex-col gap-3">' +
@@ -765,24 +778,7 @@
         '<div id="pres-guru-tbl">Memuat...</div>' +
       '</div>';
 
-    document.getElementById('btn-guru-checkin').onclick = function () {
-      var btn = this;
-      if (!navigator.geolocation) { UI.toast('Perangkat tidak mendukung GPS.', 'error'); return; }
-      UI.withBusy(btn, function () {
-        return new Promise(function (resolve) {
-          navigator.geolocation.getCurrentPosition(async function (pos) {
-            var res = await API.call('presensi.catatGuru', { lat: pos.coords.latitude, lng: pos.coords.longitude, Metode: 'GPS' });
-            UI.toast(res.message, res.success ? 'success' : 'error');
-            if (res.success) loadG();
-            resolve();
-          }, function () {
-            // Tanpa lokasi asli, presensi TIDAK dikirim (versi lama memakai koordinat sekolah palsu)
-            UI.toast('Aktifkan izin lokasi (GPS) di browser untuk presensi.', 'error');
-            resolve();
-          }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
-        });
-      });
-    };
+    document.getElementById('btn-guru-checkin').onclick = function () { bukaAlurPresensiGuru(function () { loadG(); }); };
 
     var rowsNow = [];
     document.getElementById('pg-bulan').onchange = function (e) { _presGuruBulan = e.target.value; loadG(); };
@@ -811,9 +807,15 @@
             return bisaKoreksi ? '<button type="button" data-jp="' + UI.esc(r.PresensiGuruID) + '" data-jpv="' + v + '" class="px-2.5 py-1 rounded-full bg-info-bg text-info text-xs font-semibold">' + v + ' JP ✎</button>' : v + ' JP';
           } },
           { key: 'JarakMeter', label: 'Jarak (m)', mono: true },
+          { key: 'Metode', label: 'Verifikasi', render: function (r) {
+            var w = /Wajah: ([^•(]+)/.exec(String(r.Keterangan || ''));
+            return '<span class="inline-flex items-center gap-1">' + UI.esc(r.Metode || '-') + (w ? ' ' + UI.statusBadge(w[1].trim() === 'Cocok' ? 'Disetujui' : 'Perlu Perbaikan') : '') +
+              (r.SelfieDriveID ? ' <button type="button" data-selfie="' + UI.esc(r.SelfieDriveID) + '" class="px-2 py-0.5 rounded-full bg-info-bg text-info text-[11px] font-semibold">Foto</button>' : '') + '</span>';
+          } },
           { key: 'Status', label: 'Status', render: function (r) { return UI.statusBadge(r.Status); } }
         ];
         el.innerHTML = UI.responsiveTable(rowsNow, cols);
+        el.querySelectorAll('[data-selfie]').forEach(function (b) { b.onclick = function () { UI.lihatBerkas(b.getAttribute('data-selfie'), 'Foto Presensi'); }; });
         el.querySelectorAll('[data-jp]').forEach(function (b) {
           b.onclick = async function () {
             var baru = prompt('Koreksi jam mengajar (JP) untuk presensi ini:', b.getAttribute('data-jpv'));
@@ -826,6 +828,211 @@
       });
     }
     loadG();
+  }
+
+  /* ==========================================================================
+   * ALUR PRESENSI GURU: JP manual -> selfie / pengenalan wajah -> GPS
+   * ========================================================================== */
+  var FACE_CDN = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1/dist/face-api.js';
+  var FACE_MODEL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1/model/';
+  var AMBANG_WAJAH = 0.55; // jarak descriptor; makin kecil makin mirip
+  var _face = { siap: null };
+  var _selfie = { stream: null };
+
+  function muatScript(src) {
+    return new Promise(function (ok, gagal) {
+      var sc = document.createElement('script');
+      sc.src = src; sc.async = true; sc.crossOrigin = 'anonymous';
+      sc.onload = ok; sc.onerror = function () { gagal(new Error('Gagal memuat ' + src)); };
+      document.head.appendChild(sc);
+    });
+  }
+  /** Muat face-api + model sekali saja (±7 MB, disimpan cache browser) */
+  function siapkanWajah() {
+    if (_face.siap) return _face.siap;
+    _face.siap = (global.faceapi ? Promise.resolve() : muatScript(FACE_CDN)).then(function () {
+      var fa = global.faceapi;
+      return Promise.all([
+        fa.nets.tinyFaceDetector.loadFromUri(FACE_MODEL),
+        fa.nets.faceLandmark68Net.loadFromUri(FACE_MODEL),
+        fa.nets.faceRecognitionNet.loadFromUri(FACE_MODEL)
+      ]);
+    }).catch(function (e) { _face.siap = null; throw e; });
+    return _face.siap;
+  }
+  async function descriptorDari(el) {
+    var fa = global.faceapi;
+    var det = await fa.detectSingleFace(el, new fa.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.4 })).withFaceLandmarks().withFaceDescriptor();
+    return det ? det.descriptor : null;
+  }
+  function gambarDariUrl(url) {
+    return new Promise(function (ok, gagal) { var im = new Image(); im.onload = function () { ok(im); }; im.onerror = gagal; im.src = url; });
+  }
+  function hentikanSelfie() {
+    if (_selfie.stream) { _selfie.stream.getTracks().forEach(function (t) { t.stop(); }); _selfie.stream = null; }
+  }
+
+  async function bukaAlurPresensiGuru(onSelesai) {
+    UI.openModal('Presensi Guru & Staf', '<p class="text-sm text-slate-500 py-8 text-center">Memuat data presensi hari ini...</p>');
+    var res = await API.call('presensi.guruInfo', { denganFoto: true });
+    if (!res.success) { UI.closeModal(); UI.toast(res.message, 'error'); return; }
+    var info = res.data;
+    var p = info.presensi;
+    if (p && p.JamPulang) { UI.closeModal(); UI.toast('Anda sudah presensi masuk (' + p.JamMasuk + ') dan pulang (' + p.JamPulang + ') hari ini.', 'warning'); return; }
+    var pulang = !!p;
+    var jpAwal = pulang ? (Number(p.JamMengajar) || 0) : info.jpJadwal;
+    var st = { jp: jpAwal, selfie: '', wajahStatus: '', wajahJarak: '' };
+
+    var langkah = function (n, aktif, judul) {
+      return '<div class="flex items-center gap-2 ' + (aktif ? 'text-light-primary dark:text-dark-primary' : 'text-slate-400') + '"><span class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold ' + (aktif ? 'bg-light-primary text-white' : 'bg-slate-200 dark:bg-white/10') + '">' + n + '</span><span class="text-xs font-semibold">' + judul + '</span></div>';
+    };
+    var kepala = function (n) {
+      return '<div class="flex flex-wrap items-center gap-3 mb-4">' + langkah(1, n === 1, 'Jam Mengajar') + '<span class="text-slate-300">›</span>' + langkah(2, n === 2, 'Selfie / Wajah') + '<span class="text-slate-300">›</span>' + langkah(3, n === 3, 'Lokasi & Kirim') + '</div>';
+    };
+    var root = function () { return document.querySelector('#modal-root [role=dialog] > div:last-child'); };
+
+    function langkah1() {
+      root().innerHTML = kepala(1) +
+        '<div class="flex flex-col gap-4">' +
+          '<div class="p-3 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2">' +
+            '<p class="text-xs font-semibold mb-1">' + UI.esc(info.NamaGuru) + ' • ' + UI.esc(info.hari) + ' • Presensi ' + (pulang ? '<span class="text-warning">PULANG</span> (masuk ' + UI.esc(p.JamMasuk) + ')' : 'MASUK') + '</p>' +
+            (info.jadwal.length ? '<ul class="text-xs text-slate-600 dark:text-slate-300 flex flex-col gap-0.5">' + info.jadwal.map(function (j) { return '<li class="font-mono">' + UI.esc(j.JamMulai) + '–' + UI.esc(j.JamSelesai) + ' <span class="font-sans">' + UI.esc(j.NamaMapel) + ' • ' + UI.esc(j.NamaKelas) + '</span></li>'; }).join('') + '</ul><p class="text-[11px] text-slate-500 mt-1">Saran dari jadwal: <b>' + info.jpJadwal + ' JP</b></p>' : '<p class="text-xs text-slate-500">Tidak ada jadwal mengajar hari ini. Isi 0 bila tidak mengajar.</p>') +
+          '</div>' +
+          '<label class="flex flex-col gap-1.5"><span class="text-sm font-semibold">Jumlah jam mengajar hari ini (JP)</span>' +
+            '<div class="flex items-center gap-2"><button type="button" id="jp-min" class="w-11 h-11 rounded-full border border-slate-300 dark:border-white/20 text-lg font-bold">−</button>' +
+            '<input id="jp-input" type="number" min="0" max="16" step="0.5" value="' + st.jp + '" class="w-24 text-center rounded-xl border-slate-300 dark:bg-dark-surface-2 text-lg font-bold font-mono">' +
+            '<button type="button" id="jp-plus" class="w-11 h-11 rounded-full border border-slate-300 dark:border-white/20 text-lg font-bold">+</button><span class="text-sm text-slate-500">JP</span></div>' +
+            '<span class="text-[11px] text-slate-500">Diisi manual oleh guru. Nilai ini dipakai untuk menghitung Honorarium.</span></label>' +
+          '<div class="flex justify-end gap-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="button" id="jp-lanjut" class="btn-pill btn-primary text-xs">Lanjut: Foto Selfie</button></div>' +
+        '</div>';
+      var inp = document.getElementById('jp-input');
+      var ubah = function (d) { var v = Math.min(16, Math.max(0, (Number(inp.value) || 0) + d)); inp.value = v; };
+      document.getElementById('jp-min').onclick = function () { ubah(-1); };
+      document.getElementById('jp-plus').onclick = function () { ubah(1); };
+      document.getElementById('jp-lanjut').onclick = function () {
+        var v = Number(inp.value);
+        if (isNaN(v) || v < 0 || v > 16 || Math.round(v * 2) !== v * 2) { UI.toast('JP harus 0–16 (boleh kelipatan 0,5).', 'error'); return; }
+        st.jp = v; langkah2();
+      };
+    }
+
+    async function langkah2() {
+      root().innerHTML = kepala(2) +
+        '<div class="flex flex-col gap-3">' +
+          '<div class="relative w-full max-w-sm mx-auto aspect-[3/4] rounded-3xl overflow-hidden bg-slate-900">' +
+            '<video id="sf-video" playsinline muted class="w-full h-full object-cover -scale-x-100"></video>' +
+            '<img id="sf-hasil" alt="Selfie" class="hidden absolute inset-0 w-full h-full object-cover">' +
+            '<div class="absolute inset-x-10 top-10 bottom-16 border-2 border-white/70 rounded-[45%] pointer-events-none"></div>' +
+          '</div>' +
+          '<p id="sf-status" class="text-xs text-center text-slate-500">' + (info.adaFotoProfil ? 'Memuat pengenalan wajah...' : 'Foto profil belum ada, presensi memakai selfie saja.') + '</p>' +
+          '<div class="flex flex-wrap justify-between gap-2">' +
+            '<button type="button" id="sf-kembali" class="btn-pill btn-outline text-xs">Kembali</button>' +
+            '<div class="flex gap-2"><button type="button" id="sf-ulang" class="btn-pill btn-outline text-xs hidden">Ulangi</button>' +
+            '<button type="button" id="sf-ambil" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">photo_camera</span>Ambil Foto</button>' +
+            '<button type="button" id="sf-lanjut" class="btn-pill btn-primary text-xs hidden">Lanjut: Lokasi</button></div>' +
+          '</div>' +
+        '</div>';
+      var video = document.getElementById('sf-video');
+      var stat = document.getElementById('sf-status');
+      document.getElementById('sf-kembali').onclick = function () { hentikanSelfie(); langkah1(); };
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { stat.textContent = 'Kamera tidak didukung perangkat ini.'; return; }
+      try {
+        _selfie.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 } }, audio: false });
+      } catch (e) { stat.textContent = 'Izin kamera ditolak. Aktifkan kamera di pengaturan browser.'; return; }
+      video.srcObject = _selfie.stream;
+      try { await video.play(); } catch (e) {}
+
+      var profilDesc = null;
+      if (info.adaFotoProfil && info.fotoProfil) {
+        siapkanWajah().then(async function () {
+          profilDesc = await descriptorDari(await gambarDariUrl(info.fotoProfil));
+          if (document.body.contains(stat) && !st.selfie) stat.textContent = profilDesc ? 'Pengenalan wajah siap. Posisikan wajah di dalam bingkai.' : 'Wajah pada foto profil tidak terdeteksi, presensi memakai selfie saja.';
+        }).catch(function () { if (document.body.contains(stat)) stat.textContent = 'Pengenalan wajah tidak tersedia (offline). Presensi memakai selfie saja.'; });
+      }
+
+      document.getElementById('sf-ambil').onclick = async function () {
+        if (!video.videoWidth) return;
+        var cv = document.createElement('canvas');
+        var skala = Math.min(1, 640 / video.videoWidth);
+        cv.width = Math.round(video.videoWidth * skala); cv.height = Math.round(video.videoHeight * skala);
+        var ctx = cv.getContext('2d');
+        ctx.translate(cv.width, 0); ctx.scale(-1, 1);
+        ctx.drawImage(video, 0, 0, cv.width, cv.height);
+        st.selfie = cv.toDataURL('image/jpeg', 0.8);
+        st.wajahStatus = ''; st.wajahJarak = '';
+        var img = document.getElementById('sf-hasil');
+        img.src = st.selfie; img.classList.remove('hidden');
+        document.getElementById('sf-ambil').classList.add('hidden');
+        document.getElementById('sf-ulang').classList.remove('hidden');
+        var lanjut = document.getElementById('sf-lanjut');
+        if (profilDesc && global.faceapi) {
+          stat.textContent = 'Mencocokkan wajah...';
+          var d = await descriptorDari(cv);
+          if (!d) { st.wajahStatus = 'Tidak Terdeteksi'; stat.innerHTML = '<span class="text-danger font-semibold">Wajah tidak terdeteksi.</span> Ulangi dengan cahaya cukup, atau lanjut (ditandai untuk diperiksa).'; }
+          else {
+            var jarak = global.faceapi.euclideanDistance(d, profilDesc);
+            st.wajahJarak = jarak.toFixed(2);
+            st.wajahStatus = jarak <= AMBANG_WAJAH ? 'Cocok' : 'Tidak Cocok';
+            var persen = Math.max(0, Math.round((1 - jarak) * 100));
+            stat.innerHTML = st.wajahStatus === 'Cocok'
+              ? '<span class="text-emerald-700 dark:text-emerald-400 font-semibold">✓ Wajah cocok dengan foto profil (' + persen + '%).</span>'
+              : '<span class="text-danger font-semibold">Wajah kurang cocok (' + persen + '%).</span> Ulangi, atau lanjut (ditandai untuk diperiksa).';
+          }
+        } else {
+          stat.textContent = 'Selfie siap.';
+        }
+        lanjut.classList.remove('hidden');
+      };
+      document.getElementById('sf-ulang').onclick = function () {
+        st.selfie = ''; st.wajahStatus = '';
+        document.getElementById('sf-hasil').classList.add('hidden');
+        document.getElementById('sf-ambil').classList.remove('hidden');
+        document.getElementById('sf-ulang').classList.add('hidden');
+        document.getElementById('sf-lanjut').classList.add('hidden');
+        stat.textContent = 'Posisikan wajah di dalam bingkai.';
+      };
+      document.getElementById('sf-lanjut').onclick = function () { hentikanSelfie(); langkah3(); };
+    }
+
+    function langkah3() {
+      root().innerHTML = kepala(3) +
+        '<div class="flex flex-col gap-4">' +
+          '<div class="flex items-center gap-4">' +
+            (st.selfie ? '<img src="' + st.selfie + '" alt="Selfie" class="w-20 h-24 rounded-2xl object-cover">' : '') +
+            '<div class="text-sm flex flex-col gap-1"><p><b>' + st.jp + ' JP</b> mengajar • presensi ' + (pulang ? 'pulang' : 'masuk') + '</p>' +
+            '<p class="text-xs text-slate-500">Verifikasi: ' + (st.wajahStatus ? 'Face ID — ' + UI.esc(st.wajahStatus) : 'Selfie') + '</p>' +
+            '<p id="gps-status" class="text-xs text-slate-500">Lokasi belum diambil.</p></div>' +
+          '</div>' +
+          '<div class="flex justify-between gap-2"><button type="button" id="g-kembali" class="btn-pill btn-outline text-xs">Kembali</button>' +
+          '<button type="button" id="g-kirim" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">my_location</span>Ambil Lokasi & Kirim</button></div>' +
+        '</div>';
+      document.getElementById('g-kembali').onclick = function () { langkah2(); };
+      var btn = document.getElementById('g-kirim');
+      btn.onclick = function () {
+        if (!navigator.geolocation) { UI.toast('Perangkat tidak mendukung GPS.', 'error'); return; }
+        UI.withBusy(btn, function () {
+          return new Promise(function (resolve) {
+            navigator.geolocation.getCurrentPosition(async function (pos) {
+              var gs = document.getElementById('gps-status');
+              if (gs) gs.textContent = 'Lokasi: ' + pos.coords.latitude.toFixed(5) + ', ' + pos.coords.longitude.toFixed(5) + ' (±' + Math.round(pos.coords.accuracy) + ' m)';
+              var r = await API.call('presensi.catatGuru', {
+                lat: pos.coords.latitude, lng: pos.coords.longitude, JamMengajar: st.jp,
+                selfieBase64: st.selfie, wajahStatus: st.wajahStatus, wajahJarak: st.wajahJarak
+              });
+              UI.toast(r.message, r.success ? 'success' : 'error');
+              if (r.success) { UI.closeModal(); if (onSelesai) onSelesai(); }
+              resolve();
+            }, function () { UI.toast('Aktifkan izin lokasi (GPS) di browser untuk presensi.', 'error'); resolve(); },
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+          });
+        });
+      };
+    }
+
+    langkah1();
+    // Matikan kamera bila jendela ditutup
+    var obs = new MutationObserver(function () { if (!document.getElementById('sf-video') && !document.getElementById('jp-input') && !document.getElementById('g-kirim')) { hentikanSelfie(); obs.disconnect(); } });
+    obs.observe(document.getElementById('modal-root'), { childList: true, subtree: true });
   }
 
   function renderBk(body) {
@@ -901,6 +1108,10 @@
     renderAkademik: renderAkademik,
     renderKesiswaan: renderKesiswaan,
     renderEkskulUtama: renderEkskulUtama,
+    renderEkskulJurnal: renderEkskul,
+    mulaiScanKamera: mulaiScanKamera,
+    hentikanScan: hentikanScan,
+    scanWrapHtml: scanWrapHtml,
     renderPresensiGuruUtama: renderPresensiGuruUtama,
     tabBar: tabBar
   };
