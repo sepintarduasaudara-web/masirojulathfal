@@ -108,13 +108,86 @@
     return desktopHtml + mobileHtml;
   }
 
+  /**
+   * Baca berkas jadi data URL. Foto diperkecil (sisi terpanjang maks 1600px, JPEG 80%)
+   * agar unggah cepat di HP dan hemat kuota Drive. PDF dikirim apa adanya (maks 8 MB).
+   */
+  function readFileAsDataUrl(file, opts) {
+    opts = opts || {};
+    var maxSide = opts.maxSide || 1600;
+    var maxBytes = 8 * 1024 * 1024;
+    return new Promise(function (resolve, reject) {
+      if (!file) { resolve(''); return; }
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error('Berkas gagal dibaca.')); };
+      reader.onload = function (ev) {
+        var dataUrl = ev.target.result;
+        if (!/^image\//.test(file.type) || file.type === 'image/gif') {
+          if (file.size > maxBytes) { reject(new Error('Ukuran berkas maksimal 8 MB.')); return; }
+          resolve(dataUrl);
+          return;
+        }
+        var img = new Image();
+        img.onload = function () {
+          var w = img.naturalWidth, h = img.naturalHeight;
+          var scale = Math.min(1, maxSide / Math.max(w, h));
+          var cv = document.createElement('canvas');
+          cv.width = Math.round(w * scale);
+          cv.height = Math.round(h * scale);
+          var ctx = cv.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, cv.width, cv.height);
+          ctx.drawImage(img, 0, 0, cv.width, cv.height);
+          resolve(cv.toDataURL('image/jpeg', 0.8));
+        };
+        img.onerror = function () { resolve(dataUrl); };
+        img.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /** Cegah klik ganda: kunci tombol submit selama request berjalan */
+  async function withBusy(btn, fn) {
+    if (!btn) return fn();
+    if (btn.disabled) return;
+    var label = btn.innerHTML;
+    btn.disabled = true;
+    btn.classList.add('opacity-60');
+    btn.innerHTML = 'Memproses...';
+    try { return await fn(); }
+    finally { btn.disabled = false; btn.classList.remove('opacity-60'); btn.innerHTML = label; }
+  }
+
+  /**
+   * Tampilkan berkas pribadi (bukti bayar, berkas PPDB, surat izin, nota) lewat backend
+   * yang memeriksa hak akses — berkas tidak lagi dibagikan publik di Drive.
+   */
+  async function lihatBerkas(fileId, judul) {
+    if (!fileId) return;
+    openModal(judul || 'Pratinjau Berkas', '<p class="text-sm text-slate-500 py-8 text-center">Memuat berkas...</p>');
+    var res = await API.call('berkas.lihat', { fileId: fileId });
+    if (!res || !res.success) { closeModal(); toast((res && res.message) || 'Berkas tidak dapat dibuka', 'error'); return; }
+    var d = res.data;
+    var blob = await (await fetch(d.dataUrl)).blob();
+    var url = URL.createObjectURL(blob);
+    var html = /^image\//.test(d.mime)
+      ? '<img src="' + url + '" class="w-full rounded-xl max-h-[70vh] object-contain" alt="' + esc(d.nama) + '">'
+      : '<iframe src="' + url + '" class="w-full h-[70vh] rounded-xl border-0" title="' + esc(d.nama) + '"></iframe>';
+    closeModal();
+    openModal(judul || d.nama, html + '<a download="' + esc(d.nama) + '" href="' + url + '" class="btn-pill btn-outline text-xs mt-3 inline-flex">Unduh</a>');
+  }
+
   global.UI = {
     esc: esc,
     toast: toast,
     openModal: openModal,
     closeModal: closeModal,
     statusBadge: statusBadge,
-    responsiveTable: responsiveTable
+    responsiveTable: responsiveTable,
+    readFileAsDataUrl: readFileAsDataUrl,
+    withBusy: withBusy,
+    lihatBerkas: lihatBerkas
   };
 
   /* ==========================================================================

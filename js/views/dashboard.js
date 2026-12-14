@@ -8,6 +8,10 @@
 
   var _period = 'Bulan';
 
+  function teksHadir(sum) {
+    return sum.presensiTercatat ? (sum.kehadiranPersen + '%') : 'Belum ada';
+  }
+
   function getHeroByRole(u, sum) {
     var r = u.role;
     if (r === 'BENDAHARA') {
@@ -33,17 +37,29 @@
     if (r === 'GURU' || r === 'WALI_KELAS' || r === 'WAKA_KURIKULUM') {
       return {
         eyebrow: 'Kehadiran Peserta Didik Hari Ini',
-        value: (sum.kehadiranPersen || 96.4) + '%',
-        badge: 'Semester Aktif',
-        trend: (sum.izinMenunggu || 0) + ' pengajuan izin menunggu verifikasi wali kelas.',
+        value: teksHadir(sum),
+        badge: 'Hari Ini',
+        trend: sum.izinMenunggu === null || sum.izinMenunggu === undefined
+          ? 'Catat presensi dan jurnal mengajar hari ini.'
+          : (sum.izinMenunggu + ' pengajuan izin menunggu verifikasi.'),
         ctaText: 'Presensi & Jurnal',
+        ctaTarget: 'app/presensi'
+      };
+    }
+    if (sum.saldoKasDanBos === null || sum.saldoKasDanBos === undefined) {
+      return {
+        eyebrow: 'Kehadiran Peserta Didik Hari Ini',
+        value: teksHadir(sum),
+        badge: 'Hari Ini',
+        trend: 'Ringkasan kegiatan madrasah sesuai peran Anda.',
+        ctaText: 'Lihat Presensi',
         ctaTarget: 'app/presensi'
       };
     }
     return {
       eyebrow: 'Saldo Kas & Dana BOS Madrasah',
       value: Exporter.formatRp(sum.saldoKasDanBos || 0),
-      badge: '+12,4% Realisasi',
+      badge: (sum.antreanVerifikasiBayar || 0) + ' Antrean Bukti',
       trend: 'Pengelolaan akademik, presensi, dan keuangan madrasah tersinkron.',
       ctaText: 'Detail Keuangan',
       ctaTarget: 'app/keuangan'
@@ -53,26 +69,16 @@
   function render(container, boot) {
     var u = API.getStoredUser() || {};
     var sum = (boot && boot.summary) || {
-      totalSiswa: 0, totalGuru: 0, kehadiranPersen: 96.4,
+      totalSiswa: 0, totalGuru: 0, kehadiranPersen: 0, presensiTercatat: 0,
       komposisiHadir: { hadir: 0, izinSakit: 0, alfa: 0 },
       saldoKasDanBos: 0, totalTunggakan: 0, ppdbJumlah: 0, ppdbKuota: 250, aktivitasTerbaru: []
     };
 
     var hero = getHeroByRole(u, sum);
-    var komp = sum.komposisiHadir || { hadir: 1184, izinSakit: 32, alfa: 12 };
-
-    var barData = _period === 'Minggu'
-      ? [{ label: 'Sen', value: 95 }, { label: 'Sel', value: 97 }, { label: 'Rab', value: 96 }, { label: 'Kam', value: 98 }, { label: 'Jum', value: 97 }, { label: 'Sab', value: 99, highlight: true }]
-      : _period === 'Tahun'
-      ? [{ label: '2022', value: 780 }, { label: '2023', value: 890 }, { label: '2024', value: 980 }, { label: '2025', value: 1120 }, { label: '2026', value: 1228, highlight: true }]
-      : [
-          { label: 'Jul', value: 78, display: 'Rp 78jt' },
-          { label: 'Agu', value: 92, display: 'Rp 92jt' },
-          { label: 'Sep', value: 84, display: 'Rp 84jt' },
-          { label: 'Okt', value: 98, display: 'Rp 98jt' },
-          { label: 'Nov', value: 89, display: 'Rp 89jt' },
-          { label: 'Des', value: 114, display: 'Rp 114jt', highlight: true }
-        ];
+    var komp = sum.komposisiHadir || { hadir: 0, izinSakit: 0, alfa: 0 };
+    var grafik = sum.grafik || { judul: 'Tren', subjudul: '', minggu: [], bulan: [], tahun: [] };
+    var barData = (_period === 'Minggu' ? grafik.minggu : (_period === 'Tahun' ? grafik.tahun : grafik.bulan)) || [];
+    var adaKeuangan = sum.totalTunggakan !== null && sum.totalTunggakan !== undefined;
 
     var aktivitas = sum.aktivitasTerbaru || [];
 
@@ -109,16 +115,24 @@
               '<span class="w-10 h-10 rounded-xl bg-mint-surface text-on-mint-surface flex items-center justify-center"><span class="material-symbols-outlined">fact_check</span></span>' +
               '<span class="px-2 py-0.5 rounded-full bg-mint-surface text-on-mint-surface text-[11px] font-semibold">Hari Ini</span>' +
             '</div>' +
-            '<div><p class="font-headline font-bold text-2xl tabular-nums">' + (sum.kehadiranPersen || 96.4) + '%</p><p class="text-xs text-slate-500">Kehadiran Siswa</p></div>' +
+            '<div><p class="font-headline font-bold text-2xl tabular-nums">' + UI.esc(teksHadir(sum)) + '</p><p class="text-xs text-slate-500">Kehadiran Siswa</p></div>' +
           '</article>' +
 
-          '<article class="lg:col-span-3 sirfal-card p-5 flex flex-col justify-between gap-3">' +
-            '<div class="flex items-center justify-between">' +
-              '<span class="w-10 h-10 rounded-xl bg-danger-bg text-danger flex items-center justify-center"><span class="material-symbols-outlined">receipt_long</span></span>' +
-              '<span class="px-2.5 py-0.5 rounded-full bg-danger-bg text-danger text-[11px] font-semibold">' + (sum.jumlahTagihanTunggak || 0) + ' Tagihan</span>' +
-            '</div>' +
-            '<div><p class="font-headline font-bold text-2xl tabular-nums">' + Exporter.formatRp(sum.totalTunggakan || 0) + '</p><p class="text-xs text-slate-500">Total Tunggakan Aktif</p></div>' +
-          '</article>' +
+          (adaKeuangan
+            ? '<article class="lg:col-span-3 sirfal-card p-5 flex flex-col justify-between gap-3">' +
+                '<div class="flex items-center justify-between">' +
+                  '<span class="w-10 h-10 rounded-xl bg-danger-bg text-danger flex items-center justify-center"><span class="material-symbols-outlined">receipt_long</span></span>' +
+                  '<span class="px-2.5 py-0.5 rounded-full bg-danger-bg text-danger text-[11px] font-semibold">' + (sum.jumlahTagihanTunggak || 0) + ' Tagihan</span>' +
+                '</div>' +
+                '<div><p class="font-headline font-bold text-2xl tabular-nums">' + Exporter.formatRp(sum.totalTunggakan || 0) + '</p><p class="text-xs text-slate-500">Total Tunggakan Aktif</p></div>' +
+              '</article>'
+            : '<article class="lg:col-span-3 sirfal-card p-5 flex flex-col justify-between gap-3">' +
+                '<div class="flex items-center justify-between">' +
+                  '<span class="w-10 h-10 rounded-xl bg-mint-surface text-on-mint-surface flex items-center justify-center"><span class="material-symbols-outlined">how_to_reg</span></span>' +
+                  '<span class="px-2.5 py-0.5 rounded-full bg-mint-surface text-on-mint-surface text-[11px] font-semibold">PPDB</span>' +
+                '</div>' +
+                '<div><p class="font-headline font-bold text-2xl tabular-nums">' + Number(sum.ppdbJumlah || 0).toLocaleString('id-ID') + ' / ' + Number(sum.ppdbKuota || 0).toLocaleString('id-ID') + '</p><p class="text-xs text-slate-500">Pendaftar / Kuota PPDB</p></div>' +
+              '</article>') +
         '</section>' +
 
         /* Quick Actions Grid (Mobile & Desktop) */
@@ -135,23 +149,23 @@
         '<section class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
           '<article class="lg:col-span-8 sirfal-card p-6 flex flex-col justify-between gap-4">' +
             '<div class="flex flex-wrap items-center justify-between gap-3">' +
-              '<div><h2 class="font-title font-bold text-lg">Pemasukan & Realisasi Madrasah</h2><p class="text-xs text-slate-500">Tren periode terpilih (dalam jutaan Rupiah / persen)</p></div>' +
+              '<div><h2 class="font-title font-bold text-lg">' + UI.esc(grafik.judul) + '</h2><p class="text-xs text-slate-500">' + UI.esc(grafik.subjudul) + '</p></div>' +
               '<div class="inline-flex p-1 rounded-full bg-light-surface-container dark:bg-dark-surface-2 gap-1">' +
                 ['Minggu', 'Bulan', 'Tahun'].map(function (p) {
                   return '<button type="button" data-period="' + p + '" class="dash-period-btn px-3.5 py-1.5 rounded-full text-xs font-semibold ' + (_period === p ? 'bg-light-primary text-white shadow-sm' : 'text-slate-600 dark:text-slate-300') + '">' + p + '</button>';
                 }).join('') +
               '</div>' +
             '</div>' +
-            Charts.barChart(barData) +
+            (barData.length ? Charts.barChart(barData) : '<p class="text-sm text-slate-500 py-10 text-center">Belum ada data untuk periode ini.</p>') +
           '</article>' +
 
           '<article class="lg:col-span-4 sirfal-card p-6 flex flex-col justify-between gap-4">' +
             '<div><h2 class="font-title font-bold text-lg">Komposisi Kehadiran</h2><p class="text-xs text-slate-500">Status kehadiran siswa hari ini</p></div>' +
             Charts.donutChart([
-              { label: 'Hadir', value: komp.hadir || 1184, color: '#14532D' },
-              { label: 'Izin / Sakit', value: komp.izinSakit || 32, color: '#D97706' },
-              { label: 'Alfa', value: komp.alfa || 12, color: '#DC2626' }
-            ], String(sum.totalSiswa || 1228), 'Siswa') +
+              { label: 'Hadir', value: komp.hadir || 0, color: '#14532D' },
+              { label: 'Izin / Sakit', value: komp.izinSakit || 0, color: '#D97706' },
+              { label: 'Alfa', value: komp.alfa || 0, color: '#DC2626' }
+            ], String(sum.presensiTercatat || 0), 'Tercatat') +
           '</article>' +
         '</section>' +
 

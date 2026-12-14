@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var CACHE_PREFIX = 'sirfal_swr_v1_';
+  var CACHE_PREFIX = 'sirfal_swr_v2_';
   var TOKEN_KEY = 'sirfal_session_token';
   var USER_KEY = 'sirfal_session_user';
   var _memCache = {};
@@ -35,6 +35,10 @@
   }
 
   function setSession(token, user) {
+    // Ganti/hapus sesi = bersihkan seluruh cache data user sebelumnya
+    if (!token || !user || (getStoredUser() && getStoredUser().email !== user.email)) {
+      try { invalidateAllSwr(); } catch (e) {}
+    }
     try {
       if (token) localStorage.setItem(TOKEN_KEY, token);
       else localStorage.removeItem(TOKEN_KEY);
@@ -54,9 +58,12 @@
     return /^(app\.boot|dashboard\.|public\.|auth\.config|auth\.me|kwitansi\.|.*\.list|.*\.mine|.*\.pending|.*\.history|.*\.eligible|.*\.summary|.*\.preview|.*\.receipt|.*\.track)/i.test(action);
   }
 
+  // Kunci cache memuat identitas user (bukan hanya peran) agar di HP bersama
+  // data user sebelumnya tidak pernah tampil ke user berikutnya.
   function cacheKey(action, data) {
-    var role = (getStoredUser() && getStoredUser().role) || 'anon';
-    return role + '|' + action + '|' + JSON.stringify(data || {});
+    var u = getStoredUser();
+    var who = u ? ((u.role || '') + ':' + (u.refId || u.email || '')) : 'anon';
+    return who + '|' + action + '|' + JSON.stringify(data || {});
   }
 
   function readSwr(key, maxAgeMs) {
@@ -411,7 +418,13 @@
       return {
         totalSiswa: db.Siswa.length,
         totalGuru: db.Guru_Staff.length,
-        kehadiranPersen: 96.4,
+        kehadiranPersen: 96.4, presensiTercatat: 1228,
+        grafik: {
+          judul: 'Penerimaan Pembayaran (Contoh Mode Demo)', subjudul: 'Data contoh — hubungkan GAS_URL untuk data asli',
+          minggu: [{ label: 'Sen', value: 4.2, display: 'Rp 4,2jt' }, { label: 'Sel', value: 3.1, display: 'Rp 3,1jt' }, { label: 'Rab', value: 5.6, display: 'Rp 5,6jt' }, { label: 'Kam', value: 2.8, display: 'Rp 2,8jt' }, { label: 'Jum', value: 6.3, display: 'Rp 6,3jt' }, { label: 'Sab', value: 1.9, display: 'Rp 1,9jt', highlight: true }],
+          bulan: [{ label: 'Jul', value: 78, display: 'Rp 78jt' }, { label: 'Agu', value: 92, display: 'Rp 92jt' }, { label: 'Sep', value: 84, display: 'Rp 84jt' }, { label: 'Okt', value: 98, display: 'Rp 98jt' }, { label: 'Nov', value: 89, display: 'Rp 89jt' }, { label: 'Des', value: 114, display: 'Rp 114jt', highlight: true }],
+          tahun: [{ label: '2022', value: 780 }, { label: '2023', value: 890 }, { label: '2024', value: 980 }, { label: '2025', value: 1120 }, { label: '2026', value: 1228, highlight: true }]
+        },
         komposisiHadir: { hadir: 1184, izinSakit: 32, alfa: 12 },
         saldoKasDanBos: (kasIn - kasOut) + (bosIn - bosOut),
         totalTunggakan: tunggakan.reduce(function (a, b) { return a + Number(b.Jumlah || 0); }, 0),

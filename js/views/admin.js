@@ -209,9 +209,9 @@
       '</div>';
 
     var fotoB64 = '';
-    document.getElementById('inp-gal-file').onchange = function (e) {
+    document.getElementById('inp-gal-file').onchange = async function (e) {
       var f = e.target.files[0]; if (!f) return;
-      var rd = new FileReader(); rd.onload = function (ev) { fotoB64 = ev.target.result; }; rd.readAsDataURL(f);
+      try { fotoB64 = await UI.readFileAsDataUrl(f); } catch (err) { UI.toast(err.message, 'error'); }
     };
 
     function loadG() {

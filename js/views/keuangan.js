@@ -124,12 +124,16 @@
       el.innerHTML = UI.responsiveTable(filtered, cols);
       el.querySelectorAll('[data-bayar-loket]').forEach(function (b) {
         b.onclick = async function () {
-          var res = await API.call('billing.submitProof', { tagihanIds: [b.getAttribute('data-bayar-loket')], metode: 'Tunai Loket', langsungLunas: true });
-          UI.toast(res.message, res.success ? 'success' : 'error'); if (res.success) loadAll();
+          if (!confirm('Catat pembayaran TUNAI dan tandai tagihan ini LUNAS?')) return;
+          await UI.withBusy(b, async function () {
+            var res = await API.call('billing.submitProof', { tagihanIds: [b.getAttribute('data-bayar-loket')], metode: 'Tunai Loket', langsungLunas: true });
+            UI.toast(res.message, res.success ? 'success' : 'error'); if (res.success) loadAll();
+          });
         };
       });
       el.querySelectorAll('[data-batal-tg]').forEach(function (b) {
         b.onclick = async function () {
+          if (!confirm('Batalkan (hapus) tagihan ini?')) return;
           var res = await API.call('billing.cancel', { TagihanID: b.getAttribute('data-batal-tg') });
           UI.toast(res.message, res.success ? 'success' : 'error'); if (res.success) loadAll();
         };
@@ -155,18 +159,22 @@
         }).join('');
         el.querySelectorAll('[data-lihat-bukti]').forEach(function (b) {
           b.onclick = function () {
-            UI.openModal('Pratinjau Bukti Transfer', '<img src="https://drive.google.com/thumbnail?id=' + encodeURIComponent(b.getAttribute('data-lihat-bukti')) + '&sz=w1000" class="w-full rounded-xl max-h-[70vh] object-contain">');
+            UI.lihatBerkas(b.getAttribute('data-lihat-bukti'), 'Pratinjau Bukti Transfer');
           };
         });
         el.querySelectorAll('[data-acc]').forEach(function (b) {
           b.onclick = async function () {
-            var res = await API.call('billing.verifyPayment', { grupBayar: b.getAttribute('data-acc'), keputusan: 'Terima' });
-            UI.toast(res.message, res.success ? 'success' : 'error'); if (res.success) loadAll();
+            await UI.withBusy(b, async function () {
+              var res = await API.call('billing.verifyPayment', { grupBayar: b.getAttribute('data-acc'), keputusan: 'Terima' });
+              UI.toast(res.message, res.success ? 'success' : 'error'); if (res.success) loadAll();
+            });
           };
         });
         el.querySelectorAll('[data-rej]').forEach(function (b) {
           b.onclick = async function () {
-            var res = await API.call('billing.verifyPayment', { grupBayar: b.getAttribute('data-rej'), keputusan: 'Tolak' });
+            var alasan = prompt('Alasan penolakan (dikirim ke wali):', 'Bukti tidak jelas / nominal tidak sesuai');
+            if (alasan === null) return;
+            var res = await API.call('billing.verifyPayment', { grupBayar: b.getAttribute('data-rej'), keputusan: 'Tolak', catatan: alasan });
             UI.toast(res.message, res.success ? 'success' : 'error'); if (res.success) loadAll();
           };
         });
@@ -323,21 +331,28 @@
         '<select name="metode" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option>Transfer Bank (BSI)</option><option>QRIS Madrasah</option><option>Virtual Account</option></select>' +
         '<input required type="number" name="jumlahTransfer" value="' + total + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
         '<input name="noReferensi" placeholder="No. Referensi / Berita Transfer" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-        '<input id="inp-bukti-file" type="file" accept="image/*" class="text-xs w-full">' +
+        '<label class="text-xs font-semibold text-slate-600 dark:text-slate-300">Foto / PDF bukti transfer (wajib)</label>' +
+        '<input id="inp-bukti-file" required type="file" accept="image/*,application/pdf" class="text-xs w-full">' +
         '<div class="flex justify-end gap-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-primary text-xs">Kirim Bukti</button></div>' +
       '</form>'
     );
-    var base64Data = '';
-    document.getElementById('inp-bukti-file').onchange = function (e) {
-      var file = e.target.files[0]; if (!file) return;
-      var reader = new FileReader(); reader.onload = function (ev) { base64Data = ev.target.result; }; reader.readAsDataURL(file);
-    };
     document.getElementById('form-submit-proof').onsubmit = async function (e) {
       e.preventDefault();
-      var fd = new FormData(e.target);
-      var res = await API.call('billing.submitProof', { tagihanIds: tagihanIds, metode: fd.get('metode'), jumlahTransfer: fd.get('jumlahTransfer'), noReferensi: fd.get('noReferensi'), buktiBase64: base64Data });
-      UI.toast(res.message, res.success ? 'success' : 'error');
-      if (res.success) { UI.closeModal(); onDone(); }
+      var form = e.target;
+      var fd = new FormData(form);
+      var file = document.getElementById('inp-bukti-file').files[0];
+      await UI.withBusy(form.querySelector('button[type="submit"]'), async function () {
+        var base64Data = '';
+        try { base64Data = await UI.readFileAsDataUrl(file); }
+        catch (err) { UI.toast(err.message, 'error'); return; }
+        if (!base64Data) { UI.toast('Pilih foto/berkas bukti transfer terlebih dahulu.', 'error'); return; }
+        var res = await API.call('billing.submitProof', {
+          tagihanIds: tagihanIds, metode: fd.get('metode'), jumlahTransfer: fd.get('jumlahTransfer'),
+          noReferensi: fd.get('noReferensi'), buktiBase64: base64Data, buktiMime: file && file.type === 'application/pdf' ? 'application/pdf' : 'image/jpeg'
+        });
+        UI.toast(res.message, res.success ? 'success' : 'error');
+        if (res.success) { UI.closeModal(); onDone(); }
+      });
     };
   }
 

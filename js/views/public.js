@@ -36,7 +36,7 @@
         telepon: '(021) 8890-4412',
         email_resmi: 'info@sirajalfalah.sch.id'
       },
-      stats: { siswaAktif: 1228, guruTersertifikasi: 86, pendaftarPpdb: 184, kuotaPpdb: 250 },
+      stats: { siswaAktif: 0, guruTersertifikasi: 0, pendaftarPpdb: 0, kuotaPpdb: 0 },
       artikel: [],
       pengumuman: [],
       galeri: [],
@@ -110,8 +110,8 @@
                 '<a href="#kwitansi" class="btn-pill btn-mint"><span class="material-symbols-outlined text-lg">qr_code_scanner</span><span>Verifikasi Kwitansi</span></a>' +
               '</div>' +
               '<div class="grid grid-cols-3 gap-4 pt-5 border-t border-slate-200 dark:border-white/10">' +
-                '<div><p class="font-headline font-bold text-2xl sm:text-3xl tabular-nums text-light-primary dark:text-dark-primary">' + Number(st.siswaAktif || 1228).toLocaleString('id-ID') + '</p><p class="text-xs sm:text-sm text-slate-500">Siswa Aktif</p></div>' +
-                '<div><p class="font-headline font-bold text-2xl sm:text-3xl tabular-nums text-light-primary dark:text-dark-primary">' + (st.guruTersertifikasi || 86) + '</p><p class="text-xs sm:text-sm text-slate-500">Guru & Staf</p></div>' +
+                '<div><p class="font-headline font-bold text-2xl sm:text-3xl tabular-nums text-light-primary dark:text-dark-primary">' + Number(st.siswaAktif || 0).toLocaleString('id-ID') + '</p><p class="text-xs sm:text-sm text-slate-500">Siswa Aktif</p></div>' +
+                '<div><p class="font-headline font-bold text-2xl sm:text-3xl tabular-nums text-light-primary dark:text-dark-primary">' + (st.guruTersertifikasi || 0) + '</p><p class="text-xs sm:text-sm text-slate-500">Guru & Staf</p></div>' +
                 '<div><p class="font-headline font-bold text-2xl sm:text-3xl tabular-nums text-emerald-accent">' + (st.pendaftarPpdb || 184) + '/' + (st.kuotaPpdb || 250) + '</p><p class="text-xs sm:text-sm text-slate-500">Pendaftar PPDB</p></div>' +
               '</div>' +
             '</div>' +
@@ -260,6 +260,7 @@
             '<h1 class="font-headline font-bold text-2xl">Formulir Pendaftaran PPDB (SPMB)</h1>' +
             '<p class="text-sm text-slate-500 mt-1">Isi biodata calon peserta didik dengan benar untuk mendapatkan nomor pendaftaran otomatis.</p>' +
             '<form id="form-ppdb-submit" class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6">' +
+              '<input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">' +
               '<div><label class="text-xs font-semibold block mb-1">Gelombang</label><select name="Gelombang" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option>Gelombang 1</option><option>Gelombang 2</option></select></div>' +
               '<div><label class="text-xs font-semibold block mb-1">Jalur Pendaftaran</label><select name="Jalur" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option>Reguler</option><option>Tahfidz</option><option>Prestasi</option><option>Afirmasi</option></select></div>' +
               '<div class="sm:col-span-2"><label class="text-xs font-semibold block mb-1">Nama Lengkap Calon Siswa *</label><input required name="NamaLengkap" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm" placeholder="Sesuai Akta / Ijazah"></div>' +
@@ -292,7 +293,12 @@
         var fd = new FormData(fSubmit);
         var payload = {};
         fd.forEach(function (v, k) { payload[k] = v; });
-        var res = await API.call('public.ppdbSubmit', payload);
+        var btnPpdb = fSubmit.querySelector('button[type="submit"]');
+        if (btnPpdb && btnPpdb.disabled) return;
+        if (btnPpdb) { btnPpdb.disabled = true; btnPpdb.classList.add('opacity-60'); }
+        var res;
+        try { res = await API.call('public.ppdbSubmit', payload); }
+        finally { if (btnPpdb) { btnPpdb.disabled = false; btnPpdb.classList.remove('opacity-60'); } }
         var box = document.getElementById('ppdb-result-box');
         if (res.success) {
           box.classList.remove('hidden');
@@ -503,25 +509,48 @@
   function openAktivasiModal(defaultTipe) {
     UI.openModal('Aktivasi Akun Pertama Kali',
       '<form id="form-aktivasi-akun" class="flex flex-col gap-3">' +
-        '<p class="text-xs text-slate-500">Buat kata sandi pribadi untuk masuk menggunakan Kode Pegawai (Guru/Staf) atau NISN (Siswa/Wali).</p>' +
+        '<p class="text-xs text-slate-500">Buat kata sandi pribadi untuk masuk menggunakan Kode Pegawai (Guru/Staf) atau NISN (Siswa/Wali). Data verifikasi harus sama persis dengan data di madrasah.</p>' +
         '<select id="akt-tipe" name="tipe" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option value="guru" ' + (defaultTipe === 'guru' ? 'selected' : '') + '>Guru / Staf (Kode Pegawai)</option><option value="siswa" ' + (defaultTipe === 'siswa' ? 'selected' : '') + '>Siswa / Wali (NISN)</option></select>' +
-        '<input required id="akt-id" name="identifier" placeholder="Kode Pegawai (GRU-0001 / NIP) atau NISN" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 font-mono text-sm">' +
-        '<input required id="akt-ver" name="verifier" placeholder="Verifikator: No. WA terdaftar (Guru) atau NIS (Siswa)" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 font-mono text-sm">' +
-        '<input required type="password" minlength="6" name="password" placeholder="Kata Sandi Baru (min. 6 karakter)" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+        '<input required id="akt-id" name="identifier" autocomplete="username" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 font-mono text-sm">' +
+        '<input required id="akt-ver" name="verifier" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 font-mono text-sm">' +
+        '<div id="akt-ver2-wrap" class="flex flex-col gap-1"><label id="akt-ver2-label" class="text-xs font-semibold text-slate-600 dark:text-slate-300"></label><input id="akt-ver2" name="verifier2" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 font-mono text-sm"></div>' +
+        '<input id="akt-ver3" name="verifier3" inputmode="numeric" maxlength="4" placeholder="4 digit terakhir No. WA wali yang terdaftar" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 font-mono text-sm">' +
+        '<input required type="password" minlength="8" name="password" autocomplete="new-password" placeholder="Kata Sandi Baru (min. 8 karakter)" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
         '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-emerald text-xs">Aktifkan Akun</button></div>' +
       '</form>'
     );
+    var tipeEl = document.getElementById('akt-tipe');
+    function aturField() {
+      var siswa = tipeEl.value === 'siswa';
+      document.getElementById('akt-id').placeholder = siswa ? 'NISN (10 digit)' : 'Kode Pegawai (GRU-0001) atau NIP';
+      document.getElementById('akt-ver').placeholder = siswa ? 'NIS siswa' : 'No. WhatsApp yang terdaftar di madrasah';
+      var v2 = document.getElementById('akt-ver2');
+      v2.type = siswa ? 'date' : 'text';
+      v2.required = siswa;
+      v2.placeholder = siswa ? '' : 'NIP / NUPTK (kosongkan bila tidak punya)';
+      document.getElementById('akt-ver2-label').textContent = siswa ? 'Tanggal lahir siswa' : 'NIP / NUPTK';
+      var v3 = document.getElementById('akt-ver3');
+      v3.style.display = siswa ? '' : 'none';
+      v3.required = siswa;
+    }
+    tipeEl.onchange = aturField;
+    aturField();
     document.getElementById('form-aktivasi-akun').onsubmit = async function (e) {
       e.preventDefault();
-      var fd = new FormData(e.target);
-      var res = await Auth.activateAccount({
-        tipe: fd.get('tipe'),
-        identifier: fd.get('identifier'),
-        verifier: fd.get('verifier'),
-        password: fd.get('password')
+      var form = e.target;
+      var fd = new FormData(form);
+      await UI.withBusy(form.querySelector('button[type="submit"]'), async function () {
+        var res = await Auth.activateAccount({
+          tipe: fd.get('tipe'),
+          identifier: fd.get('identifier'),
+          verifier: fd.get('verifier'),
+          verifier2: fd.get('verifier2') || '',
+          verifier3: fd.get('verifier3') || '',
+          password: fd.get('password')
+        });
+        UI.toast(res.message, res.success ? 'success' : 'error');
+        if (res.success) UI.closeModal();
       });
-      UI.toast(res.message, res.success ? 'success' : 'error');
-      if (res.success) UI.closeModal();
     };
   }
 
