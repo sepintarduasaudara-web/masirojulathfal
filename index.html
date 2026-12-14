@@ -7,10 +7,12 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="description" content="SIM-SIRFAL — Sistem Informasi Manajemen Madrasah Modern: Akademik, Presensi, Keuangan SPP, Dana BOS, E-Raport, dan PPDB Online.">
-  <title>SIM-SIRFAL — Sistem Informasi Manajemen Madrasah</title>
+  <meta name="description" content="SIM-SIRFAL MAS Sirojul Athfal — Sistem Informasi Manajemen Madrasah: Akademik, Presensi, Keuangan, Honorarium, Kartu Pelajar, E-Raport, dan PPDB Online.">
+  <title>SIM-SIRFAL — MAS Sirojul Athfal</title>
 
   <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Instrument+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet">
@@ -74,6 +76,9 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js" defer></script>
+  <!-- Scan QR kartu pelajar (cadangan bila browser belum punya BarcodeDetector) & unduh ZIP kartu -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
 </head>
 <body class="bg-gradient-to-br from-mint-bg-start via-light-background to-mint-bg-end dark:from-dark-bg dark:via-dark-bg dark:to-dark-surface text-light-on-surface dark:text-slate-100 font-body antialiased min-h-screen selection:bg-mint-surface selection:text-on-mint-surface">
 
@@ -82,10 +87,10 @@
     <!-- Initial Instant Shell Skeleton (Hilang < 50ms saat JS siap) -->
     <div class="min-h-screen flex items-center justify-center p-6">
       <div class="flex flex-col items-center gap-3 text-center">
-        <div class="w-14 h-14 rounded-2xl bg-light-primary text-white flex items-center justify-center shadow-md">
-          <span class="material-symbols-outlined text-3xl">mosque</span>
+        <div class="w-20 h-20 rounded-2xl bg-white flex items-center justify-center shadow-md overflow-hidden">
+          <img src="img/logo.png" alt="Logo MAS Sirojul Athfal" class="w-[72px] h-[72px] object-contain">
         </div>
-        <p class="font-headline font-bold text-lg text-light-primary dark:text-dark-primary">SIM-SIRFAL</p>
+        <p class="font-headline font-bold text-lg text-light-primary dark:text-dark-primary">SIM-SIRFAL • MAS Sirojul Athfal</p>
         <p class="text-sm text-slate-500">Memuat portal madrasah...</p>
       </div>
     </div>
@@ -106,6 +111,8 @@
   <script src="js/views/master.js"></script>
   <script src="js/views/akademik.js"></script>
   <script src="js/views/keuangan.js"></script>
+  <script src="js/views/honor.js"></script>
+  <script src="js/views/kartu.js"></script>
   <script src="js/views/admin.js"></script>
   <script src="js/app.js"></script>
 </body>

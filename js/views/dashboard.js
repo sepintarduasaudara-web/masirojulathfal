@@ -137,12 +137,20 @@
 
         /* Quick Actions Grid (Mobile & Desktop) */
         '<section class="grid grid-cols-4 sm:grid-cols-6 gap-2 sm:gap-4">' +
-          quickAction('qr_code_scanner', 'Presensi', 'app/kesiswaan/presensi_siswa') +
-          quickAction('payments', 'Tagihan SPP', 'app/keuangan/pembayaran') +
-          quickAction('event_available', 'Izin', 'app/kesiswaan/presensi_siswa') +
-          quickAction('school', 'E-Raport', 'app/akademik/nilai') +
-          quickAction('diversity_3', 'Ekstrakurikuler', 'app/akademik/ekskul') +
-          quickAction('how_to_reg', 'PPDB', 'app/kesiswaan/ppdb') +
+          [
+            ['qr_code_scanner', 'Presensi Siswa', 'kesiswaan', 'presensi_siswa'],
+            ['my_location', 'Presensi Guru', 'presensi_guru', ''],
+            ['calendar_month', 'Jadwal', 'akademik', 'jadwal'],
+            ['payments', 'Tagihan SPP', 'keuangan', 'pembayaran'],
+            ['request_quote', 'Honorarium', 'keuangan', 'honor'],
+            ['school', 'E-Raport', 'akademik', 'nilai'],
+            ['diversity_3', 'Ekstrakurikuler', 'ekskul', ''],
+            ['how_to_reg', 'PPDB', 'ppdb', '']
+          ].filter(function (q) {
+            // Pintasan hanya untuk menu yang memang terlihat oleh peran aktif
+            var subs = Auth.subTabs(q[2]);
+            return subs.length && (!q[3] || subs.some(function (t) { return t.id === q[3]; }));
+          }).slice(0, 6).map(function (q) { return quickAction(q[0], q[1], 'app/' + q[2] + (q[3] ? '/' + q[3] : '')); }).join('') +
         '</section>' +
 
         /* Row 2: Grafik Batang + Donut Chart */

@@ -217,12 +217,12 @@
       var b = bulan();
       return {
         settings: {
-          nama_madrasah: 'MTs Siraj Al-Falah',
+          nama_madrasah: 'MAS Sirojul Athfal',
           subjudul_portal: 'Portal Resmi & SIM-SIRFAL',
           npsn: '20192837',
           alamat: 'Jl. Pendidikan Islam No. 45, Kota Nusantara',
           telepon: '(021) 8890-4412',
-          email_resmi: 'info@sirajalfalah.sch.id',
+          email_resmi: 'info@sirojulathfal.sch.id',
           tahun_akademik_aktif: '2026/2027',
           semester_aktif: 'Ganjil',
           hero_badge: 'Akreditasi A • Terintegrasi SIM-SIRFAL',
@@ -242,7 +242,7 @@
           profil_3_judul: 'Pantau Kehadiran & Nilai', profil_3_isi: 'Presensi siswa, pengajuan izin digital, ekstrakurikuler, hingga E-Raport dalam satu portal.',
           ppdb_banner_judul: 'Penerimaan Peserta Didik Baru Telah Dibuka',
           ppdb_banner_subjudul: 'Daftar secara daring dari rumah, dapatkan nomor pendaftaran otomatis, dan pantau status verifikasi berkas secara real-time.',
-          footer_teks: '© 2026 MTs Siraj Al-Falah • Ditenagai SIM-SIRFAL (Google Apps Script + GitHub Pages)',
+          footer_teks: '© 2026 MAS Sirojul Athfal • Ditenagai SIM-SIRFAL (Google Apps Script + GitHub Pages)',
           ppdb_aktif: 'Ya',
           ppdb_kuota: '250',
           ppdb_tanggal_buka: '2026-11-01',
@@ -256,7 +256,7 @@
         ],
         Perpustakaan_Buku: [
           { BukuID: 'BKU-0001', KodeBuku: 'PAI-001', Judul: 'Bulughul Maram Min Adillatil Ahkam', Pengarang: 'Ibnu Hajar Al-Asqalani', Penerbit: 'Darul Kutub', Kategori: 'Kitab & Fiqih', Stok: 30, Tersedia: 28, Rak: 'A-01' },
-          { BukuID: 'BKU-0002', KodeBuku: 'MTK-008', Judul: 'Matematika MTs Kelas VIII', Pengarang: 'Kemenag RI', Penerbit: 'Kemenag', Kategori: 'Buku Paket', Stok: 120, Tersedia: 118, Rak: 'B-02' }
+          { BukuID: 'BKU-0002', KodeBuku: 'MTK-008', Judul: 'Matematika MA Kelas XI', Pengarang: 'Kemenag RI', Penerbit: 'Kemenag', Kategori: 'Buku Paket', Stok: 120, Tersedia: 118, Rak: 'B-02' }
         ],
         Perpustakaan_Pinjam: [
           { PinjamID: 'PJM-0001', BukuID: 'BKU-0001', JudulBuku: 'Bulughul Maram Min Adillatil Ahkam', SiswaID: 'SIS-0001', NamaSiswa: 'Aisyah Putri Rahmawati', TanggalPinjam: t, TanggalKembaliRencana: t, Status: 'Dipinjam' }
@@ -289,11 +289,11 @@
           { SiswaID: 'SIS-0005', NIS: '20240520', NISN: '0115566775', NIK: '3201012005120005', NamaLengkap: 'Luqman Hakim', JenisKelamin: 'L', KelasID: 'KLS-0002', NamaKelas: 'VIII-A', Status: 'Aktif', NoWAWali: '081288001005', NamaWali: 'Ibu Maryam', EmailWali: 'wali.luqman@example.com', TarifSPP: 350000 }
         ],
         Guru_Staff: [
-          { GuruID: 'GRU-0001', NIP: '197804122005011002', NamaLengkap: 'Ustadz Ahmad Fauzi, M.Pd.I', Jabatan: 'Kepala Sekolah', RoleKode: 'KEPSEK', MapelAmpu: 'Fiqih', NoWA: '081234560001', Email: 'kepsek@sirajalfalah.sch.id', Status: 'Aktif', GajiPokok: 5500000, Tunjangan: 1500000 },
-          { GuruID: 'GRU-0002', NIP: '198409212010011005', NamaLengkap: 'Hendra Wijaya, S.E.', Jabatan: 'Bendahara Madrasah', RoleKode: 'BENDAHARA', MapelAmpu: '-', NoWA: '081234560002', Email: 'bendahara@sirajalfalah.sch.id', Status: 'Aktif', GajiPokok: 4200000, Tunjangan: 1000000 },
-          { GuruID: 'GRU-0003', NIP: '198901152015032004', NamaLengkap: 'Ustadzah Siti Aminah, S.Pd.', Jabatan: 'Wali Kelas VII-A', RoleKode: 'WALI_KELAS', MapelAmpu: 'Matematika', NoWA: '081234560003', Email: 'aminah@sirajalfalah.sch.id', Status: 'Aktif', GajiPokok: 3600000, Tunjangan: 750000 },
-          { GuruID: 'GRU-0004', NIP: '198706032014021001', NamaLengkap: 'Ustadz Ridwan Kamil, M.Pd.', Jabatan: 'Wali Kelas VIII-A', RoleKode: 'GURU', MapelAmpu: 'Bahasa Arab', NoWA: '081234560004', Email: 'ridwan@sirajalfalah.sch.id', Status: 'Aktif', GajiPokok: 3800000, Tunjangan: 800000 },
-          { GuruID: 'GRU-0005', NIP: '199103282019032011', NamaLengkap: 'Ustadzah Nurul Hidayah, S.Ag.', Jabatan: 'Pembina Ekstrakurikuler', RoleKode: 'PEMBINA_EKSKUL', MapelAmpu: "Tahfidz Al-Qur'an", NoWA: '081234560005', Email: 'nurul@sirajalfalah.sch.id', Status: 'Aktif', GajiPokok: 3500000, Tunjangan: 650000 }
+          { GuruID: 'GRU-0001', NIK: '3201010101800001', NamaLengkap: 'Ustadz Ahmad Fauzi, M.Pd.I', Jabatan: 'Kepala Sekolah', RoleKode: 'KEPSEK', MapelAmpu: 'Fiqih', NoWA: '081234560001', Email: 'kepsek@sirojulathfal.sch.id', Status: 'Aktif', GajiPokok: 5500000, Tunjangan: 1500000 },
+          { GuruID: 'GRU-0002', NIK: '3201010101800001', NamaLengkap: 'Hendra Wijaya, S.E.', Jabatan: 'Bendahara Madrasah', RoleKode: 'BENDAHARA', MapelAmpu: '-', NoWA: '081234560002', Email: 'bendahara@sirojulathfal.sch.id', Status: 'Aktif', GajiPokok: 4200000, Tunjangan: 1000000 },
+          { GuruID: 'GRU-0003', NIK: '3201010101800001', NamaLengkap: 'Ustadzah Siti Aminah, S.Pd.', Jabatan: 'Wali Kelas VII-A', RoleKode: 'WALI_KELAS', MapelAmpu: 'Matematika', NoWA: '081234560003', Email: 'aminah@sirojulathfal.sch.id', Status: 'Aktif', GajiPokok: 3600000, Tunjangan: 750000 },
+          { GuruID: 'GRU-0004', NIK: '3201010101800001', NamaLengkap: 'Ustadz Ridwan Kamil, M.Pd.', Jabatan: 'Wali Kelas VIII-A', RoleKode: 'GURU', MapelAmpu: 'Bahasa Arab', NoWA: '081234560004', Email: 'ridwan@sirojulathfal.sch.id', Status: 'Aktif', GajiPokok: 3800000, Tunjangan: 800000 },
+          { GuruID: 'GRU-0005', NIK: '3201010101800001', NamaLengkap: 'Ustadzah Nurul Hidayah, S.Ag.', Jabatan: 'Pembina Ekstrakurikuler', RoleKode: 'PEMBINA_EKSKUL', MapelAmpu: "Tahfidz Al-Qur'an", NoWA: '081234560005', Email: 'nurul@sirojulathfal.sch.id', Status: 'Aktif', GajiPokok: 3500000, Tunjangan: 650000 }
         ],
         Jadwal: [
           { JadwalID: 'JDW-0001', KelasID: 'KLS-0002', NamaKelas: 'VIII-A', MapelID: 'MPL-0001', NamaMapel: 'Matematika', GuruID: 'GRU-0003', NamaGuru: 'Ustadzah Siti Aminah, S.Pd.', Hari: 'Senin', JamMulai: '07:30', JamSelesai: '09:00', Ruangan: 'R.201' },
@@ -348,7 +348,7 @@
           { TagihanID: 'TGH-0005', SubjekID: 'SIS-0001', NamaSiswa: 'Aisyah Putri Rahmawati', NIS: '20240812', NamaKelas: 'VIII-A', Jenis: 'Sekali', Periode: b, KodeTagihan: 'PAS-2026', NamaTagihan: 'Biaya Ujian PAS', JumlahAsal: 175000, Potongan: 0, Jumlah: 175000, AlasanPotongan: '', Status: 'Belum Bayar', TanggalTerbit: t, JatuhTempo: b + '-25', TanggalLunas: '' }
         ],
         Pembayaran: [
-          { PembayaranID: 'PBY-0001', TagihanID: 'TGH-0001', SubjekID: 'SIS-0001', Jumlah: 350000, Metode: 'Transfer BSI', NoReferensi: 'BSI-998123', Status: 'Terverifikasi', TanggalBayar: t, VerifiedBy: 'bendahara@sirajalfalah.sch.id', GrupBayar: 'PBY-0001', NoKwitansi: 'KW-2026-000001' },
+          { PembayaranID: 'PBY-0001', TagihanID: 'TGH-0001', SubjekID: 'SIS-0001', Jumlah: 350000, Metode: 'Transfer BSI', NoReferensi: 'BSI-998123', Status: 'Terverifikasi', TanggalBayar: t, VerifiedBy: 'bendahara@sirojulathfal.sch.id', GrupBayar: 'PBY-0001', NoKwitansi: 'KW-2026-000001' },
           { PembayaranID: 'PBY-0002', TagihanID: 'TGH-0003', SubjekID: 'SIS-0003', Jumlah: 300000, Metode: 'QRIS Madrasah', NoReferensi: 'QR-77412', Status: 'Menunggu', TanggalBayar: t, GrupBayar: 'PBY-0002', NoKwitansi: '' }
         ],
         PotonganTagihan: [
@@ -380,7 +380,7 @@
           { PendaftaranID: 'PPDB-0001', NoPendaftaran: 'SPMB-2026-0001', Gelombang: 'Gelombang 1', Jalur: 'Tahfidz', NamaLengkap: 'Nadia Khairunnisa', NISN: '0139988771', AsalSekolah: 'SDIT Al-Hikmah', NamaOrtu: 'Bapak Sulaiman', NoWAOrtu: '081377889900', Status: 'Terverifikasi', CatatanVerifikasi: 'Berkas lengkap, jadwal tes baca Qur\'an Sabtu.', TanggalDaftar: t }
         ],
         Artikel: [
-          { ArtikelID: 'ART-0001', Judul: 'MTs Siraj Al-Falah Raih Juara 1 Olimpiade Sains Madrasah Tingkat Provinsi', Kategori: 'Prestasi', Ringkasan: 'Tim riset dan sains MTs Siraj Al-Falah berhasil membawa pulang medali emas pada ajang OSM 2026.', Konten: 'Alhamdulillah, siswa-siswi MTs Siraj Al-Falah menorehkan prestasi membanggakan di tingkat provinsi.', Penulis: 'Tim Humas', TanggalTerbit: t, Dipublikasikan: 'Ya' },
+          { ArtikelID: 'ART-0001', Judul: 'MAS Sirojul Athfal Raih Juara 1 Olimpiade Sains Madrasah Tingkat Provinsi', Kategori: 'Prestasi', Ringkasan: 'Tim riset dan sains MAS Sirojul Athfal berhasil membawa pulang medali emas pada ajang OSM 2026.', Konten: 'Alhamdulillah, siswa-siswi MAS Sirojul Athfal menorehkan prestasi membanggakan di tingkat provinsi.', Penulis: 'Tim Humas', TanggalTerbit: t, Dipublikasikan: 'Ya' },
           { ArtikelID: 'ART-0002', Judul: 'Peluncuran Portal Transparansi Akademik & Keuangan SIM-SIRFAL', Kategori: 'Madrasah', Ringkasan: 'Orang tua kini dapat memantau presensi harian, tagihan SPP, hingga rapor anak secara real-time.', Konten: 'Melalui SIM-SIRFAL, madrasah mewujudkan tata kelola modern berbasis Google Workspace.', Penulis: 'Operator Madrasah', TanggalTerbit: t, Dipublikasikan: 'Ya' }
         ],
         Pengumuman: [
@@ -388,7 +388,7 @@
           { PengumumanID: 'PNG-0002', Judul: 'Jadwal Penilaian Akhir Semester (PAS) Berbasis CBT', Kategori: 'Akademik', TargetPeran: 'Siswa,Ortu,Guru', Isi: 'Kartu ujian CBT dapat diunduh otomatis melalui dashboard siswa setelah administrasi semester terpenuhi.', TanggalTerbit: t, Prioritas: 'Normal', Dipublikasikan: 'Ya' }
         ],
         Audit_Log: [
-          { LogID: 'LOG-0001', Waktu: new Date().toISOString(), ActorEmail: 'sistem@sirajalfalah.sch.id', ActorRole: 'SYSTEM', Aksi: 'INIT_DEMO', Target: 'SIM-SIRFAL', DetailJSON: '{"mode":"pratinjau_lokal"}', Status: 'OK' }
+          { LogID: 'LOG-0001', Waktu: new Date().toISOString(), ActorEmail: 'sistem@sirojulathfal.sch.id', ActorRole: 'SYSTEM', Aksi: 'INIT_DEMO', Target: 'SIM-SIRFAL', DetailJSON: '{"mode":"pratinjau_lokal"}', Status: 'OK' }
         ]
       };
     }
@@ -449,7 +449,7 @@
     function handle(action, p) {
       p = p || {};
       var db = loadDb();
-      var u = getStoredUser() || { email: 'demo@sirajalfalah.sch.id', nama: 'Admin Pratinjau', role: 'SUPERADMIN', roleNama: 'Superadmin' };
+      var u = getStoredUser() || { email: 'demo@sirojulathfal.sch.id', nama: 'Admin Pratinjau', role: 'SUPERADMIN', roleNama: 'Superadmin' };
 
       if (action === 'batch') {
         var out = {};
@@ -475,10 +475,10 @@
             if (!sw) return fail('NISN "' + idf + '" tidak ditemukan. Contoh pratinjau: 0112345671.');
             var rs = (p.roleKode === 'ORTU') ? 'ORTU' : 'SISWA';
             var nm = rs === 'ORTU' ? ('Wali dari ' + sw.NamaLengkap) : sw.NamaLengkap;
-            return ok({ token: 'demo-' + sw.SiswaID, user: { email: sw.EmailWali || 'siswa@sirajalfalah.sch.id', nama: nm, nisn: sw.NISN, role: rs, baseRole: rs, roleNama: rs, refId: sw.SiswaID } }, 'Selamat datang, ' + nm);
+            return ok({ token: 'demo-' + sw.SiswaID, user: { email: sw.EmailWali || 'siswa@sirojulathfal.sch.id', nama: nm, nisn: sw.NISN, role: rs, baseRole: rs, roleNama: rs, refId: sw.SiswaID } }, 'Selamat datang, ' + nm);
           }
           var role = p.roleKode || 'SUPERADMIN';
-          var usr = { email: idf || 'admin@sirajalfalah.sch.id', nama: 'Ustadz Ahmad Fauzi (' + role + ')', role: role, baseRole: 'SUPERADMIN', roleNama: role, refId: role === 'ORTU' || role === 'SISWA' ? 'SIS-0001' : 'GRU-0001', darurat: true };
+          var usr = { email: idf || 'admin@sirojulathfal.sch.id', nama: 'Ustadz Ahmad Fauzi (' + role + ')', role: role, baseRole: 'SUPERADMIN', roleNama: role, refId: role === 'ORTU' || role === 'SISWA' ? 'SIS-0001' : 'GRU-0001', darurat: true };
           return ok({ token: 'demo-token-' + role, user: usr }, 'Masuk berhasil (Mode Pratinjau Lokal).');
         }
         case 'auth.activate':

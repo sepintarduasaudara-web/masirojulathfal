@@ -11,7 +11,7 @@
   function renderLanding(root) {
     paintLanding(root, _landingData || {
       settings: {
-        nama_madrasah: 'MTs Siraj Al-Falah',
+        nama_madrasah: 'MAS Sirojul Athfal',
         subjudul_portal: 'Portal Resmi & SIM-SIRFAL',
         hero_badge: 'Akreditasi A • Terintegrasi SIM-SIRFAL',
         hero_judul: "Membentuk Generasi Qur'ani, Cerdas, dan Berakhlak Mulia",
@@ -30,11 +30,11 @@
         profil_3_judul: 'Pantau Kehadiran & Nilai', profil_3_isi: 'Presensi siswa, pengajuan izin digital, ekstrakurikuler, hingga E-Raport dalam satu portal.',
         ppdb_banner_judul: 'Penerimaan Peserta Didik Baru Telah Dibuka',
         ppdb_banner_subjudul: 'Daftar secara daring dari rumah, dapatkan nomor pendaftaran otomatis, dan pantau status verifikasi berkas secara real-time.',
-        footer_teks: '© 2026 MTs Siraj Al-Falah • Ditenagai SIM-SIRFAL (Google Apps Script + GitHub Pages)',
+        footer_teks: '© 2026 MAS Sirojul Athfal • Ditenagai SIM-SIRFAL (Google Apps Script + GitHub Pages)',
         ppdb_aktif: 'Ya',
         alamat: 'Jl. Pendidikan Islam No. 45, Kota Nusantara',
         telepon: '(021) 8890-4412',
-        email_resmi: 'info@sirajalfalah.sch.id'
+        email_resmi: 'info@sirojulathfal.sch.id'
       },
       stats: { siswaAktif: 0, guruTersertifikasi: 0, pendaftarPpdb: 0, kuotaPpdb: 0 },
       artikel: [],
@@ -63,11 +63,9 @@
         '<header class="sticky top-0 z-30 bg-white/95 dark:bg-dark-surface/95 backdrop-blur border-b border-slate-200/70 dark:border-white/10">' +
           '<div class="max-w-[1360px] mx-auto px-4 sm:px-8 h-20 flex items-center justify-between gap-4">' +
             '<a href="#landing" class="flex items-center gap-3 shrink-0">' +
-              '<div class="w-10 h-10 rounded-xl bg-light-primary text-white flex items-center justify-center shadow-sm">' +
-                '<span class="material-symbols-outlined text-xl" aria-hidden="true">mosque</span>' +
-              '</div>' +
+              '<div class="w-11 h-11 rounded-xl bg-white flex items-center justify-center shadow-sm border border-slate-200/70 overflow-hidden"><img src="img/logo.png" alt="Logo MAS Sirojul Athfal" class="w-10 h-10 object-contain"></div>' +
               '<div>' +
-                '<p class="font-title font-bold text-base text-slate-900 dark:text-white leading-tight">' + UI.esc(s.nama_madrasah || 'MTs Siraj Al-Falah') + '</p>' +
+                '<p class="font-title font-bold text-base text-slate-900 dark:text-white leading-tight">' + UI.esc(s.nama_madrasah || 'MAS Sirojul Athfal') + '</p>' +
                 '<p class="text-xs text-slate-500 dark:text-slate-400">' + UI.esc(s.subjudul_portal || 'Portal Resmi & SIM-SIRFAL') + '</p>' +
               '</div>' +
             '</a>' +
@@ -228,7 +226,7 @@
         '</main>' +
 
         '<footer class="mt-auto border-t border-slate-200/70 dark:border-white/10 py-6 px-6 text-center text-xs text-slate-500">' +
-          UI.esc(s.footer_teks || ('© ' + new Date().getFullYear() + ' ' + (s.nama_madrasah || 'MTs Siraj Al-Falah') + ' • Ditenagai SIM-SIRFAL')) +
+          UI.esc(s.footer_teks || ('© ' + new Date().getFullYear() + ' ' + (s.nama_madrasah || 'MAS Sirojul Athfal') + ' • Ditenagai SIM-SIRFAL')) +
         '</footer>' +
       '</div>';
 
@@ -388,14 +386,14 @@
                 '<span class="material-symbols-outlined text-base">arrow_back</span><span>Kembali ke Beranda</span>' +
               '</a>' +
               '<div class="flex items-center gap-3">' +
-                '<div class="w-12 h-12 rounded-2xl bg-white text-light-primary flex items-center justify-center shadow-sm"><span class="material-symbols-outlined text-2xl">mosque</span></div>' +
-                '<div><p class="font-title font-bold text-lg">MTs Siraj Al-Falah</p><p class="text-xs text-emerald-100">Sistem Informasi Manajemen Madrasah</p></div>' +
+                '<div class="w-14 h-14 rounded-2xl bg-white flex items-center justify-center shadow-sm overflow-hidden"><img src="img/logo.png" alt="Logo MAS Sirojul Athfal" class="w-12 h-12 object-contain"></div>' +
+                '<div><p class="font-title font-bold text-lg">MAS Sirojul Athfal</p><p class="text-xs text-emerald-100">Sistem Informasi Manajemen Madrasah</p></div>' +
               '</div>' +
               '<h1 class="font-headline font-bold text-2xl leading-snug">Masuk Portal dengan Kode Pegawai atau NISN</h1>' +
-              '<p class="text-sm text-emerald-100 leading-relaxed">Guru dan staf masuk menggunakan Kode Pegawai (NIP / ID Pegawai), sedangkan siswa dan wali murid masuk menggunakan NISN.</p>' +
+              '<p class="text-sm text-emerald-100 leading-relaxed">Guru dan staf masuk menggunakan Kode Pegawai atau NIK, sedangkan siswa dan wali murid masuk menggunakan NISN.</p>' +
             '</div>' +
             '<div class="pt-5 border-t border-white/20 flex flex-col gap-2 text-xs text-emerald-100">' +
-              '<div class="flex items-center gap-2"><span class="material-symbols-outlined text-base">badge</span><span>Guru/Staf: Kode Pegawai (contoh: GRU-0003 / NIP)</span></div>' +
+              '<div class="flex items-center gap-2"><span class="material-symbols-outlined text-base">badge</span><span>Guru/Staf: Kode Pegawai (contoh: GRU-0003 / NIK)</span></div>' +
               '<div class="flex items-center gap-2"><span class="material-symbols-outlined text-base">school</span><span>Siswa/Wali: Nomor Induk Siswa Nasional (NISN)</span></div>' +
             '</div>' +
           '</section>' +
@@ -419,8 +417,8 @@
 
             '<form id="form-login-main" class="flex flex-col gap-3.5">' +
               '<div>' +
-                '<label id="lbl-login-id" class="text-xs font-semibold block mb-1">Kode Pegawai / NIP *</label>' +
-                '<input id="inp-login-id" required value="' + (API.isDemoMode() ? 'GRU-0001' : '') + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 dark:border-white/15 font-mono text-sm" placeholder="Contoh: GRU-0001 atau NIP">' +
+                '<label id="lbl-login-id" class="text-xs font-semibold block mb-1">Kode Pegawai / NIK *</label>' +
+                '<input id="inp-login-id" required value="' + (API.isDemoMode() ? 'GRU-0001' : '') + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 dark:border-white/15 font-mono text-sm" placeholder="Contoh: GRU-0001 atau NIK">' +
               '</div>' +
               '<div id="wrap-siswa-role" class="hidden">' +
                 '<label class="text-xs font-semibold block mb-1">Masuk Sebagai</label>' +
@@ -462,8 +460,8 @@
       document.getElementById('wrap-admin-role').classList.toggle('hidden', mode !== 'admin');
 
       if (mode === 'guru') {
-        lbl.textContent = 'Kode Pegawai / NIP *';
-        inp.placeholder = 'Contoh: GRU-0001 atau NIP';
+        lbl.textContent = 'Kode Pegawai / NIK *';
+        inp.placeholder = 'Contoh: GRU-0001 atau NIK';
         if (API.isDemoMode()) inp.value = 'GRU-0001';
       } else if (mode === 'siswa') {
         lbl.textContent = 'NISN Siswa *';
@@ -522,13 +520,13 @@
     var tipeEl = document.getElementById('akt-tipe');
     function aturField() {
       var siswa = tipeEl.value === 'siswa';
-      document.getElementById('akt-id').placeholder = siswa ? 'NISN (10 digit)' : 'Kode Pegawai (GRU-0001) atau NIP';
+      document.getElementById('akt-id').placeholder = siswa ? 'NISN (10 digit)' : 'Kode Pegawai (GRU-0001) atau NIK';
       document.getElementById('akt-ver').placeholder = siswa ? 'NIS siswa' : 'No. WhatsApp yang terdaftar di madrasah';
       var v2 = document.getElementById('akt-ver2');
       v2.type = siswa ? 'date' : 'text';
       v2.required = siswa;
-      v2.placeholder = siswa ? '' : 'NIP / NUPTK (kosongkan bila tidak punya)';
-      document.getElementById('akt-ver2-label').textContent = siswa ? 'Tanggal lahir siswa' : 'NIP / NUPTK';
+      v2.placeholder = siswa ? '' : 'NIK / NUPTK (kosongkan bila tidak punya)';
+      document.getElementById('akt-ver2-label').textContent = siswa ? 'Tanggal lahir siswa' : 'NIK / NUPTK';
       var v3 = document.getElementById('akt-ver3');
       v3.style.display = siswa ? '' : 'none';
       v3.required = siswa;

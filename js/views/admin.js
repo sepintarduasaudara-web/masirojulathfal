@@ -42,26 +42,23 @@
     load();
   }
 
+  /** Menu utama PPDB (v1.2: dipindah dari submenu Kesiswaan) */
+  function renderPpdbUtama(container) {
+    container.innerHTML = '<div class="flex flex-col gap-5 view-enter"><div id="ppdb-utama-body"></div></div>';
+    renderPpdbTable(document.getElementById('ppdb-utama-body'));
+  }
+
   /* ==========================================================================
    * 2. MENU INFORMASI (5 SUBMENU)
    * ========================================================================== */
   function renderInformasi(container, subTab) {
-    var tabs = [
-      { id: 'publikasi', label: 'Publikasi' },
-      { id: 'kalender', label: 'Kalender Kegiatan' },
-      { id: 'pengumuman', label: 'Pengumuman Sekolah' },
-      { id: 'galeri', label: 'Galeri Foto' },
-      { id: 'landing', label: 'Pengaturan Landing Page' }
-    ];
-    var active = tabs.some(function (t) { return t.id === subTab; }) ? subTab : 'publikasi';
+    var tabs = Auth.subTabs('informasi');
+    if (!tabs.length) { container.innerHTML = '<p class="text-sm text-slate-500">Menu tidak tersedia untuk peran ini.</p>'; return; }
+    var active = tabs.some(function (t) { return t.id === subTab; }) ? subTab : tabs[0].id;
 
     container.innerHTML =
       '<div class="flex flex-col gap-5 view-enter">' +
-        '<div class="flex flex-wrap gap-1.5 p-1 rounded-2xl sm:rounded-full bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10 self-start">' +
-          tabs.map(function (t) {
-            return '<a href="#app/informasi/' + t.id + '" class="px-3.5 py-2 rounded-full text-xs font-semibold ' + (active === t.id ? 'bg-light-primary text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-light-surface-low') + '">' + t.label + '</a>';
-          }).join('') +
-        '</div>' +
+        AkademikViews.tabBar('informasi', tabs, active) +
         '<div id="info-body"></div>' +
       '</div>';
 
@@ -110,9 +107,11 @@
   }
 
   function renderKalender(body) {
+    var bisaTulis = Auth.hasRole(['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN', 'PEMBINA_OSIS']);
+    var bisaHapus = Auth.hasRole(['WAKA_KURIKULUM', 'WAKA_KESISWAAN']);
     body.innerHTML =
       '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
-        '<div class="lg:col-span-4 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Tambah Agenda Kalender</h3>' +
+        (bisaTulis ? '<div class="lg:col-span-4 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Tambah Agenda Kalender</h3>' +
           '<form id="form-kal-save" class="flex flex-col gap-3">' +
             '<input required name="Judul" placeholder="Nama Kegiatan *" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
             '<input required type="date" name="TanggalMulai" value="' + new Date().toISOString().slice(0, 10) + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
@@ -121,8 +120,8 @@
             '<input name="Lokasi" placeholder="Lokasi kegiatan" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
             '<input name="Keterangan" placeholder="Keterangan tambahan" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
             '<button type="submit" class="btn-pill btn-primary text-xs">Simpan Agenda</button>' +
-          '</form></div>' +
-        '<div class="lg:col-span-8 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Kalender Kegiatan Madrasah</h3><div id="kal-tbl">Memuat...</div></div>' +
+          '</form></div>' : '') +
+        '<div class="' + (bisaTulis ? 'lg:col-span-8' : 'lg:col-span-12') + ' sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Kalender Kegiatan Madrasah</h3><div id="kal-tbl">Memuat...</div></div>' +
       '</div>';
 
     function loadK() {
@@ -135,11 +134,12 @@
           { key: 'Kategori', label: 'Kategori' },
           { key: 'Lokasi', label: 'Lokasi' },
           { key: '_act', label: 'Aksi', render: function (r) {
-            return '<button type="button" data-del-kal="' + r.KalenderID + '" class="px-2.5 py-1 rounded-full bg-danger-bg text-danger text-xs font-semibold">Hapus</button>';
+            return bisaHapus ? '<button type="button" data-del-kal="' + UI.esc(r.KalenderID) + '" class="px-2.5 py-1 rounded-full bg-danger-bg text-danger text-xs font-semibold">Hapus</button>' : '';
           }}
         ]);
         el.querySelectorAll('[data-del-kal]').forEach(function (b) {
           b.onclick = async function () {
+            if (!confirm('Hapus agenda ini?')) return;
             var res = await API.call('kalender.delete', { KalenderID: b.getAttribute('data-del-kal') });
             UI.toast(res.message, res.success ? 'success' : 'error'); loadK();
           };
@@ -148,7 +148,8 @@
     }
     loadK();
 
-    document.getElementById('form-kal-save').onsubmit = async function (e) {
+    var fKal = document.getElementById('form-kal-save');
+    if (fKal) fKal.onsubmit = async function (e) {
       e.preventDefault();
       var row = {}; new FormData(e.target).forEach(function (v, k) { row[k] = v; });
       var res = await API.call('kalender.save', { row: row });
@@ -158,33 +159,38 @@
   }
 
   function renderPengumuman(body) {
+    var bisaTulis = Auth.hasRole(['KEPSEK', 'KEPALA_MADRASAH', 'PEMBINA_OSIS', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN']);
     body.innerHTML =
       '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
-        '<div class="lg:col-span-5 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Buat Pengumuman Sekolah</h3>' +
+        (bisaTulis ? '<div class="lg:col-span-5 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Buat Pengumuman Sekolah</h3>' +
           '<form id="form-cms-png" class="flex flex-col gap-3">' +
             '<input required name="Judul" placeholder="Judul Pengumuman *" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
             '<select name="Kategori" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option>Akademik</option><option>PPDB</option><option>Keuangan</option><option>Kesiswaan</option></select>' +
             '<input name="TargetPeran" value="Semua" placeholder="Target (Semua / Siswa,Ortu / Guru)" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
             '<textarea required name="Isi" rows="4" placeholder="Isi pengumuman..." class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></textarea>' +
             '<button type="submit" class="btn-pill btn-emerald text-xs">Terbitkan Pengumuman</button>' +
-          '</form></div>' +
-        '<div class="lg:col-span-7 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Daftar Pengumuman Aktif</h3><div id="png-list-tbl">Memuat...</div></div>' +
+          '</form></div>' : '') +
+        '<div class="' + (bisaTulis ? 'lg:col-span-7' : 'lg:col-span-12') + ' sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Daftar Pengumuman Aktif</h3><div id="png-list-tbl">Memuat...</div></div>' +
       '</div>';
 
     function loadP() {
       API.swr('public.landing', {}, function (d) {
         var el = document.getElementById('png-list-tbl');
-        if (el) el.innerHTML = UI.responsiveTable((d && d.pengumuman) || [], [
-          { key: 'TanggalTerbit', label: 'Tanggal', mono: true },
-          { key: 'Judul', label: 'Judul', bold: true },
-          { key: 'Kategori', label: 'Kategori' },
-          { key: 'TargetPeran', label: 'Target' }
-        ]);
+        var list = ((d && d.pengumuman) || []).concat(((App.bootData && App.bootData.pengumuman) || []));
+        var unik = {};
+        list = list.filter(function (x) { if (unik[x.PengumumanID]) return false; unik[x.PengumumanID] = true; return true; });
+        if (el) el.innerHTML = list.length ? list.map(function (x) {
+          return '<div class="p-4 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 mb-2">' +
+            '<p class="text-[11px] text-slate-500">' + UI.esc(x.TanggalTerbit) + ' • ' + UI.esc(x.Kategori || '') + (x.TargetPeran ? ' • ' + UI.esc(x.TargetPeran) : '') + '</p>' +
+            '<p class="font-bold text-sm">' + UI.esc(x.Judul) + '</p>' +
+            '<p class="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line">' + UI.esc(x.Isi || '') + '</p></div>';
+        }).join('') : '<p class="text-sm text-slate-500">Belum ada pengumuman.</p>';
       });
     }
     loadP();
 
-    document.getElementById('form-cms-png').onsubmit = async function (e) {
+    var fPng = document.getElementById('form-cms-png');
+    if (fPng) fPng.onsubmit = async function (e) {
       e.preventDefault();
       var row = {}; new FormData(e.target).forEach(function (v, k) { row[k] = v; });
       var res = await API.call('cms.savePengumuman', { row: row });
@@ -260,11 +266,11 @@
         '<p class="text-xs text-slate-500 mb-5">Sunting seluruh bagian halaman depan: Identitas Header, Hero, Kartu Ekosistem, 3 Kartu Profil, Banner PPDB, Kontak, hingga Footer.</p>' +
         '<form id="form-landing-edit" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">' +
           '<p class="sm:col-span-2 font-bold text-xs uppercase text-light-primary pt-2 border-t border-slate-200 dark:border-white/10">1. Identitas Madrasah & Header</p>' +
-          inp('nama_madrasah', 'Nama Madrasah', 'MTs Siraj Al-Falah') +
+          inp('nama_madrasah', 'Nama Madrasah', 'MAS Sirojul Athfal') +
           inp('subjudul_portal', 'Subjudul Header', 'Portal Resmi & SIM-SIRFAL') +
           inp('alamat', 'Alamat Lengkap', 'Jl. Pendidikan Islam No. 45, Kota Nusantara', true) +
           inp('telepon', 'Telepon', '(021) 8890-4412') +
-          inp('email_resmi', 'Email Resmi', 'info@sirajalfalah.sch.id') +
+          inp('email_resmi', 'Email Resmi', 'info@sirojulathfal.sch.id') +
 
           '<p class="sm:col-span-2 font-bold text-xs uppercase text-light-primary pt-3 border-t border-slate-200 dark:border-white/10">2. Bagian Hero Utama</p>' +
           inp('hero_badge', 'Badge Hero', 'Akreditasi A • Terintegrasi SIM-SIRFAL') +
@@ -294,7 +300,7 @@
           inp('ppdb_kuota', 'Kuota PPDB', '250') +
           inp('ppdb_banner_judul', 'Judul Banner PPDB', 'Penerimaan Peserta Didik Baru Telah Dibuka', true) +
           inp('ppdb_banner_subjudul', 'Subjudul Banner PPDB', '', true) +
-          inp('footer_teks', 'Teks Footer Bawah', '© 2026 MTs Siraj Al-Falah • Ditenagai SIM-SIRFAL', true) +
+          inp('footer_teks', 'Teks Footer Bawah', '© 2026 MAS Sirojul Athfal • Ditenagai SIM-SIRFAL', true) +
 
           '<div class="sm:col-span-2 flex justify-end pt-3"><button type="submit" class="btn-pill btn-primary text-xs">Simpan Seluruh Pengaturan Landing</button></div>' +
         '</form>' +
@@ -313,21 +319,13 @@
    * 3. MENU SISTEM & KEAMANAN (4 SUBMENU — TANPA GOOGLE AUTH)
    * ========================================================================== */
   function renderSistem(container, subTab) {
-    var tabs = [
-      { id: 'rbac', label: 'Peran & Hak Akses' },
-      { id: 'whatsapp', label: 'WhatsApp Gateway' },
-      { id: 'modul', label: 'Manajemen Modul Fitur' },
-      { id: 'database', label: 'Database & Backup' }
-    ];
-    var active = tabs.some(function (t) { return t.id === subTab; }) ? subTab : 'rbac';
+    var tabs = Auth.subTabs('sistem');
+    if (!tabs.length) { container.innerHTML = '<p class="text-sm text-slate-500">Menu tidak tersedia untuk peran ini.</p>'; return; }
+    var active = tabs.some(function (t) { return t.id === subTab; }) ? subTab : tabs[0].id;
 
     container.innerHTML =
       '<div class="flex flex-col gap-5 view-enter">' +
-        '<div class="flex flex-wrap gap-1.5 p-1 rounded-2xl sm:rounded-full bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10 self-start">' +
-          tabs.map(function (t) {
-            return '<a href="#app/sistem/' + t.id + '" class="px-3.5 py-2 rounded-full text-xs font-semibold ' + (active === t.id ? 'bg-light-primary text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-light-surface-low') + '">' + t.label + '</a>';
-          }).join('') +
-        '</div>' +
+        AkademikViews.tabBar('sistem', tabs, active) +
         '<div id="sys-body"></div>' +
       '</div>';
 
@@ -339,7 +337,7 @@
   }
 
   function renderRbac(body) {
-    body.innerHTML = '<div class="sirfal-card p-5"><h2 class="font-title font-bold text-lg mb-1">Peran & Hak Akses (RBAC)</h2><p class="text-xs text-slate-500 mb-4">Login menggunakan Kode Pegawai (Guru/Staf), NISN (Siswa/Wali), atau akses Darurat Admin.</p>' +
+    body.innerHTML = '<div class="sirfal-card p-5"><h2 class="font-title font-bold text-lg mb-1">Peran & Hak Akses (RBAC)</h2><p class="text-xs text-slate-500 mb-4">Guru & staf masuk dengan Kode Pegawai atau NIK. Setiap guru memiliki <b>Akun Guru</b> dan dapat diberi satu <b>Jabatan Tambahan</b> (Kepala Madrasah, Waka, Bendahara, Wali Kelas, Pembina) di Master Data → Data Guru & Staf; jabatan dipilih lewat menu "Masuk Sebagai". Siswa/wali masuk dengan NISN.</p>' +
       UI.responsiveTable(Auth.ALL_ROLES, [
         { key: 'kode', label: 'Kode Peran', mono: true },
         { key: 'nama', label: 'Nama Peran', bold: true },
@@ -522,6 +520,7 @@
   global.AdminViews = {
     renderPpdbTable: renderPpdbTable,
     renderInformasi: renderInformasi,
+    renderPpdbUtama: renderPpdbUtama,
     renderSistem: renderSistem
   };
 })(window);

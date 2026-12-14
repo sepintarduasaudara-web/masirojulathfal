@@ -39,7 +39,7 @@
       'th,td{border:1px solid #CBD5E1;padding:6px 8px;text-align:left;font-size:10pt}' +
       'th{background:#DCFCE7;color:#14532D}' +
       '</style></head><body>' +
-      '<div class="kop"><h2>MTs SIRAJ AL-FALAH (SIM-SIRFAL)</h2><p>Laporan Resmi Sistem Informasi Manajemen Madrasah</p></div>' +
+      '<div class="kop"><h2>MAS SIROJUL ATHFAL (SIM-SIRFAL)</h2><p>Laporan Resmi Sistem Informasi Manajemen Madrasah</p></div>' +
       '<h3>' + title + '</h3><p>' + (subtitle || '') + ' • Dicetak: ' + new Date().toLocaleDateString('id-ID') + '</p>' +
       '<table><thead><tr>' + columns.map(function (c) { return '<th>' + c.label + '</th>'; }).join('') + '</tr></thead><tbody>' +
       rows.map(function (r) {
@@ -69,7 +69,7 @@
     doc.rect(0, 0, doc.internal.pageSize.getWidth(), 22, 'F');
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(14);
-    doc.text('MTs SIRAJ AL-FALAH — SIM-SIRFAL', 14, 10);
+    doc.text('MAS SIROJUL ATHFAL — SIM-SIRFAL', 14, 10);
     doc.setFontSize(10);
     doc.text(title + (subtitle ? ' | ' + subtitle : ''), 14, 17);
 
@@ -100,7 +100,7 @@
     doc.rect(0, 0, 210, 28, 'F');
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(16);
-    doc.text(receipt.madrasah.nama || 'MTs Siraj Al-Falah', 14, 12);
+    doc.text(receipt.madrasah.nama || 'MAS Sirojul Athfal', 14, 12);
     doc.setFontSize(9);
     doc.text((receipt.madrasah.alamat || '') + ' • Telp: ' + (receipt.madrasah.telepon || ''), 14, 19);
     doc.setFontSize(12);
@@ -161,7 +161,7 @@
     doc.rect(0, 0, 90, 14, 'F');
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(9);
-    doc.text('MTs SIRAJ AL-FALAH', 5, 6);
+    doc.text('MAS SIROJUL ATHFAL', 5, 6);
     doc.setFontSize(7);
     doc.text(tipe === 'ujian' ? 'KARTU PESERTA UJIAN CBT' : 'KARTU PELAJAR DIGITAL', 5, 11);
 

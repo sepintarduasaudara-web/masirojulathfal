@@ -66,18 +66,23 @@
     return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ' + cls + '">' + esc(s) + '</span>';
   }
 
-  function responsiveTable(rows, cols) {
+  function responsiveTable(rows, cols, opts) {
     if (!rows || !rows.length) {
       return '<p class="text-sm text-slate-500 py-6 text-center">Belum ada data untuk ditampilkan.</p>';
     }
+    opts = opts || {};
+    var batas = opts.limit || 100;
+    var catatan = rows.length > batas
+      ? '<p class="text-xs text-warning font-semibold py-2">Menampilkan ' + batas + ' dari ' + rows.length + ' data. Gunakan pencarian/filter, atau ekspor Excel untuk melihat semuanya.</p>'
+      : '';
     var desktopHtml =
       '<div class="hidden md:block overflow-x-auto">' +
         '<table class="w-full text-left border-collapse">' +
           '<thead><tr class="border-b border-slate-200/80 dark:border-white/10 text-slate-500 dark:text-slate-400 text-xs font-semibold">' +
-            cols.map(function (c) { return '<th class="py-3 px-3 whitespace-nowrap">' + esc(c.label) + '</th>'; }).join('') +
+            cols.map(function (c) { return '<th class="py-3 px-3 whitespace-nowrap">' + (c.labelHtml || esc(c.label)) + '</th>'; }).join('') +
           '</tr></thead>' +
           '<tbody class="divide-y divide-slate-100 dark:divide-white/5 text-sm">' +
-            rows.slice(0, 100).map(function (r) {
+            rows.slice(0, batas).map(function (r) {
               return '<tr class="hover:bg-light-surface-low/60 dark:hover:bg-dark-surface-2/60 transition-colors">' +
                 cols.map(function (c) {
                   var val = c.render ? c.render(r) : esc(r[c.key] !== undefined ? r[c.key] : '-');
@@ -92,7 +97,7 @@
 
     var mobileHtml =
       '<div class="md:hidden flex flex-col gap-2.5">' +
-        rows.slice(0, 60).map(function (r) {
+        rows.slice(0, batas).map(function (r) {
           return '<article class="p-3.5 rounded-2xl bg-light-surface-low/70 dark:bg-dark-surface-2 border border-slate-200/60 dark:border-white/10 flex flex-col gap-1.5">' +
             cols.map(function (c) {
               var val = c.render ? c.render(r) : esc(r[c.key] !== undefined ? r[c.key] : '-');
@@ -105,7 +110,7 @@
         }).join('') +
       '</div>';
 
-    return desktopHtml + mobileHtml;
+    return desktopHtml + mobileHtml + catatan;
   }
 
   /**
@@ -210,8 +215,11 @@
       var sub = parts[1] || '';
       // Kompatibilitas link singkat lama (mis. #app/presensi -> #app/kesiswaan/presensi_siswa)
       if (grp === 'presensi') { grp = 'kesiswaan'; sub = 'presensi_siswa'; }
-      if (grp === 'ppdb') { grp = 'kesiswaan'; sub = 'ppdb'; }
       if (grp === 'pengaturan') { grp = 'sistem'; sub = 'database'; }
+      // Link lama v1.1: submenu yang kini menjadi menu utama
+      if (grp === 'kesiswaan' && sub === 'ppdb') { grp = 'ppdb'; sub = ''; }
+      if (grp === 'kesiswaan' && sub === 'presensi_guru') { grp = 'presensi_guru'; sub = ''; }
+      if (grp === 'akademik' && sub === 'ekskul') { grp = 'ekskul'; sub = ''; }
       return { route: 'app', group: grp, sub: sub };
     }
     return { route: 'landing', param: '' };
@@ -219,12 +227,12 @@
 
   function renderSidebarTreeHtml(tree, activeGroup, activeSub) {
     return tree.map(function (g) {
-      var isSingleDash = g.id === 'dashboard' && g.submenus.length === 1;
-      if (isSingleDash) {
-        var isDashActive = activeGroup === 'dashboard';
-        return '<a href="#app/dashboard" class="flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm font-semibold transition-colors min-h-[44px] ' +
-          (isDashActive ? 'bg-light-primary text-white shadow-sm' : 'text-slate-700 dark:text-slate-200 hover:bg-light-surface-low dark:hover:bg-dark-surface-2') + '">' +
-          '<span class="material-symbols-outlined text-lg">' + g.icon + '</span><span>Dashboard</span></a>';
+      // Menu utama tanpa submenu (Dashboard, Ekstrakurikuler, Presensi Guru & Staf, PPDB)
+      if (g.single && g.submenus.length === 1) {
+        var isSingleActive = activeGroup === g.id;
+        return '<a href="#app/' + g.id + '" class="flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm font-semibold transition-colors min-h-[44px] ' +
+          (isSingleActive ? 'bg-light-primary text-white shadow-sm' : 'text-slate-700 dark:text-slate-200 hover:bg-light-surface-low dark:hover:bg-dark-surface-2') + '">' +
+          '<span class="material-symbols-outlined text-lg">' + g.icon + '</span><span>' + esc(g.id === 'dashboard' ? 'Dashboard' : g.label) + '</span></a>';
       }
 
       var isGroupActive = activeGroup === g.id;
@@ -269,7 +277,12 @@
 
     if (!shellMounted) {
       root.setAttribute('data-role', user.role);
-      var canSwitchRole = user.baseRole === 'SUPERADMIN' || user.darurat || API.isDemoMode();
+      var pilihanPeran = Auth.switchableRoles();
+      var canSwitchRole = pilihanPeran.length > 1;
+      var opsiPeran = function () {
+        return pilihanPeran.map(function (r) { return '<option value="' + r.kode + '" ' + (r.kode === user.role ? 'selected' : '') + '>' + esc(r.kode === 'GURU' ? 'Akun Guru' : r.nama) + '</option>'; }).join('');
+      };
+      var navGroups = tree.filter(function (g) { return g.id !== 'dashboard'; }).slice(0, 3);
 
       root.innerHTML =
         '<div class="min-h-dvh flex flex-col md:flex-row">' +
@@ -277,15 +290,15 @@
           '<aside class="hidden md:flex w-72 shrink-0 bg-white dark:bg-dark-surface border-r border-slate-200/70 dark:border-white/10 flex-col justify-between p-4 sticky top-0 h-screen overflow-y-auto">' +
             '<div class="flex flex-col gap-4">' +
               '<a href="#landing" class="flex items-center gap-3 px-2 pt-1">' +
-                '<div class="w-10 h-10 rounded-xl bg-light-primary text-white flex items-center justify-center shadow-sm"><span class="material-symbols-outlined">mosque</span></div>' +
-                '<div><p class="font-title font-bold text-base leading-tight">SIM-SIRFAL</p><p class="text-[11px] text-slate-500">Manajemen Madrasah</p></div>' +
+                '<div class="w-11 h-11 rounded-xl bg-white flex items-center justify-center shadow-sm border border-slate-200/70 overflow-hidden"><img src="img/logo.png" alt="Logo MAS Sirojul Athfal" class="w-10 h-10 object-contain"></div>' +
+                '<div><p class="font-title font-bold text-base leading-tight">SIM-SIRFAL</p><p class="text-[11px] text-slate-500">MAS Sirojul Athfal</p></div>' +
               '</a>' +
 
               (canSwitchRole ?
                 '<div class="p-3 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 border border-slate-200/60 dark:border-white/10">' +
-                  '<label for="desk-role-switch" class="text-[11px] font-semibold text-slate-500 block mb-1">Sudut Pandang Peran</label>' +
+                  '<label for="desk-role-switch" class="text-[11px] font-semibold text-slate-500 block mb-1">Masuk Sebagai (Akun / Jabatan)</label>' +
                   '<select id="desk-role-switch" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface text-xs font-semibold py-1.5">' +
-                    Auth.ALL_ROLES.map(function (r) { return '<option value="' + r.kode + '" ' + (r.kode === user.role ? 'selected' : '') + '>' + esc(r.nama) + '</option>'; }).join('') +
+                    opsiPeran() +
                   '</select>' +
                 '</div>' : '') +
 
@@ -295,7 +308,7 @@
             '<div class="flex flex-col gap-2 pt-4 mt-4 border-t border-slate-200/70 dark:border-white/10">' +
               '<div class="p-3 rounded-2xl bg-mint-surface text-on-mint-surface dark:bg-emerald-950 dark:text-emerald-300 flex items-center gap-2.5 text-xs">' +
                 '<span class="material-symbols-outlined text-lg">cloud_done</span>' +
-                '<div><p class="font-bold">' + (API.isDemoMode() ? 'Mode Pratinjau' : 'Google Workspace') + '</p><p class="opacity-80">Cache Turbo Aktif</p></div>' +
+                '<div><p class="font-bold">' + (API.isDemoMode() ? 'Mode Pratinjau' : 'MAS Sirojul Athfal') + '</p><p class="opacity-80">Tersambung ke server</p></div>' +
               '</div>' +
               '<button type="button" id="btn-logout-desk" class="btn-pill btn-outline text-xs w-full justify-start"><span class="material-symbols-outlined text-base">logout</span><span>Keluar</span></button>' +
             '</div>' +
@@ -327,9 +340,12 @@
           /* Mobile Bottom Navigation (Ramah Chrome Android) */
           '<nav aria-label="Navigasi cepat ponsel" class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-dark-surface/95 backdrop-blur border-t border-slate-200/70 dark:border-white/10 mobile-bottom-nav grid grid-cols-5 px-1 pt-1">' +
             '<a href="#app/dashboard" data-mnav="dashboard" class="mob-nav-link flex flex-col items-center justify-center py-1.5 text-[11px] font-semibold min-h-[48px]"><span class="material-symbols-outlined text-xl">home</span><span>Beranda</span></a>' +
-            '<a href="#app/master/siswa" data-mnav="master" class="mob-nav-link flex flex-col items-center justify-center py-1.5 text-[11px] font-semibold min-h-[48px]"><span class="material-symbols-outlined text-xl">groups</span><span>Master</span></a>' +
-            '<a href="#app/akademik/jurnal" data-mnav="akademik" class="mob-nav-link flex flex-col items-center justify-center py-1.5 text-[11px] font-semibold min-h-[48px]"><span class="material-symbols-outlined text-xl">school</span><span>Akademik</span></a>' +
-            '<a href="#app/keuangan/pembayaran" data-mnav="keuangan" class="mob-nav-link flex flex-col items-center justify-center py-1.5 text-[11px] font-semibold min-h-[48px]"><span class="material-symbols-outlined text-xl">payments</span><span>Keuangan</span></a>' +
+            // 3 menu pertama sesuai peran (bukan menu yang sama untuk semua akun)
+            navGroups.map(function (g) {
+              var pendek = g.label.split(' ')[0].replace(/&/g, '');
+              return '<a href="#app/' + g.id + '" data-mnav="' + g.id + '" class="mob-nav-link flex flex-col items-center justify-center py-1.5 text-[11px] font-semibold min-h-[48px]"><span class="material-symbols-outlined text-xl">' + g.icon + '</span><span class="truncate max-w-[72px]">' + esc(pendek) + '</span></a>';
+            }).join('') +
+            (navGroups.length < 3 ? new Array(3 - navGroups.length + 1).join('<span></span>') : '') +
             '<button type="button" id="btn-mob-more" class="flex flex-col items-center justify-center py-1.5 text-[11px] font-semibold text-slate-500 min-h-[48px]"><span class="material-symbols-outlined text-xl">apps</span><span>Menu</span></button>' +
           '</nav>' +
         '</div>';
@@ -359,8 +375,8 @@
           '<div class="flex flex-col gap-3">' +
             '<div class="flex flex-col gap-1.5">' + renderSidebarTreeHtml(tree, cur.group || groupId, cur.sub || subId) + '</div>' +
             (canSwitchRole ?
-              '<div class="pt-3 border-t border-slate-200 dark:border-white/10"><label class="text-xs font-semibold block mb-1">Ganti Sudut Pandang Peran</label><select id="mob-role-sw" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-                Auth.ALL_ROLES.map(function (r) { return '<option value="' + r.kode + '" ' + (r.kode === user.role ? 'selected' : '') + '>' + esc(r.nama) + '</option>'; }).join('') +
+              '<div class="pt-3 border-t border-slate-200 dark:border-white/10"><label class="text-xs font-semibold block mb-1">Masuk Sebagai (Akun / Jabatan)</label><select id="mob-role-sw" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+                opsiPeran() +
               '</select></div>' : '') +
             '<button type="button" onclick="Auth.logout();UI.closeModal();document.getElementById(\'app\').removeAttribute(\'data-role\');App.navigate(\'landing\')" class="btn-pill bg-danger-bg text-danger text-sm mt-1">Keluar dari Akun</button>' +
           '</div>'
@@ -436,6 +452,9 @@
         case 'dashboard':  DashboardView.render(main, boot); break;
         case 'master':     MasterView.render(main, subId); break;
         case 'akademik':   AkademikViews.renderAkademik(main, subId); break;
+        case 'ekskul':     AkademikViews.renderEkskulUtama(main); break;
+        case 'presensi_guru': AkademikViews.renderPresensiGuruUtama(main); break;
+        case 'ppdb':       AdminViews.renderPpdbUtama(main); break;
         case 'kesiswaan':  AkademikViews.renderKesiswaan(main, subId); break;
         case 'keuangan':   KeuanganView.render(main, subId); break;
         case 'informasi':  AdminViews.renderInformasi(main, subId); break;
@@ -454,7 +473,18 @@
       return;
     }
 
-    API.swr('app.boot', {}, function (boot) {
+    API.swr('app.boot', {}, function (boot, fromCache) {
+      // Perbarui daftar peran (akun guru + jabatan) yang tersimpan di perangkat
+      if (!fromCache && boot && boot.user && Array.isArray(boot.user.roles)) {
+        var su = API.getStoredUser();
+        if (su && JSON.stringify(su.roles || []) !== JSON.stringify(boot.user.roles)) {
+          su.roles = boot.user.roles;
+          API.setSession(API.getToken(), su);
+          document.getElementById('app').removeAttribute('data-role');
+          renderAppShell(groupId, subId);
+          return;
+        }
+      }
       if (parseHash().route === 'app') paintModule(boot);
     }, { force: force });
   }

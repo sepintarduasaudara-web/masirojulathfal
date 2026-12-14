@@ -1,5 +1,5 @@
 /**
- * keuangan.js — Modul Keuangan (4 Submenu Utama):
+ * keuangan.js — Modul Keuangan (Submenu sesuai peran; Honorarium ada di views/honor.js):
  * 1. Pembayaran (Tagihan SPP, Verifikasi 1-Klik, Kwitansi QR PDF, Tabungan Siswa)
  * 2. Kas (Buku Kas Madrasah, Penggajian Guru & Staf, Realisasi Dana BOS)
  * 3. Settingan Keuangan (Master Tarif, Beasiswa/Potongan, Pengingat WA H-3/H-0)
@@ -16,25 +16,16 @@
     var isOrtuSiswa = u.role === 'SISWA' || u.role === 'ORTU';
     var canManage = Auth.hasRole(['SUPERADMIN', 'BENDAHARA']);
 
-    var tabs = isOrtuSiswa
-      ? [{ id: 'pembayaran', label: 'Pembayaran & Tagihan' }]
-      : [
-          { id: 'pembayaran', label: 'Pembayaran' },
-          { id: 'kas', label: 'Kas' },
-          { id: 'setting', label: 'Settingan Keuangan' },
-          { id: 'laporan', label: 'Laporan' }
-        ];
-
-    var active = tabs.some(function (t) { return t.id === subTab; }) ? subTab : 'pembayaran';
+    var tabs = Auth.subTabs('keuangan').map(function (t) {
+      return isOrtuSiswa && t.id === 'pembayaran' ? { id: t.id, label: 'Pembayaran & Tagihan' } : t;
+    });
+    if (!tabs.length) { container.innerHTML = '<p class="text-sm text-slate-500">Menu tidak tersedia untuk peran ini.</p>'; return; }
+    var active = tabs.some(function (t) { return t.id === subTab; }) ? subTab : tabs[0].id;
 
     container.innerHTML =
       '<div class="flex flex-col gap-5 view-enter">' +
         '<div class="flex flex-wrap items-center justify-between gap-3">' +
-          '<div class="flex flex-wrap gap-1.5 p-1 rounded-2xl sm:rounded-full bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10">' +
-            tabs.map(function (t) {
-              return '<a href="#app/keuangan/' + t.id + '" class="px-4 py-2 rounded-full text-xs font-semibold ' + (active === t.id ? 'bg-light-primary text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-light-surface-low') + '">' + t.label + '</a>';
-            }).join('') +
-          '</div>' +
+          AkademikViews.tabBar('keuangan', tabs, active) +
           (canManage && active === 'pembayaran' ?
             '<button type="button" id="btn-tg-terbit" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">add_card</span><span>Terbitkan Tagihan</span></button>' : '') +
         '</div>' +
@@ -49,6 +40,10 @@
       renderKasDanGaji(body, canManage);
     } else if (active === 'setting') {
       renderSettingKeuangan(body, canManage);
+    } else if (active === 'honor') {
+      HonorView.renderHonor(body);
+    } else if (active === 'honor_kegiatan') {
+      HonorView.renderHonorKegiatan(body);
     } else {
       renderLaporanKeuangan(body, canManage);
     }

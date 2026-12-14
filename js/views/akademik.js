@@ -9,36 +9,110 @@
   /* ==========================================================================
    * 1. AKADEMIK (7 SUBMENU SESUAI STRUKTUR MENU BARU)
    * ========================================================================== */
+  /** Bar submenu sesuai peran aktif (diambil dari struktur menu di auth.js) */
+  function tabBar(groupId, tabs, active) {
+    if (tabs.length < 2) return '';
+    return '<div class="flex flex-wrap gap-1.5 p-1 rounded-2xl sm:rounded-full bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10">' +
+      tabs.map(function (t) {
+        return '<a href="#app/' + groupId + '/' + t.id + '" class="px-3.5 py-2 rounded-full text-xs font-semibold ' + (active === t.id ? 'bg-light-primary text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-light-surface-low') + '">' + UI.esc(t.label) + '</a>';
+      }).join('') +
+    '</div>';
+  }
+
   function renderAkademik(container, subTab) {
-    var tabs = [
-      { id: 'jurnal', label: 'Jurnal Mengajar' },
-      { id: 'lms', label: 'LMS Materi & Tugas' },
-      { id: 'cbt', label: 'CBT & Ujian Online' },
-      { id: 'nilai', label: 'Nilai & Raport' },
-      { id: 'ekskul', label: 'Daftar Ekstrakurikuler' },
-      { id: 'bank_soal', label: 'Bank Soal' },
-      { id: 'perpustakaan', label: 'Perpustakaan' }
-    ];
-    var active = tabs.some(function (t) { return t.id === subTab; }) ? subTab : 'jurnal';
+    var tabs = Auth.subTabs('akademik');
+    if (!tabs.length) { container.innerHTML = '<p class="text-sm text-slate-500">Menu tidak tersedia untuk peran ini.</p>'; return; }
+    var active = tabs.some(function (t) { return t.id === subTab; }) ? subTab : tabs[0].id;
 
     container.innerHTML =
       '<div class="flex flex-col gap-5 view-enter">' +
-        '<div class="flex flex-wrap gap-1.5 p-1 rounded-2xl sm:rounded-full bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10">' +
-          tabs.map(function (t) {
-            return '<a href="#app/akademik/' + t.id + '" class="px-3.5 py-2 rounded-full text-xs font-semibold ' + (active === t.id ? 'bg-light-primary text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-light-surface-low') + '">' + t.label + '</a>';
-          }).join('') +
-        '</div>' +
+        tabBar('akademik', tabs, active) +
         '<div id="akademik-body"></div>' +
       '</div>';
 
     var body = document.getElementById('akademik-body');
-    if (active === 'jurnal') renderJurnal(body);
+    if (active === 'jadwal') renderJadwalSaya(body);
+    else if (active === 'jurnal') renderJurnal(body);
     else if (active === 'lms') renderLms(body);
     else if (active === 'cbt') renderCbt(body);
     else if (active === 'nilai') renderNilai(body);
-    else if (active === 'ekskul') renderEkskul(body);
     else if (active === 'bank_soal') renderBankSoal(body);
     else renderPerpustakaan(body);
+  }
+
+  /* ==========================================================================
+   * JADWAL PELAJARAN PER AKUN (siswa: kelasnya; guru: jadwal mengajarnya)
+   * ========================================================================== */
+  var _jadwalMode = '';
+  var _jadwalKelas = '';
+  function renderJadwalSaya(body) {
+    var u = API.getStoredUser() || {};
+    var bisaPilihKelas = ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN'].indexOf(u.role) > -1;
+    var kelas = (App.bootData && App.bootData.kelas) || [];
+    body.innerHTML =
+      '<div class="sirfal-card p-5 flex flex-col gap-4">' +
+        '<div class="flex flex-wrap items-center justify-between gap-3">' +
+          '<div><h2 class="font-title font-bold text-lg">Jadwal Pelajaran</h2><p id="jdw-info" class="text-xs text-slate-500">Memuat...</p></div>' +
+          '<div class="flex flex-wrap gap-2">' +
+            (u.role === 'WALI_KELAS' ? '<select id="jdw-mode" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs"><option value="">Jadwal mengajar saya</option><option value="kelas" ' + (_jadwalMode === 'kelas' ? 'selected' : '') + '>Jadwal kelas perwalian</option></select>' : '') +
+            (bisaPilihKelas ? '<select id="jdw-kelas" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs"><option value="">Jadwal mengajar saya</option><option value="__semua" ' + (_jadwalMode === 'semua' ? 'selected' : '') + '>Semua kelas</option>' +
+              kelas.map(function (k) { return '<option value="' + UI.esc(k.KelasID) + '" ' + (_jadwalKelas === k.KelasID ? 'selected' : '') + '>Kelas ' + UI.esc(k.NamaKelas) + '</option>'; }).join('') + '</select>' : '') +
+            '<button type="button" id="jdw-pdf" class="btn-pill btn-outline text-xs min-h-[38px] px-3.5">PDF</button>' +
+          '</div>' +
+        '</div>' +
+        '<div id="jdw-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>' +
+      '</div>';
+    var rowsNow = [];
+    function load() {
+      var q = { mode: _jadwalMode };
+      if (_jadwalKelas) q.kelasId = _jadwalKelas;
+      API.swr('jadwal.saya', q, function (d) {
+        rowsNow = (d && d.rows) || [];
+        var info = document.getElementById('jdw-info');
+        if (info) info.textContent = (d && d.info ? d.info : '') + ' • ' + rowsNow.length + ' jam pelajaran';
+        var grid = document.getElementById('jdw-grid');
+        if (!grid) return;
+        var hari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+        var hariIni = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][new Date().getDay()];
+        grid.innerHTML = hari.map(function (h) {
+          var list = rowsNow.filter(function (r) { return r.Hari === h; });
+          return '<div class="p-4 rounded-2xl ' + (h === hariIni ? 'bg-mint-surface dark:bg-emerald-950 ring-2 ring-emerald-accent/40' : 'bg-light-surface-low dark:bg-dark-surface-2') + '">' +
+            '<p class="font-bold text-sm mb-2 flex items-center justify-between">' + h + (h === hariIni ? '<span class="text-[11px] px-2 py-0.5 rounded-full bg-light-primary text-white">Hari ini</span>' : '') + '</p>' +
+            (list.length ? list.map(function (r) {
+              return '<div class="py-2 border-t border-slate-200/70 dark:border-white/10 first:border-t-0">' +
+                '<p class="font-mono text-xs text-slate-500">' + UI.esc(r.JamMulai) + '–' + UI.esc(r.JamSelesai) + ' • ' + UI.esc(r.Ruangan || '-') + '</p>' +
+                '<p class="text-sm font-semibold">' + UI.esc(r.NamaMapel) + '</p>' +
+                '<p class="text-xs text-slate-500">Kelas ' + UI.esc(r.NamaKelas) + ' • ' + UI.esc(r.NamaGuru) + '</p>' +
+              '</div>';
+            }).join('') : '<p class="text-xs text-slate-400">Tidak ada jadwal.</p>') +
+          '</div>';
+        }).join('');
+      });
+    }
+    var sm = document.getElementById('jdw-mode');
+    if (sm) sm.onchange = function () { _jadwalMode = sm.value; load(); };
+    var sk = document.getElementById('jdw-kelas');
+    if (sk) sk.onchange = function () {
+      if (sk.value === '__semua') { _jadwalMode = 'semua'; _jadwalKelas = ''; }
+      else { _jadwalMode = ''; _jadwalKelas = sk.value; }
+      load();
+    };
+    document.getElementById('jdw-pdf').onclick = function () {
+      Exporter.exportTablePdf('jadwal-pelajaran', 'Jadwal Pelajaran', document.getElementById('jdw-info').textContent, rowsNow,
+        [{ key: 'Hari', label: 'Hari' }, { key: 'JamMulai', label: 'Mulai' }, { key: 'JamSelesai', label: 'Selesai' }, { key: 'NamaKelas', label: 'Kelas' }, { key: 'NamaMapel', label: 'Mapel' }, { key: 'NamaGuru', label: 'Guru' }, { key: 'Ruangan', label: 'Ruang' }]);
+    };
+    load();
+  }
+
+  /* Menu utama: Ekstrakurikuler & Presensi Guru & Staf */
+  function renderEkskulUtama(container) {
+    container.innerHTML = '<div class="flex flex-col gap-5 view-enter"><div id="ekskul-utama-body"></div></div>';
+    renderEkskul(document.getElementById('ekskul-utama-body'));
+  }
+
+  function renderPresensiGuruUtama(container) {
+    container.innerHTML = '<div class="flex flex-col gap-5 view-enter"><div id="presguru-utama-body"></div></div>';
+    renderPresensiGuru(document.getElementById('presguru-utama-body'));
   }
 
   function renderJurnal(body) {
@@ -144,7 +218,7 @@
   }
 
   function renderCbt(body) {
-    var canAdd = Auth.hasRole(['SUPERADMIN', 'WAKA_KURIKULUM', 'GURU', 'PENGAWAS_UJIAN']);
+    var canAdd = Auth.hasRole(['SUPERADMIN', 'WAKA_KURIKULUM', 'GURU', 'WALI_KELAS']);
     body.innerHTML =
       '<div class="sirfal-card p-5 flex flex-col gap-4">' +
         '<div class="flex flex-wrap items-center justify-between gap-2"><div><h2 class="font-title font-bold text-lg">CBT & Ujian Online</h2><p class="text-xs text-slate-500">Terintegrasi otomatis dengan syarat bebas tunggakan SPP.</p></div>' +
@@ -398,7 +472,7 @@
   }
 
   function renderPerpustakaan(body) {
-    var canManage = Auth.hasRole(['SUPERADMIN', 'PERPUSTAKAAN', 'TATA_USAHA']);
+    var canManage = Auth.hasRole(['SUPERADMIN', 'WAKA_KURIKULUM']);
     body.innerHTML =
       '<div class="flex flex-col gap-5">' +
         '<div class="sirfal-card p-5 flex flex-col gap-3">' +
@@ -502,31 +576,19 @@
   function renderKesiswaan(container, subTab) {
     var u = API.getStoredUser() || {};
     var isOrtuSiswa = u.role === 'SISWA' || u.role === 'ORTU';
-    var tabs = [
-      { id: 'presensi_siswa', label: 'Presensi Siswa' },
-      { id: 'presensi_guru', label: 'Presensi Guru & Staf', hide: isOrtuSiswa },
-      { id: 'bk', label: 'BK & Pelanggaran' },
-      { id: 'ppdb', label: 'PPDB', hide: isOrtuSiswa },
-      { id: 'rekap_absensi', label: 'Rekapitulasi Absensi Siswa & Guru' }
-    ].filter(function (t) { return !t.hide; });
-
+    var tabs = Auth.subTabs('kesiswaan');
+    if (!tabs.length) { container.innerHTML = '<p class="text-sm text-slate-500">Menu tidak tersedia untuk peran ini.</p>'; return; }
     var active = tabs.some(function (t) { return t.id === subTab; }) ? subTab : tabs[0].id;
 
     container.innerHTML =
       '<div class="flex flex-col gap-5 view-enter">' +
-        '<div class="flex flex-wrap gap-1.5 p-1 rounded-2xl sm:rounded-full bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10">' +
-          tabs.map(function (t) {
-            return '<a href="#app/kesiswaan/' + t.id + '" class="px-3.5 py-2 rounded-full text-xs font-semibold ' + (active === t.id ? 'bg-light-primary text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-light-surface-low') + '">' + t.label + '</a>';
-          }).join('') +
-        '</div>' +
+        tabBar('kesiswaan', tabs, active) +
         '<div id="kesiswaan-body"></div>' +
       '</div>';
 
     var body = document.getElementById('kesiswaan-body');
     if (active === 'presensi_siswa') renderPresensiSiswa(body, isOrtuSiswa);
-    else if (active === 'presensi_guru') renderPresensiGuru(body);
     else if (active === 'bk') renderBk(body);
-    else if (active === 'ppdb') AdminViews.renderPpdbTable(body);
     else renderRekapAbsensi(body);
   }
 
@@ -536,9 +598,14 @@
       '<div class="flex flex-col gap-5">' +
         (!isOrtuSiswa ?
           '<div class="sirfal-card p-5 flex flex-col gap-3">' +
-            '<h2 class="font-title font-bold text-base">Terminal Scan Presensi Siswa (QR / RFID / NIS)</h2>' +
+            '<div class="flex flex-wrap items-center justify-between gap-2"><h2 class="font-title font-bold text-base">Terminal Scan Presensi Siswa (QR Kartu Pelajar / NIS)</h2>' +
+              '<button type="button" id="btn-scan-kamera" class="btn-pill btn-mint text-xs"><span class="material-symbols-outlined text-base">qr_code_scanner</span><span>Scan QR dengan Kamera</span></button></div>' +
+            '<div id="scan-kamera-wrap" class="hidden flex-col sm:flex-row gap-3 items-start">' +
+              '<div class="relative w-full sm:w-80 aspect-square rounded-2xl overflow-hidden bg-slate-900"><video id="scan-video" playsinline muted class="w-full h-full object-cover"></video><div class="absolute inset-8 border-2 border-white/80 rounded-2xl pointer-events-none"></div></div>' +
+              '<div class="flex-1 flex flex-col gap-2"><p class="text-xs text-slate-500">Arahkan QR pada kartu pelajar ke kamera. Presensi tercatat otomatis.</p><div id="scan-log" class="flex flex-col gap-1.5 text-xs"></div><button type="button" id="btn-scan-stop" class="btn-pill btn-outline text-xs self-start">Tutup Kamera</button></div>' +
+            '</div>' +
             '<form id="form-scan-presensi" class="flex flex-wrap gap-2.5">' +
-              '<input required name="NIS" class="flex-1 min-w-[200px] rounded-full border-slate-300 dark:bg-dark-surface-2 px-4 text-sm font-mono" placeholder="Scan / ketik NIS siswa (misal: 20240812)">' +
+              '<input required name="NIS" autocomplete="off" class="flex-1 min-w-[200px] rounded-full border-slate-300 dark:bg-dark-surface-2 px-4 text-sm font-mono" placeholder="Scan QR (alat scanner USB) atau ketik NIS / NISN">' +
               '<select name="Status" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-sm px-4"><option>Hadir</option><option>Terlambat</option><option>Izin</option><option>Sakit</option><option>Alfa</option></select>' +
               '<select name="Metode" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-sm px-4"><option>Scan QR</option><option>Scan RFID</option><option>Fingerprint</option><option>Face ID</option><option>Manual</option></select>' +
               '<button type="submit" class="btn-pill btn-emerald text-xs">Catat & Kirim WA Wali</button>' +
@@ -561,10 +628,15 @@
       f.onsubmit = async function (e) {
         e.preventDefault();
         var fd = new FormData(f);
-        var res = await API.call('presensi.catatSiswa', { NIS: fd.get('NIS'), Status: fd.get('Status'), Metode: fd.get('Metode') });
+        var kode = String(fd.get('NIS') || '').trim();
+        var res = await API.call('presensi.catatSiswa', { NIS: kode, Status: fd.get('Status'), Metode: /^SRF1\./.test(kode) ? 'Scan QR' : fd.get('Metode') });
         UI.toast(res.message, res.success ? 'success' : 'error');
-        if (res.success) { f.reset(); loadP(); }
+        f.querySelector('[name="NIS"]').value = '';
+        f.querySelector('[name="NIS"]').focus();
+        if (res.success) loadP();
       };
+      var btnCam = document.getElementById('btn-scan-kamera');
+      if (btnCam) btnCam.onclick = function () { mulaiScanKamera(function () { loadP(); }); };
     }
 
     document.getElementById('form-izin-submit').onsubmit = async function (e) {
@@ -612,50 +684,156 @@
     loadP(); loadI();
   }
 
+  /* ==========================================================================
+   * SCAN QR KARTU PELAJAR DENGAN KAMERA (BarcodeDetector / jsQR)
+   * ========================================================================== */
+  var _scan = { stream: null, timer: null, terakhir: {} };
+  function hentikanScan() {
+    if (_scan.timer) { clearInterval(_scan.timer); _scan.timer = null; }
+    if (_scan.stream) { _scan.stream.getTracks().forEach(function (t) { t.stop(); }); _scan.stream = null; }
+    var w = document.getElementById('scan-kamera-wrap');
+    if (w) { w.classList.add('hidden'); w.classList.remove('flex'); }
+  }
+  async function mulaiScanKamera(onTercatat) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { UI.toast('Kamera tidak didukung di perangkat ini.', 'error'); return; }
+    hentikanScan();
+    var wrap = document.getElementById('scan-kamera-wrap');
+    var video = document.getElementById('scan-video');
+    var log = document.getElementById('scan-log');
+    try {
+      _scan.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    } catch (e) { UI.toast('Izin kamera ditolak.', 'error'); return; }
+    wrap.classList.remove('hidden'); wrap.classList.add('flex');
+    video.srcObject = _scan.stream;
+    try { await video.play(); } catch (e) {}
+    document.getElementById('btn-scan-stop').onclick = hentikanScan;
+    var detector = null;
+    try { if ('BarcodeDetector' in global) detector = new global.BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { detector = null; }
+    var canvas = document.createElement('canvas');
+    var ctx = canvas.getContext('2d', { willReadFrequently: true });
+    var sibuk = false;
+    _scan.timer = setInterval(async function () {
+      if (!document.body.contains(video)) { hentikanScan(); return; }
+      if (sibuk || !video.videoWidth) return;
+      sibuk = true;
+      try {
+        var kode = '';
+        if (detector) {
+          var hasil = await detector.detect(video);
+          if (hasil && hasil[0]) kode = hasil[0].rawValue;
+        } else if (global.jsQR) {
+          var skala = Math.min(1, 640 / video.videoWidth);
+          canvas.width = Math.round(video.videoWidth * skala); canvas.height = Math.round(video.videoHeight * skala);
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          var q = global.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+          if (q) kode = q.data;
+        }
+        if (kode && (!_scan.terakhir[kode] || Date.now() - _scan.terakhir[kode] > 8000)) {
+          _scan.terakhir[kode] = Date.now();
+          if (navigator.vibrate) navigator.vibrate(80);
+          var res = await API.call('presensi.catatSiswa', { NIS: kode, Status: 'Hadir', Metode: 'Scan QR' });
+          var item = document.createElement('div');
+          item.className = 'px-3 py-2 rounded-xl ' + (res.success ? 'bg-mint-surface text-on-mint-surface' : 'bg-danger-bg text-danger');
+          item.textContent = new Date().toTimeString().slice(0, 8) + ' — ' + res.message;
+          log.insertBefore(item, log.firstChild);
+          while (log.children.length > 8) log.removeChild(log.lastChild);
+          if (res.success && onTercatat) onTercatat();
+        }
+      } catch (e) {}
+      sibuk = false;
+    }, 300);
+  }
+
+  var _presGuruBulan = new Date().toISOString().slice(0, 7);
   function renderPresensiGuru(body) {
+    var bisaKoreksi = Auth.hasRole(['BENDAHARA', 'KEPSEK', 'KEPALA_MADRASAH']);
+    var lihatSemua = Auth.hasRole(['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WAKA_KURIKULUM', 'BENDAHARA']);
     body.innerHTML =
-      '<div class="sirfal-card p-5 mb-5 flex flex-wrap items-center justify-between gap-4">' +
-        '<div><h2 class="font-title font-bold text-base">Presensi Guru & Staf (Geofencing GPS)</h2><p class="text-xs text-slate-500">Validasi radius lokasi madrasah secara otomatis.</p></div>' +
-        '<button type="button" id="btn-guru-checkin" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">my_location</span><span>Check-In GPS Sekarang</span></button>' +
+      '<div class="sirfal-card p-5 flex flex-wrap items-center justify-between gap-4">' +
+        '<div><h2 class="font-title font-bold text-base">Presensi Guru & Staf (GPS)</h2>' +
+          '<p class="text-xs text-slate-500 max-w-2xl">Presensi pertama hari ini = masuk, presensi kedua = pulang. Jam mengajar (JP) dihitung otomatis dari Jadwal Pelajaran Anda hari ini dan dipakai untuk Honorarium.</p></div>' +
+        '<button type="button" id="btn-guru-checkin" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">my_location</span><span>Presensi Sekarang</span></button>' +
       '</div>' +
-      '<div class="sirfal-card p-5"><div id="pres-guru-tbl">Memuat...</div></div>';
+      '<div class="sirfal-card p-5 flex flex-col gap-3">' +
+        '<div class="flex flex-wrap items-center justify-between gap-2">' +
+          '<h3 class="font-title font-bold text-base">' + (lihatSemua ? 'Riwayat Presensi Guru & Staf' : 'Riwayat Presensi Saya') + '</h3>' +
+          '<div class="flex flex-wrap items-center gap-2"><input id="pg-bulan" type="month" value="' + _presGuruBulan + '" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs">' +
+          '<button type="button" id="pg-xlsx" class="btn-pill btn-mint text-xs min-h-[36px] px-3">Excel</button></div>' +
+        '</div>' +
+        '<div id="pg-ringkas" class="text-xs text-slate-600 dark:text-slate-300"></div>' +
+        '<div id="pres-guru-tbl">Memuat...</div>' +
+      '</div>';
 
     document.getElementById('btn-guru-checkin').onclick = function () {
-      var kirim = async function (lat, lng) {
-        var res = await API.call('presensi.catatGuru', { lat: lat, lng: lng, Metode: 'Selfie GPS' });
-        UI.toast(res.message, res.success ? 'success' : 'error');
-        if (res.success) loadG();
-      };
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          function (pos) { kirim(pos.coords.latitude, pos.coords.longitude); },
-          function () { kirim(-6.2088, 106.8456); }
-        );
-      } else kirim(-6.2088, 106.8456);
+      var btn = this;
+      if (!navigator.geolocation) { UI.toast('Perangkat tidak mendukung GPS.', 'error'); return; }
+      UI.withBusy(btn, function () {
+        return new Promise(function (resolve) {
+          navigator.geolocation.getCurrentPosition(async function (pos) {
+            var res = await API.call('presensi.catatGuru', { lat: pos.coords.latitude, lng: pos.coords.longitude, Metode: 'GPS' });
+            UI.toast(res.message, res.success ? 'success' : 'error');
+            if (res.success) loadG();
+            resolve();
+          }, function () {
+            // Tanpa lokasi asli, presensi TIDAK dikirim (versi lama memakai koordinat sekolah palsu)
+            UI.toast('Aktifkan izin lokasi (GPS) di browser untuk presensi.', 'error');
+            resolve();
+          }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+        });
+      });
+    };
+
+    var rowsNow = [];
+    document.getElementById('pg-bulan').onchange = function (e) { _presGuruBulan = e.target.value; loadG(); };
+    document.getElementById('pg-xlsx').onclick = function () {
+      Exporter.exportExcel('presensi-guru-' + _presGuruBulan, 'Presensi Guru', rowsNow, [
+        { key: 'Tanggal', label: 'Tanggal' }, { key: 'GuruID', label: 'Kode Pegawai' }, { key: 'NamaGuru', label: 'Nama' },
+        { key: 'JamMasuk', label: 'Masuk' }, { key: 'JamPulang', label: 'Pulang' }, { key: 'JamMengajar', label: 'JP Mengajar' },
+        { key: 'JarakMeter', label: 'Jarak (m)' }, { key: 'Status', label: 'Status' }]);
     };
 
     function loadG() {
-      API.swr('presensi.list', { tipe: 'guru' }, function (rows) {
+      API.swr('presensi.list', { tipe: 'guru', bulan: _presGuruBulan }, function (rows) {
+        rowsNow = rows || [];
+        var totalJP = rowsNow.reduce(function (a, r) { return a + (Number(r.JamMengajar) || 0); }, 0);
+        var ring = document.getElementById('pg-ringkas');
+        if (ring) ring.innerHTML = '<span class="font-semibold">' + rowsNow.length + '</span> kehadiran • <span class="font-semibold">' + totalJP + ' JP</span> mengajar pada bulan ini';
         var el = document.getElementById('pres-guru-tbl');
-        if (el) el.innerHTML = UI.responsiveTable(rows || [], [
+        if (!el) return;
+        var cols = [
           { key: 'Tanggal', label: 'Tanggal', mono: true },
           { key: 'NamaGuru', label: 'Nama Guru / Staf', bold: true },
-          { key: 'JamMasuk', label: 'Jam Masuk', mono: true },
+          { key: 'JamMasuk', label: 'Masuk', mono: true },
+          { key: 'JamPulang', label: 'Pulang', mono: true },
+          { key: 'JamMengajar', label: 'JP Mengajar', mono: true, render: function (r) {
+            var v = UI.esc(r.JamMengajar === '' || r.JamMengajar === undefined ? 0 : r.JamMengajar);
+            return bisaKoreksi ? '<button type="button" data-jp="' + UI.esc(r.PresensiGuruID) + '" data-jpv="' + v + '" class="px-2.5 py-1 rounded-full bg-info-bg text-info text-xs font-semibold">' + v + ' JP ✎</button>' : v + ' JP';
+          } },
           { key: 'JarakMeter', label: 'Jarak (m)', mono: true },
-          { key: 'Metode', label: 'Metode' },
           { key: 'Status', label: 'Status', render: function (r) { return UI.statusBadge(r.Status); } }
-        ]);
+        ];
+        el.innerHTML = UI.responsiveTable(rowsNow, cols);
+        el.querySelectorAll('[data-jp]').forEach(function (b) {
+          b.onclick = async function () {
+            var baru = prompt('Koreksi jam mengajar (JP) untuk presensi ini:', b.getAttribute('data-jpv'));
+            if (baru === null) return;
+            var res = await API.call('presensi.ubahJam', { PresensiGuruID: b.getAttribute('data-jp'), JamMengajar: baru });
+            UI.toast(res.message, res.success ? 'success' : 'error');
+            if (res.success) loadG();
+          };
+        });
       });
     }
     loadG();
   }
 
   function renderBk(body) {
-    var canBk = Auth.hasRole(['SUPERADMIN', 'GURU_BK', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN']);
+    var canBk = Auth.hasRole(['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN']);
     body.innerHTML =
       '<div class="flex flex-col gap-5">' +
         '<div class="sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Catatan Pelanggaran & Level SP 1–3</h3><div id="bk-pel-tbl">Memuat...</div></div>' +
-        (canBk ? '<div class="sirfal-card p-5 border-l-4 border-l-light-primary"><h3 class="font-title font-bold text-base mb-1">Catatan Konseling Rahasia (Akses Terbatas)</h3><p class="text-xs text-slate-500 mb-3">Hanya terlihat oleh Kepala Madrasah, Waka Kesiswaan, dan Guru BK.</p><div id="bk-kon-tbl">Memuat...</div></div>' : '') +
+        (canBk ? '<div class="sirfal-card p-5 border-l-4 border-l-light-primary"><h3 class="font-title font-bold text-base mb-1">Catatan Konseling Rahasia (Akses Terbatas)</h3><p class="text-xs text-slate-500 mb-3">Hanya terlihat oleh Kepala Madrasah dan Waka Kesiswaan.</p><div id="bk-kon-tbl">Memuat...</div></div>' : '') +
       '</div>';
 
     API.swr('bk.list', {}, function (data) {
@@ -721,6 +899,9 @@
 
   global.AkademikViews = {
     renderAkademik: renderAkademik,
-    renderKesiswaan: renderKesiswaan
+    renderKesiswaan: renderKesiswaan,
+    renderEkskulUtama: renderEkskulUtama,
+    renderPresensiGuruUtama: renderPresensiGuruUtama,
+    tabBar: tabBar
   };
 })(window);

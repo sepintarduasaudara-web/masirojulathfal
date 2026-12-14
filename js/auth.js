@@ -1,116 +1,103 @@
 /**
  * auth.js — Autentikasi Kode Pegawai (Guru/Staf), NISN (Siswa/Wali), & Admin Darurat
- * Tanpa Google OAuth. Dilengkapi Struktur Menu Hierarki 7 Grup + Submenu Lengkap.
+ * Tanpa Google OAuth. Struktur menu v1.2: akun guru + jabatan tambahan, menu per peran.
  */
 (function (global) {
   'use strict';
 
   var ALL_ROLES = [
-    { kode: 'SUPERADMIN', nama: 'Superadmin', desc: 'Akses penuh seluruh modul, role, keamanan, backup & CMS' },
-    { kode: 'KEPSEK', nama: 'Kepala Sekolah', desc: 'Dashboard madrasah, supervisi, izin, keuangan (lihat)' },
-    { kode: 'BENDAHARA', nama: 'Bendahara', desc: 'Pembayaran, kas, settingan keuangan, laporan & BOS' },
-    { kode: 'WAKA_KURIKULUM', nama: 'Waka Kurikulum', desc: 'Jadwal, mapel, kelas, LMS, CBT, E-Raport, jurnal, bank soal' },
-    { kode: 'WAKA_KESISWAAN', nama: 'Waka Kesiswaan', desc: 'Presensi siswa/guru, izin, pelanggaran, BK, PPDB, ekskul' },
+    { kode: 'SUPERADMIN', nama: 'Superadmin', desc: 'Akses penuh seluruh modul, akun, keamanan, backup & CMS' },
+    { kode: 'KEPALA_MADRASAH', nama: 'Kepala Madrasah', desc: 'Dashboard madrasah, supervisi, master data, keuangan (lihat)' },
+    { kode: 'KEPSEK', nama: 'Kepala Sekolah', desc: 'Dashboard madrasah, supervisi, master data, keuangan (lihat)' },
+    { kode: 'BENDAHARA', nama: 'Bendahara', desc: 'Pembayaran, kas, honorarium, laporan & BOS' },
+    { kode: 'WAKA_KURIKULUM', nama: 'Waka Kurikulum', desc: 'Jadwal, LMS, CBT, E-Raport, jurnal, bank soal, perpustakaan' },
+    { kode: 'WAKA_KESISWAAN', nama: 'Waka Kesiswaan', desc: 'Presensi, izin, pelanggaran, BK, PPDB, ekskul' },
     { kode: 'PEMBINA_OSIS', nama: 'Pembina OSIS', desc: 'Publikasi, kalender kegiatan, pengumuman, galeri foto' },
     { kode: 'PEMBINA_EKSKUL', nama: 'Pembina Ekstrakurikuler', desc: 'Daftar ekskul, jurnal pertemuan, presensi & nilai ekskul' },
     { kode: 'WALI_KELAS', nama: 'Wali Kelas', desc: 'Siswa binaan, rekap presensi, izin, nilai & rapor kelas' },
-    { kode: 'GURU', nama: 'Guru', desc: 'Jurnal mengajar, input nilai, LMS, CBT, bank soal, presensi' },
-    { kode: 'SISWA', nama: 'Siswa', desc: 'Jadwal, LMS, CBT, nilai/rapor, presensi, perpustakaan, tagihan' },
-    { kode: 'ORTU', nama: 'Orang Tua / Wali Murid', desc: 'Pantau presensi, nilai/rapor, tagihan & riwayat bayar anak' },
-    { kode: 'OPERATOR', nama: 'Operator Madrasah', desc: 'Data master, PPDB, informasi landing, sistem & database' },
-    { kode: 'TATA_USAHA', nama: 'Tata Usaha', desc: 'Data siswa/guru, PPDB, administrasi surat & keuangan' },
-    { kode: 'GURU_BK', nama: 'Guru BK', desc: 'Konseling rahasia, poin pelanggaran & SP 1-3' },
-    { kode: 'PENGAWAS_UJIAN', nama: 'Pengawas Ujian', desc: 'CBT & ujian online, bank soal & token ujian' },
-    { kode: 'PERPUSTAKAAN', nama: 'Petugas Perpustakaan', desc: 'Katalog buku & peminjaman perpustakaan' }
+    { kode: 'GURU', nama: 'Guru', desc: 'Jadwal, jurnal mengajar, nilai, LMS, CBT, presensi, honorarium' },
+    { kode: 'SISWA', nama: 'Siswa', desc: 'Jadwal, LMS, CBT, nilai/rapor, presensi, tagihan' },
+    { kode: 'ORTU', nama: 'Orang Tua / Wali Murid', desc: 'Pantau presensi, nilai/rapor, tagihan & riwayat bayar anak' }
   ];
 
-  // Struktur Menu Utama persis sesuai instruksi user (7 Menu Induk + Submenu di bawahnya)
+  // Semua akun guru & staf (akun GURU + jabatan tambahannya)
+  var GURU = ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'BENDAHARA', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN', 'PEMBINA_OSIS', 'PEMBINA_EKSKUL', 'WALI_KELAS', 'GURU'];
+  var PIMPINAN = ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH'];
+
+  /*
+   * Struktur menu v1.2:
+   * - Master Data hanya Superadmin & Kepala Madrasah (tidak untuk Wali Kelas / Waka)
+   * - Ekstrakurikuler, Presensi Guru & Staf, dan PPDB menjadi menu utama
+   * - Akun guru: Akademik, Kesiswaan, Informasi, Keuangan (Honorarium & Honorarium Kegiatan)
+   */
   var MENU_TREE = [
+    { id: 'dashboard', label: 'Menu Utama', icon: 'home', roles: '*', single: true,
+      submenus: [{ id: 'dashboard', label: 'Dashboard', icon: 'dashboard', roles: '*' }] },
     {
-      id: 'dashboard',
-      label: 'Menu Utama',
-      icon: 'home',
-      roles: '*',
-      submenus: [
-        { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', roles: '*' }
-      ]
-    },
-    {
-      id: 'master',
-      label: 'Master Data',
-      icon: 'groups',
-      roles: ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'OPERATOR', 'TATA_USAHA', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN', 'WALI_KELAS'],
+      id: 'master', label: 'Master Data', icon: 'groups', roles: PIMPINAN,
       submenus: [
         { id: 'siswa', label: 'Data Siswa & Kartu Pelajar', icon: 'badge', roles: '*' },
-        { id: 'guru', label: 'Guru & Staf', icon: 'person_apron', roles: ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'OPERATOR', 'TATA_USAHA', 'WAKA_KURIKULUM'] },
+        { id: 'guru', label: 'Data Guru & Staf', icon: 'person_apron', roles: '*' },
         { id: 'kelas', label: 'Kelas', icon: 'meeting_room', roles: '*' },
         { id: 'mapel', label: 'Mata Pelajaran', icon: 'menu_book', roles: '*' },
-        { id: 'jadwal', label: 'Jadwal Pelajaran', icon: 'calendar_clock', roles: '*' }
+        { id: 'jadwal', label: 'Jadwal Pelajaran', icon: 'calendar_clock', roles: '*' },
+        { id: 'reset', label: 'Reset Akun', icon: 'lock_reset', roles: ['SUPERADMIN'] }
       ]
     },
     {
-      id: 'akademik',
-      label: 'Akademik',
-      icon: 'school',
-      roles: ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA', 'ORTU', 'PENGAWAS_UJIAN', 'PERPUSTAKAAN', 'PEMBINA_EKSKUL', 'WAKA_KESISWAAN'],
+      id: 'akademik', label: 'Akademik', icon: 'school', roles: GURU.concat(['SISWA', 'ORTU']),
       submenus: [
-        { id: 'jurnal', label: 'Jurnal Mengajar', icon: 'edit_note', roles: ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU'] },
-        { id: 'lms', label: 'LMS Materi & Tugas', icon: 'laptop_chromebook', roles: ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA', 'ORTU'] },
-        { id: 'cbt', label: 'CBT & Ujian Online', icon: 'quiz', roles: ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'GURU', 'SISWA', 'PENGAWAS_UJIAN'] },
-        { id: 'nilai', label: 'Nilai & Raport', icon: 'grade', roles: ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA', 'ORTU'] },
-        { id: 'ekskul', label: 'Daftar Ekstrakurikuler', icon: 'sports_soccer', roles: ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'PEMBINA_EKSKUL', 'PEMBINA_OSIS', 'WALI_KELAS', 'SISWA', 'ORTU'] },
-        { id: 'bank_soal', label: 'Bank Soal', icon: 'library_books', roles: ['SUPERADMIN', 'WAKA_KURIKULUM', 'GURU', 'PENGAWAS_UJIAN'] },
-        { id: 'perpustakaan', label: 'Perpustakaan', icon: 'local_library', roles: ['SUPERADMIN', 'PERPUSTAKAAN', 'TATA_USAHA', 'GURU', 'SISWA'] }
+        { id: 'jadwal', label: 'Jadwal Pelajaran', icon: 'calendar_month', roles: GURU.concat(['SISWA', 'ORTU']) },
+        { id: 'jurnal', label: 'Jurnal Mengajar', icon: 'edit_note', roles: ['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU'] },
+        { id: 'lms', label: 'LMS Materi & Tugas', icon: 'laptop_chromebook', roles: ['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA', 'ORTU'] },
+        { id: 'cbt', label: 'CBT & Ujian Online', icon: 'quiz', roles: ['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA'] },
+        { id: 'nilai', label: 'Nilai & Raport', icon: 'grade', roles: ['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA', 'ORTU'] },
+        { id: 'bank_soal', label: 'Bank Soal', icon: 'library_books', roles: ['WAKA_KURIKULUM', 'WALI_KELAS', 'GURU'] },
+        { id: 'perpustakaan', label: 'Perpustakaan', icon: 'local_library', roles: ['WAKA_KURIKULUM', 'GURU', 'SISWA'] }
+      ]
+    },
+    { id: 'ekskul', label: 'Ekstrakurikuler', icon: 'sports_soccer', roles: GURU.concat(['SISWA', 'ORTU']), single: true,
+      submenus: [{ id: 'daftar', label: 'Daftar Ekstrakurikuler', icon: 'sports_soccer', roles: '*' }] },
+    { id: 'presensi_guru', label: 'Presensi Guru & Staf', icon: 'my_location', roles: GURU, single: true,
+      submenus: [{ id: 'presensi', label: 'Presensi Guru & Staf', icon: 'my_location', roles: '*' }] },
+    { id: 'ppdb', label: 'PPDB', icon: 'how_to_reg', roles: ['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN'], single: true,
+      submenus: [{ id: 'pendaftar', label: 'PPDB', icon: 'how_to_reg', roles: '*' }] },
+    {
+      id: 'kesiswaan', label: 'Kesiswaan', icon: 'fact_check', roles: GURU.concat(['SISWA', 'ORTU']),
+      submenus: [
+        { id: 'presensi_siswa', label: 'Presensi Siswa', icon: 'qr_code_scanner', roles: GURU.concat(['SISWA', 'ORTU']) },
+        { id: 'bk', label: 'BK & Pelanggaran', icon: 'psychology', roles: ['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS', 'GURU', 'SISWA', 'ORTU'] },
+        { id: 'rekap_absensi', label: 'Rekapitulasi Absensi', icon: 'summarize', roles: ['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS'] }
       ]
     },
     {
-      id: 'kesiswaan',
-      label: 'Kesiswaan',
-      icon: 'fact_check',
-      roles: ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS', 'GURU', 'GURU_BK', 'OPERATOR', 'TATA_USAHA', 'SISWA', 'ORTU'],
+      id: 'keuangan', label: 'Keuangan', icon: 'account_balance_wallet', roles: GURU.concat(['SISWA', 'ORTU']),
       submenus: [
-        { id: 'presensi_siswa', label: 'Presensi Siswa', icon: 'qr_code_scanner', roles: ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS', 'GURU', 'OPERATOR', 'TATA_USAHA', 'SISWA', 'ORTU'] },
-        { id: 'presensi_guru', label: 'Presensi Guru & Staf', icon: 'my_location', roles: ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS', 'GURU', 'OPERATOR', 'TATA_USAHA'] },
-        { id: 'bk', label: 'BK & Pelanggaran', icon: 'psychology', roles: ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'GURU_BK', 'WALI_KELAS', 'SISWA', 'ORTU'] },
-        { id: 'ppdb', label: 'PPDB', icon: 'how_to_reg', roles: ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'OPERATOR', 'TATA_USAHA', 'WAKA_KESISWAAN'] },
-        { id: 'rekap_absensi', label: 'Rekapitulasi Absensi Siswa & Guru', icon: 'summarize', roles: ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS', 'OPERATOR', 'TATA_USAHA'] }
+        { id: 'pembayaran', label: 'Pembayaran', icon: 'payments', roles: ['BENDAHARA', 'KEPSEK', 'KEPALA_MADRASAH', 'SISWA', 'ORTU'] },
+        { id: 'kas', label: 'Kas', icon: 'account_balance', roles: ['BENDAHARA', 'KEPSEK', 'KEPALA_MADRASAH'] },
+        { id: 'setting', label: 'Settingan Keuangan', icon: 'tune', roles: ['BENDAHARA'] },
+        { id: 'laporan', label: 'Laporan', icon: 'bar_chart', roles: ['BENDAHARA', 'KEPSEK', 'KEPALA_MADRASAH'] },
+        { id: 'honor', label: 'Honorarium', icon: 'request_quote', roles: GURU },
+        { id: 'honor_kegiatan', label: 'Honorarium Kegiatan', icon: 'volunteer_activism', roles: GURU }
       ]
     },
     {
-      id: 'keuangan',
-      label: 'Keuangan',
-      icon: 'account_balance_wallet',
-      roles: ['SUPERADMIN', 'BENDAHARA', 'KEPSEK', 'KEPALA_MADRASAH', 'TATA_USAHA', 'SISWA', 'ORTU'],
+      id: 'informasi', label: 'Informasi', icon: 'campaign', roles: GURU,
       submenus: [
-        { id: 'pembayaran', label: 'Pembayaran', icon: 'payments', roles: '*' },
-        { id: 'kas', label: 'Kas', icon: 'account_balance', roles: ['SUPERADMIN', 'BENDAHARA', 'KEPSEK', 'KEPALA_MADRASAH', 'TATA_USAHA'] },
-        { id: 'setting', label: 'Settingan Keuangan', icon: 'tune', roles: ['SUPERADMIN', 'BENDAHARA'] },
-        { id: 'laporan', label: 'Laporan', icon: 'bar_chart', roles: ['SUPERADMIN', 'BENDAHARA', 'KEPSEK', 'KEPALA_MADRASAH', 'TATA_USAHA'] }
+        { id: 'pengumuman', label: 'Pengumuman Sekolah', icon: 'campaign', roles: GURU },
+        { id: 'kalender', label: 'Kalender Kegiatan', icon: 'event', roles: GURU },
+        { id: 'publikasi', label: 'Publikasi', icon: 'newspaper', roles: ['KEPSEK', 'KEPALA_MADRASAH', 'PEMBINA_OSIS', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN'] },
+        { id: 'galeri', label: 'Galeri Foto', icon: 'photo_library', roles: ['KEPSEK', 'KEPALA_MADRASAH', 'PEMBINA_OSIS'] },
+        { id: 'landing', label: 'Pengaturan Landing Page', icon: 'web', roles: ['SUPERADMIN'] }
       ]
     },
     {
-      id: 'informasi',
-      label: 'Informasi',
-      icon: 'campaign',
-      roles: ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'OPERATOR', 'TATA_USAHA', 'PEMBINA_OSIS', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN'],
+      id: 'sistem', label: 'Sistem & Keamanan', icon: 'security', roles: PIMPINAN,
       submenus: [
-        { id: 'publikasi', label: 'Publikasi', icon: 'newspaper', roles: '*' },
-        { id: 'kalender', label: 'Kalender Kegiatan', icon: 'event', roles: '*' },
-        { id: 'pengumuman', label: 'Pengumuman Sekolah', icon: 'campaign', roles: '*' },
-        { id: 'galeri', label: 'Galeri Foto', icon: 'photo_library', roles: '*' },
-        { id: 'landing', label: 'Pengaturan Landing Page', icon: 'web', roles: ['SUPERADMIN', 'OPERATOR'] }
-      ]
-    },
-    {
-      id: 'sistem',
-      label: 'Sistem & Keamanan',
-      icon: 'security',
-      roles: ['SUPERADMIN', 'OPERATOR', 'KEPSEK', 'KEPALA_MADRASAH'],
-      submenus: [
-        { id: 'rbac', label: 'Peran & Hak Akses', icon: 'admin_panel_settings', roles: ['SUPERADMIN', 'OPERATOR', 'KEPSEK', 'KEPALA_MADRASAH'] },
-        { id: 'whatsapp', label: 'WhatsApp Gateway', icon: 'chat', roles: ['SUPERADMIN', 'OPERATOR'] },
-        { id: 'modul', label: 'Manajemen Modul Fitur', icon: 'extension', roles: ['SUPERADMIN', 'OPERATOR'] },
-        { id: 'database', label: 'Database & Backup', icon: 'storage', roles: ['SUPERADMIN', 'OPERATOR', 'KEPSEK', 'KEPALA_MADRASAH'] }
+        { id: 'rbac', label: 'Peran & Hak Akses', icon: 'admin_panel_settings', roles: PIMPINAN },
+        { id: 'whatsapp', label: 'WhatsApp Gateway', icon: 'chat', roles: ['SUPERADMIN'] },
+        { id: 'modul', label: 'Manajemen Modul Fitur', icon: 'extension', roles: ['SUPERADMIN'] },
+        { id: 'database', label: 'Database & Backup', icon: 'storage', roles: PIMPINAN }
       ]
     }
   ];
@@ -126,6 +113,27 @@
       var subs = g.submenus.filter(function (s) { return canAccess(s.roles, roleKode); });
       return Object.assign({}, g, { submenus: subs });
     }).filter(function (g) { return g.submenus.length > 0; });
+  }
+
+  /** Submenu (tab) sebuah grup yang boleh dilihat peran aktif */
+  function subTabs(groupId) {
+    var u = API.getStoredUser() || {};
+    var g = getMenuTreeForRole(u.role).filter(function (x) { return x.id === groupId; })[0];
+    return g ? g.submenus : [];
+  }
+
+  /** Peran yang boleh dipilih akun ini (akun guru + jabatan tambahan; Superadmin: semua) */
+  function switchableRoles() {
+    var u = API.getStoredUser() || {};
+    if (API.isDemoMode() || u.darurat) return ALL_ROLES;
+    var list = Array.isArray(u.roles) ? u.roles : [];
+    if (list.indexOf('SUPERADMIN') > -1) return ALL_ROLES;
+    return ALL_ROLES.filter(function (r) { return list.indexOf(r.kode) > -1; });
+  }
+
+  function namaPeran(kode) {
+    var r = ALL_ROLES.filter(function (x) { return x.kode === kode; })[0];
+    return r ? r.nama : kode;
   }
 
   function hasRole(allowed) {
@@ -170,7 +178,11 @@
   global.Auth = {
     ALL_ROLES: ALL_ROLES,
     MENU_TREE: MENU_TREE,
+    GURU_ROLES: GURU,
     getMenuTreeForRole: getMenuTreeForRole,
+    subTabs: subTabs,
+    switchableRoles: switchableRoles,
+    namaPeran: namaPeran,
     hasRole: hasRole,
     loginByCredential: loginByCredential,
     activateAccount: activateAccount,

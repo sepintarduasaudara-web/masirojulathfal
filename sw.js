@@ -1,5 +1,5 @@
 // Naikkan versi ini SETIAP kali file frontend diubah agar HP pengguna mengambil versi baru
-const CACHE_NAME = 'sim-sirfal-shell-v1.1.0';
+const CACHE_NAME = 'sim-sirfal-shell-v1.2.0';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -9,7 +9,18 @@ const SHELL_ASSETS = [
   './js/charts.js',
   './js/export.js',
   './js/auth.js',
-  './js/app.js'
+  './js/app.js',
+  './js/views/public.js',
+  './js/views/dashboard.js',
+  './js/views/master.js',
+  './js/views/kartu.js',
+  './js/views/akademik.js',
+  './js/views/keuangan.js',
+  './js/views/honor.js',
+  './js/views/admin.js',
+  './img/logo.png',
+  './img/favicon.png',
+  './img/icon-192.png'
 ];
 
 self.addEventListener('install', (e) => {
@@ -24,16 +35,19 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || e.request.url.includes('script.google.com')) return;
-  e.respondWith(
-    caches.match(e.request).then((cached) => {
-      const net = fetch(e.request).then((res) => {
-        if (res && res.status === 200) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(e.request, clone));
-        }
-        return res;
-      }).catch(() => cached);
-      return cached || net;
-    })
-  );
+  const url = new URL(e.request.url);
+  const simpan = (res) => {
+    if (res && res.status === 200) {
+      const clone = res.clone();
+      caches.open(CACHE_NAME).then((c) => c.put(e.request, clone));
+    }
+    return res;
+  };
+  if (url.origin === self.location.origin) {
+    // File aplikasi: utamakan versi terbaru dari jaringan, pakai cache hanya saat offline
+    e.respondWith(fetch(e.request).then(simpan).catch(() => caches.match(e.request)));
+    return;
+  }
+  // Library CDN & font: cache dulu (jarang berubah)
+  e.respondWith(caches.match(e.request).then((cached) => cached || fetch(e.request).then(simpan)));
 });
