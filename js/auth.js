@@ -56,7 +56,7 @@
         { id: 'lms', label: 'LMS Materi & Tugas', icon: 'laptop_chromebook', roles: ['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA', 'ORTU'] },
         { id: 'cbt', label: 'CBT & Ujian Online', icon: 'quiz', roles: ['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA'] },
         { id: 'nilai', label: 'Nilai & Raport', icon: 'grade', roles: ['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA', 'ORTU'] },
-        { id: 'bank_soal', label: 'Bank Soal', icon: 'library_books', roles: ['WAKA_KURIKULUM', 'WALI_KELAS', 'GURU'] },
+        { id: 'bank_soal', label: 'Bank Soal', icon: 'library_books', roles: ['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU'] },
         { id: 'perpustakaan', label: 'Perpustakaan', icon: 'local_library', roles: ['WAKA_KURIKULUM', 'GURU', 'SISWA'] }
       ]
     },

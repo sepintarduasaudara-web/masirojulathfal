@@ -54,8 +54,14 @@
     } catch (e) { return null; }
   }
 
+  // v1.4: daftar baca diperluas. Aksi baca yang dulu dianggap "tulis" ikut menghapus seluruh
+  // cache layar setiap kali dibuka, sehingga semua halaman terasa lambat.
+  var AKSI_BACA_TAMBAHAN = /^(berkas\.lihat|kartu\.(setting|data)|akun\.superList|jadwal\.saya|honor\.(setting|rekap|potonganList|kegiatanList)|presensi\.guruInfo|cbt\.soal|soal\.(opsi|paketList|list)|ekskul\.(data|sesiList|sesiToken|presensiSesi|rekap)|finance\.(\w+List|laporan)|bos\.data|system\.(rolesList|secretsList|auditList|backupJson)|migrasi\.scan)$/;
+  // Dibaca langsung tanpa disimpan di cache (data besar / berubah tiap detik)
+  var AKSI_TANPA_CACHE = /^(berkas\.lihat|ekskul\.sesiToken|kartu\.data|presensi\.guruInfo|system\.backupJson|migrasi\.scan|cbt\.soal)$/;
   function isReadAction(action) {
-    return /^(app\.boot|dashboard\.|public\.|auth\.config|auth\.me|kwitansi\.|.*\.list|.*\.mine|.*\.pending|.*\.history|.*\.eligible|.*\.summary|.*\.preview|.*\.receipt|.*\.track)/i.test(action);
+    return AKSI_BACA_TAMBAHAN.test(action) ||
+      /^(app\.boot|dashboard\.|public\.|auth\.config|auth\.me|kwitansi\.|.*\.list|.*\.mine|.*\.pending|.*\.history|.*\.eligible|.*\.summary|.*\.preview|.*\.receipt|.*\.track)/i.test(action);
   }
 
   // Kunci cache memuat identitas user (bukan hanya peran) agar di HP bersama
@@ -162,11 +168,13 @@
     var isRead = isReadAction(action);
 
     if (!isRead) {
+      // v1.4: cache layar TIDAK dihapus setelah simpan. Tampilan langsung memakai data
+      // terakhir lalu otomatis diperbarui dari server (stale-while-revalidate), jadi
+      // tidak ada lagi layar "Memuat..." setelah setiap simpan.
       _writeEpoch++;
-      var writeRes = await rawPost(action, data);
-      if (writeRes && writeRes.success) invalidateAllSwr();
-      return writeRes;
+      return rawPost(action, data);
     }
+    if (AKSI_TANPA_CACHE.test(action)) return rawPost(action, data);
 
     var k = _writeEpoch + '|' + cacheKey(action, data);
     if (_inflight[k] && !opts.force) return _inflight[k];

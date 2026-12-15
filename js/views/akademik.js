@@ -10,14 +10,11 @@
    * 1. AKADEMIK (7 SUBMENU SESUAI STRUKTUR MENU BARU)
    * ========================================================================== */
   /** Bar submenu sesuai peran aktif (diambil dari struktur menu di auth.js) */
-  function tabBar(groupId, tabs, active) {
-    if (tabs.length < 2) return '';
-    return '<div class="flex flex-wrap gap-1.5 p-1 rounded-2xl sm:rounded-full bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10">' +
-      tabs.map(function (t) {
-        return '<a href="#app/' + groupId + '/' + t.id + '" class="px-3.5 py-2 rounded-full text-xs font-semibold ' + (active === t.id ? 'bg-light-primary text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-light-surface-low') + '">' + UI.esc(t.label) + '</a>';
-      }).join('') +
-    '</div>';
-  }
+  /**
+   * v1.4: navigasi pill submenu dihapus — submenu dipilih dari menu samping
+   * (atau laci menu di ponsel). Fungsi tetap ada agar pemanggil lama aman.
+   */
+  function tabBar() { return ''; }
 
   function renderAkademik(container, subTab) {
     var tabs = Auth.subTabs('akademik');
@@ -34,9 +31,9 @@
     if (active === 'jadwal') renderJadwalSaya(body);
     else if (active === 'jurnal') renderJurnal(body);
     else if (active === 'lms') renderLms(body);
-    else if (active === 'cbt') renderCbt(body);
+    else if (active === 'cbt') BankSoalView.renderCbt(body);
     else if (active === 'nilai') renderNilai(body);
-    else if (active === 'bank_soal') renderBankSoal(body);
+    else if (active === 'bank_soal') BankSoalView.renderBankSoal(body);
     else renderPerpustakaan(body);
   }
 
@@ -217,56 +214,7 @@
     }
   }
 
-  function renderCbt(body) {
-    var canAdd = Auth.hasRole(['SUPERADMIN', 'WAKA_KURIKULUM', 'GURU', 'WALI_KELAS']);
-    body.innerHTML =
-      '<div class="sirfal-card p-5 flex flex-col gap-4">' +
-        '<div class="flex flex-wrap items-center justify-between gap-2"><div><h2 class="font-title font-bold text-lg">CBT & Ujian Online</h2><p class="text-xs text-slate-500">Terintegrasi otomatis dengan syarat bebas tunggakan SPP.</p></div>' +
-        (canAdd ? '<button type="button" id="btn-cbt-add" class="btn-pill btn-primary text-xs">Jadwalkan Ujian CBT</button>' : '') + '</div>' +
-        '<div id="cbt-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">Memuat...</div>' +
-      '</div>';
 
-    function loadC() {
-      API.swr('cbt.list', {}, function (rows) {
-        var el = document.getElementById('cbt-list');
-        if (!el) return;
-        el.innerHTML = (rows || []).map(function (c) {
-          return '<article class="p-4 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 border border-slate-200/60 dark:border-white/10 flex flex-col gap-2">' +
-            '<div class="flex items-center justify-between"><span class="font-mono text-xs font-bold px-2.5 py-1 rounded-full bg-mint-surface text-on-mint-surface">Token: ' + UI.esc(c.TokenUjian) + '</span><span class="text-xs text-slate-500">' + (c.DurasiMenit || 90) + ' menit</span></div>' +
-            '<h3 class="font-bold text-base">' + UI.esc(c.Judul) + '</h3>' +
-            '<p class="text-xs text-slate-500">' + UI.esc(c.NamaMapel || '') + ' • Tanggal: ' + UI.esc(c.TanggalMulai || '-') + '</p>' +
-            (c.eligibleKartuUjian === false
-              ? '<p class="text-xs font-semibold text-danger">Kartu ujian tertahan: masih ada tagihan jatuh tempo belum lunas.</p>'
-              : '<p class="text-xs font-semibold text-emerald-accent">Syarat administrasi terpenuhi — Siap mengikuti ujian.</p>') +
-          '</article>';
-        }).join('');
-      });
-    }
-    loadC();
-
-    var addBtn = document.getElementById('btn-cbt-add');
-    if (addBtn) {
-      addBtn.onclick = function () {
-        UI.openModal('Buat Jadwal Ujian CBT',
-          '<form id="form-cbt-save" class="flex flex-col gap-3">' +
-            '<input required name="Judul" placeholder="Judul Ujian (mis. PAS Matematika VIII)" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<input required name="NamaMapel" placeholder="Mata Pelajaran" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<input type="date" name="TanggalMulai" value="' + new Date().toISOString().slice(0, 10) + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<input type="number" name="DurasiMenit" value="90" placeholder="Durasi (menit)" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<select name="SyaratBebasTunggakan" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option value="Ya">Wajib Bebas Tunggakan SPP</option><option value="Tidak">Bebas Tanpa Syarat</option></select>' +
-            '<div class="flex justify-end gap-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-primary text-xs">Simpan Ujian</button></div>' +
-          '</form>'
-        );
-        document.getElementById('form-cbt-save').onsubmit = async function (e) {
-          e.preventDefault();
-          var row = {}; new FormData(e.target).forEach(function (v, k) { row[k] = v; });
-          var res = await API.call('cbt.save', { row: row });
-          UI.toast(res.message, res.success ? 'success' : 'error');
-          if (res.success) { UI.closeModal(); loadC(); }
-        };
-      };
-    }
-  }
 
   function renderNilai(body) {
     var canEdit = Auth.hasRole(['SUPERADMIN', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU']);
@@ -414,62 +362,7 @@
     loadE();
   }
 
-  function renderBankSoal(body) {
-    body.innerHTML =
-      '<div class="sirfal-card p-5 flex flex-col gap-4">' +
-        '<div class="flex flex-wrap items-center justify-between gap-2"><div><h2 class="font-title font-bold text-lg">Bank Soal CBT & Ujian</h2><p class="text-xs text-slate-500">Koleksi butir soal per mata pelajaran dan tingkat kelas.</p></div>' +
-        '<button type="button" id="btn-soal-add" class="btn-pill btn-primary text-xs">Tambah Soal Baru</button></div>' +
-        '<div id="bank-soal-tbl">Memuat...</div>' +
-      '</div>';
 
-    function loadS() {
-      API.swr('cbt.bankList', {}, function (rows) {
-        var el = document.getElementById('bank-soal-tbl');
-        if (!el) return;
-        el.innerHTML = UI.responsiveTable(rows || [], [
-          { key: 'NamaMapel', label: 'Mapel', bold: true },
-          { key: 'Tingkat', label: 'Kelas' },
-          { key: 'Pertanyaan', label: 'Pertanyaan' },
-          { key: 'KunciJawaban', label: 'Kunci', mono: true },
-          { key: 'Bobot', label: 'Bobot', mono: true },
-          { key: '_act', label: 'Aksi', render: function (r) {
-            return '<button type="button" data-del-soal="' + r.SoalID + '" class="px-2.5 py-1 rounded-full bg-danger-bg text-danger text-xs font-semibold">Hapus</button>';
-          }}
-        ]);
-        el.querySelectorAll('[data-del-soal]').forEach(function (b) {
-          b.onclick = async function () {
-            var res = await API.call('cbt.bankDelete', { SoalID: b.getAttribute('data-del-soal') });
-            UI.toast(res.message, res.success ? 'success' : 'error'); loadS();
-          };
-        });
-      });
-    }
-    loadS();
-
-    document.getElementById('btn-soal-add').onclick = function () {
-      UI.openModal('Tambah Butir Soal ke Bank Soal',
-        '<form id="form-soal-save" class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
-          '<input required name="NamaMapel" placeholder="Mata Pelajaran *" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-          '<input name="Tingkat" value="8" placeholder="Tingkat Kelas (7/8/9)" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-          '<textarea required name="Pertanyaan" rows="2" placeholder="Teks pertanyaan *" class="sm:col-span-2 rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></textarea>' +
-          '<input name="OpsiA" placeholder="Pilihan A" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-          '<input name="OpsiB" placeholder="Pilihan B" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-          '<input name="OpsiC" placeholder="Pilihan C" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-          '<input name="OpsiD" placeholder="Pilihan D" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-          '<select name="KunciJawaban" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option>A</option><option>B</option><option>C</option><option>D</option></select>' +
-          '<input type="number" name="Bobot" value="10" placeholder="Bobot" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-          '<div class="sm:col-span-2 flex justify-end gap-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-primary text-xs">Simpan Soal</button></div>' +
-        '</form>'
-      );
-      document.getElementById('form-soal-save').onsubmit = async function (e) {
-        e.preventDefault();
-        var row = {}; new FormData(e.target).forEach(function (v, k) { row[k] = v; });
-        var res = await API.call('cbt.bankSave', { row: row });
-        UI.toast(res.message, res.success ? 'success' : 'error');
-        if (res.success) { UI.closeModal(); loadS(); }
-      };
-    };
-  }
 
   function renderPerpustakaan(body) {
     var canManage = Auth.hasRole(['SUPERADMIN', 'WAKA_KURIKULUM']);

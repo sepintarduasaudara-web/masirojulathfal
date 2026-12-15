@@ -1,8 +1,8 @@
 /**
  * master.js — Master Data MAS Sirojul Athfal (Superadmin & Kepala Madrasah)
- * - Data Siswa & Kartu Pelajar: NIK, Tempat/Tanggal Lahir, Aktif/Nonaktif, foto profil,
+ * - Data Siswa & Kartu Pelajar: Tempat, Tanggal Lahir (satu kolom), Aktif/Nonaktif, foto profil,
  *   desain kartu depan & belakang, cetak kartu JPG ber-QR presensi
- * - Data Guru & Staf: NIK, mapel dari submenu Mata Pelajaran, Akun Guru + Jabatan Tambahan,
+ * - Data Guru & Staf: Tempat, Tanggal Lahir, mapel dari submenu Mata Pelajaran, Akun Guru + Jabatan Tambahan,
  *   Aktif/Nonaktif, foto profil
  * - Kelas: wali kelas dari Data Guru & Staf, jumlah siswa otomatis dari Data Siswa
  * - Mata Pelajaran (KKM/KKTP), Jadwal Pelajaran, Tahun Akademik
@@ -15,6 +15,42 @@
 
   var _search = '';
   var _rows = [];
+  var _entitasAktif = '';
+  var _guruTerbaru = null, _kelasTerbaru = null;
+
+  /** Muat ulang data boot (guru, kelas, mapel) di latar agar semua form memakai data terbaru */
+  function segarkanBoot() {
+    API.call('app.boot', {}, { force: true }).then(function (r) {
+      if (r && r.success && r.data) { global.App.bootData = r.data; }
+    }).catch(function () {});
+  }
+
+  /** Perbarui tabel dari server di latar (setelah simpan/hapus) tanpa layar "Memuat" */
+  function segarkanDaftar(activeDef, canEdit, container) {
+    var id = activeDef.id;
+    API.call('master.list', { entity: id }, { force: true }).then(function (r) {
+      if (r && r.success && Array.isArray(r.data) && _entitasAktif === id) {
+        _rows = r.data;
+        if (document.getElementById('master-table-wrap')) paintTable(activeDef, canEdit, container);
+      }
+    }).catch(function () {});
+  }
+
+  /** Form kelas memakai daftar guru & kelas paling baru (wali kelas tersinkron Data Guru & Staf) */
+  function bukaForm(activeDef, existing, onSaved) {
+    if (activeDef.id !== 'kelas') { openFormModal(activeDef, existing, onSaved); return; }
+    UI.openModal('Kelas', '<p class="text-sm text-slate-500 py-8 text-center">Memuat daftar guru & staf terbaru...</p>');
+    Promise.all([
+      API.call('master.list', { entity: 'guru' }, { force: true }),
+      API.call('master.list', { entity: 'kelas' }, { force: true })
+    ]).then(function (hasil) {
+      _guruTerbaru = hasil[0] && hasil[0].success ? hasil[0].data : null;
+      _kelasTerbaru = hasil[1] && hasil[1].success ? hasil[1].data : null;
+      if (_guruTerbaru && global.App.bootData) global.App.bootData.guru = _guruTerbaru;
+      UI.closeModal();
+      openFormModal(activeDef, existing, onSaved);
+    }, function () { UI.closeModal(); openFormModal(activeDef, existing, onSaved); });
+  }
   var _modeSiswa = 'data';   // data | desain | cetak
   var _filterKelas = '';
   var _filterStatus = '';
@@ -44,21 +80,27 @@
       : '<span class="w-9 h-9 rounded-full bg-slate-100 dark:bg-dark-surface-3 text-slate-400 flex items-center justify-center" title="Belum ada foto"><span class="material-symbols-outlined text-base">person</span></span>';
   }
 
+  /** Tempat & tanggal lahir digabung satu kolom: "Bogor, 17 Januari 2010" */
+  function ttl(r) {
+    var BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    var m = String(r.TanggalLahir || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    var t = String(r.TempatLahir || '').trim(), d = m ? parseInt(m[3], 10) + ' ' + BLN[parseInt(m[2], 10) - 1] + ' ' + m[1] : String(r.TanggalLahir || '');
+    return t && d ? t + ', ' + d : (t || d || '-');
+  }
+
   var TABS = [
     {
       id: 'siswa',
       label: 'Data Siswa & Kartu Pelajar',
       pk: 'SiswaID',
-      templateSample: { NIS: '20260101', NISN: '0130001112', NIK: '3201010101100099', NamaLengkap: 'Contoh Siswa Baru', JenisKelamin: 'L', TempatLahir: 'Bogor', TanggalLahir: '2010-01-17', KelasID: 'KLS-0001', NoWAWali: '081234567890', NamaWali: 'Nama Orang Tua', EmailWali: '', Alamat: 'Cinagara, Caringin', TarifSPP: 350000, Status: 'Aktif' },
+      templateSample: { NIS: '20260101', NISN: '0130001112', NamaLengkap: 'Contoh Siswa Baru', JenisKelamin: 'L', TempatLahir: 'Bogor', TanggalLahir: '2010-01-17', KelasID: 'KLS-0001', NoWAWali: '081234567890', NamaWali: 'Nama Orang Tua', EmailWali: '', Alamat: 'Cinagara, Caringin', TarifSPP: 350000, Status: 'Aktif' },
       cols: [
         { key: 'FotoDriveID', label: 'Foto', render: kolomFoto, noExport: true },
         { key: 'NIS', label: 'NIS', mono: true },
         { key: 'NISN', label: 'NISN', mono: true },
-        { key: 'NIK', label: 'NIK', mono: true },
         { key: 'NamaLengkap', label: 'Nama Lengkap', bold: true },
         { key: 'JenisKelamin', label: 'L/P' },
-        { key: 'TempatLahir', label: 'Tempat Lahir' },
-        { key: 'TanggalLahir', label: 'Tanggal Lahir', render: function (r) { return UI.esc(tglIndo(r.TanggalLahir)); } },
+        { key: 'TTL', label: 'Tempat, Tanggal Lahir', exportValue: ttl, render: function (r) { return '<span class="whitespace-nowrap">' + UI.esc(ttl(r)) + '</span>'; } },
         { key: 'NamaKelas', label: 'Kelas' },
         { key: 'NoWAWali', label: 'WA Wali', mono: true },
         { key: 'Status', label: 'Status', render: badgeStatus }
@@ -68,12 +110,12 @@
       id: 'guru',
       label: 'Data Guru & Staf',
       pk: 'GuruID',
-      templateSample: { GuruID: '', NIK: '3201010101900001', NUPTK: '', NamaLengkap: 'Ustadz Contoh, S.Pd.', JabatanTambahan: 'WALI_KELAS', MapelAmpu: 'Matematika', NoWA: '081234567891', Email: 'guru@sirojulathfal.sch.id', Status: 'Aktif' },
+      templateSample: { GuruID: '', NUPTK: '', NamaLengkap: 'Ustadz Contoh, S.Pd.', TempatLahir: 'Bogor', TanggalLahir: '1990-05-12', JabatanTambahan: 'WALI_KELAS', MapelAmpu: 'Matematika', NoWA: '081234567891', Email: 'guru@sirojulathfal.sch.id', Status: 'Aktif' },
       cols: [
         { key: 'FotoDriveID', label: 'Foto', render: kolomFoto, noExport: true },
         { key: 'GuruID', label: 'Kode Pegawai', mono: true },
-        { key: 'NIK', label: 'NIK', mono: true },
         { key: 'NamaLengkap', label: 'Nama Lengkap', bold: true },
+        { key: 'TTL', label: 'Tempat, Tanggal Lahir', exportValue: ttl, render: function (r) { return '<span class="whitespace-nowrap">' + UI.esc(ttl(r)) + '</span>'; } },
         { key: 'AkunLogin', label: 'Akun Guru', render: function (r) {
           return '<span class="text-xs font-semibold">Guru</span> ' + UI.statusBadge(r.StatusAkun === 'Aktif' ? 'Aktif' : 'Menunggu');
         } },
@@ -149,7 +191,8 @@
     var activeDef = tabs.filter(function (t) { return t.id === activeId; })[0];
     var canEdit = Auth.hasRole(['KEPSEK', 'KEPALA_MADRASAH']);
 
-    var tabBar = AkademikViews.tabBar('master', tabs.map(function (t) { return { id: t.id, label: t.label }; }), activeId);
+    // v1.4: tanpa pill submenu — cukup judul halaman (submenu dipilih dari menu samping)
+    var tabBar = '<span></span>'; // judul halaman sudah tampil di kepala aplikasi
 
     if (activeId === 'reset') {
       container.innerHTML = '<div class="flex flex-col gap-5 view-enter">' + tabBar + '<div id="reset-body"></div></div>';
@@ -159,9 +202,9 @@
 
     var modeSiswa = activeId === 'siswa' ? _modeSiswa : 'data';
     var segSiswa = activeId === 'siswa'
-      ? '<div class="flex flex-wrap gap-1.5 p-1 rounded-full bg-mint-surface/60 dark:bg-emerald-950 self-start">' +
+      ? '<div class="flex flex-wrap gap-5 border-b border-slate-200 dark:border-white/10">' +
           [['data', 'Data Siswa', 'table_rows'], ['desain', 'Desain Kartu Pelajar', 'palette'], ['cetak', 'Cetak Kartu (JPG)', 'print']].map(function (m) {
-            return '<button type="button" data-mode-siswa="' + m[0] + '" class="px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 ' + (modeSiswa === m[0] ? 'bg-light-primary text-white shadow-sm' : 'text-on-mint-surface dark:text-emerald-200') + '"><span class="material-symbols-outlined text-sm">' + m[2] + '</span>' + m[1] + '</button>';
+            return '<button type="button" data-mode-siswa="' + m[0] + '" class="-mb-px pb-2.5 pt-1 border-b-2 text-sm font-semibold flex items-center gap-1.5 ' + (modeSiswa === m[0] ? 'border-light-primary text-light-primary dark:text-dark-primary dark:border-dark-primary' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white') + '"><span class="material-symbols-outlined text-base">' + m[2] + '</span>' + m[1] + '</button>';
           }).join('') +
         '</div>'
       : '';
@@ -203,7 +246,7 @@
             '</div>' +
           '</div>' +
           (activeId === 'kelas' ? '<p class="text-xs text-slate-500">Wali kelas dipilih dari Data Guru & Staf. Jumlah siswa terisi otomatis dari Data Siswa yang berstatus Aktif.</p>' : '') +
-          (activeId === 'guru' ? '<p class="text-xs text-slate-500">Setiap guru/staf memiliki <b>Akun Guru</b> (login dengan Kode Pegawai atau NIK) dan bisa diberi satu <b>Jabatan Tambahan</b>. Jabatan otomatis tersedia di menu "Masuk Sebagai" setelah login.</p>' : '') +
+          (activeId === 'guru' ? '<p class="text-xs text-slate-500">Setiap guru/staf memiliki <b>Akun Guru</b> (login dengan Kode Pegawai) dan bisa diberi satu <b>Jabatan Tambahan</b>. Jabatan otomatis tersedia di menu "Masuk Sebagai" setelah login.</p>' : '') +
           '<div id="master-table-wrap"><p class="text-sm text-slate-500 py-6 text-center">Memuat data...</p></div>' +
         '</div>' +
       '</div>';
@@ -216,12 +259,13 @@
     if (fs) fs.onchange = function (e) { _filterStatus = e.target.value; paintTable(activeDef, canEdit, container); };
 
     var btnAdd = document.getElementById('btn-master-add');
-    if (btnAdd) btnAdd.onclick = function () { openFormModal(activeDef, null, function () { render(container, activeId); }); };
+    if (btnAdd) btnAdd.onclick = function () { bukaForm(activeDef, null, function () { paintTable(activeDef, canEdit, container); segarkanDaftar(activeDef, canEdit, container); }); };
     var btnTpl = document.getElementById('btn-master-tpl');
     if (btnTpl) btnTpl.onclick = function () { downloadTemplateExcel(activeDef); };
     var imp = document.getElementById('inp-import-master');
     if (imp) imp.onchange = function (e) { handleImportExcel(activeDef, e.target.files[0], function () { render(container, activeId); }); };
 
+    _entitasAktif = activeId;
     API.swr('master.list', { entity: activeId }, function (data) {
       _rows = Array.isArray(data) ? data : [];
       paintTable(activeDef, canEdit, container);
@@ -335,7 +379,7 @@
       btn.onclick = function () {
         var id = btn.getAttribute('data-edit-id');
         var item = _rows.filter(function (x) { return String(x[activeDef.pk]) === id; })[0];
-        if (item) openFormModal(activeDef, item, function () { render(container, activeDef.id); });
+        if (item) bukaForm(activeDef, item, function () { paintTable(activeDef, canEdit, container); segarkanDaftar(activeDef, canEdit, container); });
       };
     });
     wrap.querySelectorAll('[data-del-id]').forEach(function (btn) {
@@ -344,11 +388,17 @@
         if (!global.confirm('Yakin menghapus data ' + id + '? Data yang sudah dihapus tidak bisa dikembalikan.')) return;
         var res = await API.call('master.delete', { entity: activeDef.id, id: id });
         UI.toast(res.message, res.success ? 'success' : 'error');
-        if (res.success) render(container, activeDef.id);
+        if (res.success) {
+          _rows = _rows.filter(function (x) { return String(x[activeDef.pk]) !== String(id); });
+          paintTable(activeDef, canEdit, container);
+          segarkanDaftar(activeDef, canEdit, container);
+          if (['kelas', 'guru', 'mapel', 'tahun_akademik'].indexOf(activeDef.id) > -1) segarkanBoot();
+        }
       };
     });
 
     var colsExp = activeDef.cols.filter(function (c) { return !c.noExport; }).map(function (c) { return { key: c.key, label: c.label }; });
+    filtered = filtered.map(function (r) { return r.TempatLahir !== undefined || r.TanggalLahir !== undefined ? Object.assign({}, r, { TTL: ttl(r) }) : r; });
     if (activeDef.id === 'guru') colsExp = colsExp.map(function (c) { return c.key === 'AkunLogin' ? { key: 'StatusAkun', label: 'Akun Guru' } : c; });
     document.getElementById('m-exp-xlsx').onclick = function () { Exporter.exportExcel('master-' + activeDef.id, activeDef.label, filtered, colsExp); };
     document.getElementById('m-exp-pdf').onclick = function () { Exporter.exportTablePdf('master-' + activeDef.id, activeDef.label, 'Total: ' + filtered.length + ' data', filtered, colsExp); };
@@ -391,12 +441,12 @@
       fieldsHtml =
         field('NIS *', '<input required name="NIS" value="' + UI.esc(v('NIS')) + '" class="' + INPUT + ' font-mono">') +
         field('NISN (10 digit, untuk login) *', '<input required name="NISN" inputmode="numeric" pattern="\\d{10}" value="' + UI.esc(v('NISN')) + '" class="' + INPUT + ' font-mono">') +
-        field('NIK (16 digit)', '<input name="NIK" inputmode="numeric" pattern="\\d{16}" value="' + UI.esc(v('NIK')) + '" class="' + INPUT + ' font-mono">') +
         field('Nama Lengkap *', '<input required name="NamaLengkap" value="' + UI.esc(v('NamaLengkap')) + '" class="' + INPUT + '">') +
         field('Jenis Kelamin', '<select name="JenisKelamin" class="' + INPUT + '"><option value="L" ' + (v('JenisKelamin', 'L') === 'L' ? 'selected' : '') + '>Laki-laki</option><option value="P" ' + (v('JenisKelamin') === 'P' ? 'selected' : '') + '>Perempuan</option></select>') +
         field('Kelas', '<select name="KelasID" class="' + INPUT + '">' + (boot.kelas || []).map(function (k) { return '<option value="' + UI.esc(k.KelasID) + '" ' + (v('KelasID') === k.KelasID ? 'selected' : '') + '>' + UI.esc(k.NamaKelas) + '</option>'; }).join('') + '</select>') +
-        field('Tempat Lahir', '<input name="TempatLahir" value="' + UI.esc(v('TempatLahir')) + '" class="' + INPUT + '">') +
-        field('Tanggal Lahir', '<input name="TanggalLahir" type="date" value="' + UI.esc(v('TanggalLahir')) + '" class="' + INPUT + '">') +
+        '<div class="sm:col-span-2 flex flex-col gap-1"><span class="text-xs font-semibold text-slate-600 dark:text-slate-300">Tempat, Tanggal Lahir</span>' +
+          '<div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2"><input name="TempatLahir" placeholder="Tempat lahir (mis. Bogor)" value="' + UI.esc(v('TempatLahir')) + '" class="' + INPUT + '"><span class="text-slate-400">,</span>' +
+          '<input name="TanggalLahir" type="date" value="' + UI.esc(v('TanggalLahir')) + '" class="' + INPUT + '"></div></div>' +
         field('No. WA Wali (08xxx) *', '<input required name="NoWAWali" value="' + UI.esc(v('NoWAWali')) + '" class="' + INPUT + '">') +
         field('Nama Wali Murid', '<input name="NamaWali" value="' + UI.esc(v('NamaWali')) + '" class="' + INPUT + '">') +
         field('Email Wali', '<input name="EmailWali" type="email" value="' + UI.esc(v('EmailWali')) + '" class="' + INPUT + '">') +
@@ -411,11 +461,13 @@
       var me = API.getStoredUser() || {};
       fieldsHtml =
         field('Kode Pegawai', '<input name="GuruID" value="' + UI.esc(v('GuruID')) + '" ' + (existing ? 'readonly' : '') + ' placeholder="Otomatis bila kosong" class="' + INPUT + ' font-mono">') +
-        field('NIK (16 digit)', '<input name="NIK" inputmode="numeric" pattern="\\d{16}" value="' + UI.esc(v('NIK')) + '" class="' + INPUT + ' font-mono">') +
-        field('Nama & Gelar *', '<input required name="NamaLengkap" value="' + UI.esc(v('NamaLengkap')) + '" class="' + INPUT + '">', true) +
+        field('Nama & Gelar *', '<input required name="NamaLengkap" value="' + UI.esc(v('NamaLengkap')) + '" class="' + INPUT + '">') +
+        '<div class="sm:col-span-2 flex flex-col gap-1"><span class="text-xs font-semibold text-slate-600 dark:text-slate-300">Tempat, Tanggal Lahir</span>' +
+          '<div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2"><input name="TempatLahir" placeholder="Tempat lahir (mis. Bogor)" value="' + UI.esc(v('TempatLahir')) + '" class="' + INPUT + '"><span class="text-slate-400">,</span>' +
+          '<input name="TanggalLahir" type="date" value="' + UI.esc(v('TanggalLahir')) + '" class="' + INPUT + '"></div></div>' +
         '<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-2xl border border-slate-200 dark:border-white/10">' +
           '<p class="sm:col-span-2 text-xs font-bold">Akun Login</p>' +
-          field('Akun Guru', '<input value="Guru — login dengan Kode Pegawai / NIK" readonly class="' + INPUT + ' bg-slate-50 dark:bg-dark-surface-3">') +
+          field('Akun Guru', '<input value="Guru — login dengan Kode Pegawai" readonly class="' + INPUT + ' bg-slate-50 dark:bg-dark-surface-3">') +
           field('Jabatan Tambahan', '<select name="JabatanTambahan" class="' + INPUT + '">' + JABATAN.filter(function (j) { return j.kode !== 'SUPERADMIN' || me.role === 'SUPERADMIN' || jabNow === 'SUPERADMIN'; }).map(function (j) { return '<option value="' + j.kode + '" ' + (jabNow === j.kode ? 'selected' : '') + '>' + UI.esc(j.nama) + '</option>'; }).join('') + '</select>') +
           '<p class="sm:col-span-2 text-[11px] text-slate-500">Jabatan tambahan otomatis muncul di pilihan "Masuk Sebagai" pada akun login guru ini.</p>' +
         '</div>' +
@@ -432,15 +484,16 @@
         field('Kata Sandi Login (opsional, min. 8)', '<input name="PasswordBaru" type="password" minlength="8" autocomplete="new-password" class="' + INPUT + '">', true) +
         fotoField(existing);
     } else if (activeDef.id === 'kelas') {
-      var guruAktif = (boot.guru || []).filter(function (g) { return g.Status !== 'Nonaktif'; });
-      var kelasLain = (boot.kelas || []).filter(function (k) { return !existing || k.KelasID !== existing.KelasID; });
+      var guruAktif = (_guruTerbaru || boot.guru || []).filter(function (g) { return g.Status !== 'Nonaktif'; })
+        .sort(function (a, b) { return String(a.NamaLengkap).localeCompare(String(b.NamaLengkap)); });
+      var kelasLain = (_kelasTerbaru || boot.kelas || []).filter(function (k) { return !existing || k.KelasID !== existing.KelasID; });
       fieldsHtml =
         field('Nama Kelas *', '<input required name="NamaKelas" value="' + UI.esc(v('NamaKelas')) + '" placeholder="mis. X-A" class="' + INPUT + '">') +
         field('Tingkat', '<select name="Tingkat" class="' + INPUT + '">' + ['10', '11', '12'].map(function (t) { return '<option value="' + t + '" ' + (String(v('Tingkat', '10')) === t ? 'selected' : '') + '>Kelas ' + t + '</option>'; }).join('') + '</select>') +
         field('Wali Kelas (dari Data Guru & Staf)', '<select name="WaliKelasID" class="' + INPUT + '"><option value="">— Belum ditentukan —</option>' + guruAktif.map(function (g) {
           var dipakai = kelasLain.filter(function (k) { return k.WaliKelasID === g.GuruID; })[0];
-          return '<option value="' + UI.esc(g.GuruID) + '" ' + (v('WaliKelasID') === g.GuruID ? 'selected' : '') + (dipakai ? ' disabled' : '') + '>' + UI.esc(g.NamaLengkap) + (dipakai ? ' (wali ' + UI.esc(dipakai.NamaKelas) + ')' : '') + '</option>';
-        }).join('') + '</select>', true) +
+          return '<option value="' + UI.esc(g.GuruID) + '" ' + (v('WaliKelasID') === g.GuruID ? 'selected' : '') + (dipakai ? ' disabled' : '') + '>' + UI.esc(g.NamaLengkap) + ' — ' + UI.esc(g.GuruID) + (g.MapelAmpu ? ' • ' + UI.esc(g.MapelAmpu) : '') + (dipakai ? ' (wali ' + UI.esc(dipakai.NamaKelas) + ')' : '') + '</option>';
+        }).join('') + '</select><span class="text-[11px] text-slate-500 font-normal">' + guruAktif.length + ' guru & staf aktif dari submenu Data Guru & Staf. Guru baru langsung muncul di sini setelah disimpan.</span>', true) +
         field('Ruangan', '<input name="Ruangan" value="' + UI.esc(v('Ruangan')) + '" class="' + INPUT + '">') +
         field('Tahun Akademik', '<select name="TahunAkademikID" class="' + INPUT + '">' + (boot.tahunAkademik || []).map(function (t) { return '<option value="' + UI.esc(t.TahunAkademikID) + '" ' + (v('TahunAkademikID') === t.TahunAkademikID ? 'selected' : '') + '>' + UI.esc(t.NamaTahun + ' ' + t.Semester) + '</option>'; }).join('') + '</select>') +
         '<p class="sm:col-span-2 text-xs p-3 rounded-xl bg-mint-surface text-on-mint-surface">Jumlah siswa: <b>' + UI.esc(v('Kapasitas', 0)) + '</b> (otomatis dari Data Siswa berstatus Aktif). Wali kelas yang dipilih otomatis mendapat jabatan Wali Kelas pada akun loginnya.</p>';
@@ -519,8 +572,15 @@
         if (res.success) {
           UI.closeModal();
           UI.toast(res.message, 'success');
-          if (['kelas', 'guru', 'mapel', 'tahun_akademik'].indexOf(activeDef.id) > -1) API.invalidate();
-          onSaved();
+          // v1.4: baris tersimpan langsung dimasukkan ke tabel (tanpa menunggu memuat ulang)
+          if (res.data && _entitasAktif === activeDef.id) {
+            var pkv = res.data[activeDef.pk];
+            var ada = false;
+            _rows = _rows.map(function (x) { if (x[activeDef.pk] === pkv) { ada = true; return res.data; } return x; });
+            if (!ada) _rows = _rows.concat([res.data]);
+          }
+          if (['kelas', 'guru', 'mapel', 'tahun_akademik'].indexOf(activeDef.id) > -1) segarkanBoot();
+          onSaved(res.data);
         } else {
           UI.toast(res.message, 'error');
         }

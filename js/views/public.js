@@ -618,8 +618,8 @@
       var v2 = document.getElementById('akt-ver2');
       v2.type = siswa ? 'date' : 'text';
       v2.required = siswa;
-      v2.placeholder = siswa ? '' : 'NIK / NUPTK (kosongkan bila tidak punya)';
-      document.getElementById('akt-ver2-label').textContent = siswa ? 'Tanggal lahir siswa' : 'NIK / NUPTK';
+      v2.placeholder = siswa ? '' : 'NUPTK atau tanggal lahir (yyyy-mm-dd)';
+      document.getElementById('akt-ver2-label').textContent = siswa ? 'Tanggal lahir siswa' : 'NUPTK / Tanggal Lahir';
       var v3 = document.getElementById('akt-ver3');
       v3.style.display = siswa ? '' : 'none';
       v3.required = siswa;

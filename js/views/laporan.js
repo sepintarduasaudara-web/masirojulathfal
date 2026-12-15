@@ -147,7 +147,7 @@
         '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
           '<div class="lg:col-span-8 sirfal-card p-5 flex flex-col gap-3">' +
             '<div class="flex flex-wrap items-center justify-between gap-2">' +
-              '<div class="flex gap-1 p-1 rounded-full bg-light-surface-low dark:bg-dark-surface-2" id="bos-tabs"></div>' +
+              '<div class="flex gap-5 border-b border-slate-200 dark:border-white/10" id="bos-tabs"></div>' +
               '<div class="flex gap-2"><button type="button" id="bos-xlsx" class="btn-pill btn-outline text-xs min-h-[36px] px-3">Excel</button><button type="button" id="bos-pdf" class="btn-pill btn-outline text-xs min-h-[36px] px-3">PDF</button></div>' +
             '</div>' +
             '<div id="bos-tabel">Memuat...</div>' +
@@ -205,7 +205,7 @@
         document.getElementById('bos-add-keluar').onclick = function () { formKeluar(); };
       }
       document.getElementById('bos-tabs').innerHTML = [['pengeluaran', 'Pengeluaran (' + d.pengeluaran.length + ')'], ['penerimaan', 'Penerimaan (' + d.penerimaan.length + ')']].map(function (t) {
-        return '<button type="button" data-bt="' + t[0] + '" class="px-3.5 py-1.5 rounded-full text-xs font-semibold ' + (_bosTab === t[0] ? 'bg-light-primary text-white' : 'text-slate-600 dark:text-slate-300') + '">' + t[1] + '</button>';
+        return '<button type="button" data-bt="' + t[0] + '" class="-mb-px pb-2 border-b-2 text-sm font-semibold ' + (_bosTab === t[0] ? 'border-light-primary text-light-primary dark:text-dark-primary dark:border-dark-primary' : 'border-transparent text-slate-500') + '">' + t[1] + '</button>';
       }).join('');
       document.querySelectorAll('[data-bt]').forEach(function (b) { b.onclick = function () { _bosTab = b.getAttribute('data-bt'); gambar(); }; });
 
