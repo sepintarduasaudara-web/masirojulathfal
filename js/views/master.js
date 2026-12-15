@@ -557,6 +557,18 @@
       };
     }
 
+    // v1.5: NIS, NISN & Nama yang sudah tersimpan dikunci — hanya Superadmin yang dapat mengubah
+    if (existing && (activeDef.id === 'siswa' || activeDef.id === 'guru') && (API.getStoredUser() || {}).role !== 'SUPERADMIN') {
+      (activeDef.id === 'siswa' ? ['NIS', 'NISN', 'NamaLengkap'] : ['NamaLengkap']).forEach(function (n) {
+        var inp = document.querySelector('#form-master-save [name="' + n + '"]');
+        if (!inp) return;
+        inp.readOnly = true;
+        inp.classList.add('bg-slate-100', 'dark:bg-dark-surface-3', 'cursor-not-allowed');
+        inp.title = 'Terkunci — hanya Superadmin yang dapat mengubah';
+        var lbl = inp.closest('label');
+        if (lbl && !lbl.querySelector('.ikon-kunci')) lbl.insertAdjacentHTML('afterbegin', '<span class="ikon-kunci material-symbols-outlined text-sm text-slate-400 float-right" title="Hanya Superadmin">lock</span>');
+      });
+    }
     document.getElementById('form-master-save').onsubmit = async function (e) {
       e.preventDefault();
       var form = e.target;

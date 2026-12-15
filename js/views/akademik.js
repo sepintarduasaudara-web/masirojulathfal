@@ -234,7 +234,7 @@
     var cols = [
       { key: 'NamaSiswa', label: 'Nama Siswa', bold: true },
       { key: 'NamaMapel', label: 'Mata Pelajaran' },
-      { key: 'NilaiTugas', label: 'Tugas', mono: true },
+      { key: 'NilaiTugas', label: 'Rata-rata Nilai Harian', mono: true },
       { key: 'NilaiUTS', label: 'UTS', mono: true },
       { key: 'NilaiUAS', label: 'UAS', mono: true },
       { key: 'NilaiAkhir', label: 'Akhir', bold: true, mono: true },
@@ -263,7 +263,7 @@
           '<form id="form-nilai-save" class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
             '<select name="SiswaID" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' + (boot.siswa || []).map(function (s) { return '<option value="' + s.SiswaID + '">' + UI.esc(s.NamaLengkap) + ' (' + UI.esc(s.NamaKelas) + ')</option>'; }).join('') + '</select>' +
             '<select name="MapelID" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' + (boot.mapel || []).map(function (m) { return '<option value="' + m.MapelID + '">' + UI.esc(m.NamaMapel) + '</option>'; }).join('') + '</select>' +
-            '<input required type="number" name="NilaiTugas" placeholder="Nilai Tugas (0-100)" min="0" max="100" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+            '<input required type="number" name="NilaiTugas" placeholder="Rata-rata Nilai Harian (0-100)" title="Rata-rata nilai ulangan harian" min="0" max="100" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
             '<input required type="number" name="NilaiUTS" placeholder="Nilai UTS (0-100)" min="0" max="100" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
             '<input required type="number" name="NilaiUAS" placeholder="Nilai UAS (0-100)" min="0" max="100" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
             '<input name="Catatan" placeholder="Catatan perkembangan" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +

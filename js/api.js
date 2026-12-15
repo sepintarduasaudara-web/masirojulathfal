@@ -56,9 +56,9 @@
 
   // v1.4: daftar baca diperluas. Aksi baca yang dulu dianggap "tulis" ikut menghapus seluruh
   // cache layar setiap kali dibuka, sehingga semua halaman terasa lambat.
-  var AKSI_BACA_TAMBAHAN = /^(berkas\.lihat|kartu\.(setting|data)|akun\.superList|jadwal\.saya|honor\.(setting|rekap|potonganList|kegiatanList)|presensi\.guruInfo|cbt\.soal|soal\.(opsi|paketList|list)|ekskul\.(data|sesiList|sesiToken|presensiSesi|rekap)|finance\.(\w+List|laporan)|bos\.data|system\.(rolesList|secretsList|auditList|backupJson)|migrasi\.scan)$/;
+  var AKSI_BACA_TAMBAHAN = /^(berkas\.lihat|kartu\.(setting|data)|akun\.superList|jadwal\.saya|honor\.(setting|rekap|potonganList|kegiatanList)|loket\.siswa|kas\.data|keuangan\.(riwayat|bku)|profil\.get|presensi\.guruInfo|cbt\.soal|soal\.(opsi|paketList|list)|ekskul\.(data|sesiList|sesiToken|presensiSesi|rekap)|finance\.(\w+List|laporan)|bos\.data|system\.(rolesList|secretsList|auditList|backupJson)|migrasi\.scan)$/;
   // Dibaca langsung tanpa disimpan di cache (data besar / berubah tiap detik)
-  var AKSI_TANPA_CACHE = /^(berkas\.lihat|ekskul\.sesiToken|kartu\.data|presensi\.guruInfo|system\.backupJson|migrasi\.scan|cbt\.soal)$/;
+  var AKSI_TANPA_CACHE = /^(profil\.get|berkas\.lihat|ekskul\.sesiToken|kartu\.data|presensi\.guruInfo|system\.backupJson|migrasi\.scan|cbt\.soal)$/;
   function isReadAction(action) {
     return AKSI_BACA_TAMBAHAN.test(action) ||
       /^(app\.boot|dashboard\.|public\.|auth\.config|auth\.me|kwitansi\.|.*\.list|.*\.mine|.*\.pending|.*\.history|.*\.eligible|.*\.summary|.*\.preview|.*\.receipt|.*\.track)/i.test(action);

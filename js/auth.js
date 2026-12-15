@@ -86,6 +86,7 @@
       id: 'keuangan', label: 'Keuangan', icon: 'account_balance_wallet', roles: GURU.concat(['SISWA', 'ORTU']),
       submenus: [
         { id: 'pembayaran', label: 'Pembayaran', icon: 'payments', roles: ['BENDAHARA', 'KEPSEK', 'KEPALA_MADRASAH', 'SISWA', 'ORTU'] },
+        { id: 'riwayat', label: 'Riwayat', icon: 'history', roles: ['BENDAHARA', 'KEPSEK', 'KEPALA_MADRASAH'] },
         { id: 'kas', label: 'Kas', icon: 'account_balance', roles: ['BENDAHARA', 'KEPSEK', 'KEPALA_MADRASAH'] },
         { id: 'setting', label: 'Settingan Keuangan', icon: 'tune', roles: ['BENDAHARA'] },
         { id: 'laporan', label: 'Laporan', icon: 'bar_chart', roles: ['BENDAHARA', 'KEPSEK', 'KEPALA_MADRASAH'] },
@@ -104,6 +105,8 @@
         { id: 'landing', label: 'Pengaturan Landing Page', icon: 'web', roles: ['SUPERADMIN'] }
       ]
     },
+    { id: 'profil', label: 'Setting Data & Foto', icon: 'manage_accounts', roles: GURU.concat(['SISWA']), single: true, kecualiSuper: true,
+      submenus: [{ id: 'data', label: 'Setting Data & Foto Profil', icon: 'manage_accounts', roles: '*' }] },
     {
       id: 'sistem', label: 'Sistem & Keamanan', icon: 'security', roles: PIMPINAN,
       submenus: [
@@ -121,6 +124,7 @@
 
   function getMenuTreeForRole(roleKode) {
     return MENU_TREE.filter(function (g) {
+      if (g.kecualiSuper && roleKode === 'SUPERADMIN') return false;
       return canAccess(g.roles, roleKode);
     }).map(function (g) {
       var subs = g.submenus.filter(function (s) { return canAccess(s.roles, roleKode); });

@@ -459,6 +459,7 @@
         case 'keuangan':   KeuanganView.render(main, subId); break;
         case 'informasi':  AdminViews.renderInformasi(main, subId); break;
         case 'sistem':     AdminViews.renderSistem(main, subId); break;
+        case 'profil':     ProfilView.render(main); break;
         default:           DashboardView.render(main, boot);
       }
     };

@@ -8,7 +8,7 @@
 (function (global) {
   'use strict';
 
-  var WARNA_KAT = { 'SPP': '#14532D', 'Semesteran': '#0E7490', 'Ujian': '#B45309', 'LKS': '#7C3AED', 'Lain-lain': '#64748B' };
+  var WARNA_KAT = { 'SPP': '#14532D', 'LKS': '#7C3AED', 'Semester Ganjil': '#0E7490', 'Semester Genap': '#0369A1', 'Ujian Madrasah': '#B45309', 'Lain-lain': '#64748B' };
   var _tahun = String(new Date().getFullYear());
   var _kelasBuka = '';
 
@@ -39,13 +39,25 @@
         '<div id="lap-ringkas" class="grid grid-cols-2 xl:grid-cols-4 gap-3"></div>' +
         '<div class="sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Grafik Pemasukan & Pengeluaran per Bulan</h3><div id="lap-grafik-arus" class="text-sm text-slate-500">Memuat...</div></div>' +
         '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
-          '<div class="lg:col-span-5 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-1">Pemasukan per Jenis Pembayaran</h3><p class="text-xs text-slate-500 mb-4">SPP, Semesteran, Ujian, LKS, dan lain-lain (pembayaran terverifikasi).</p><div id="lap-kategori">Memuat...</div></div>' +
+          '<div class="lg:col-span-5 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-1">Pemasukan per Jenis Pembayaran</h3><p class="text-xs text-slate-500 mb-4">SPP, LKS, Semester Ganjil/Genap, Ujian Madrasah, dan lain-lain (pembayaran terverifikasi).</p><div id="lap-kategori">Memuat...</div></div>' +
           '<div class="lg:col-span-7 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Grafik Pembayaran per Jenis per Bulan</h3><div id="lap-grafik-kat">Memuat...</div></div>' +
         '</div>' +
         '<div class="sirfal-card p-5 flex flex-col gap-3">' +
           '<div class="flex flex-wrap items-center justify-between gap-2"><div><h3 class="font-title font-bold text-base">Siswa Menunggak per Kelas</h3><p class="text-xs text-slate-500">Tagihan berstatus Belum Bayar / Terlambat. Klik kelas untuk melihat daftar siswa.</p></div><span id="lap-total-tunggak" class="text-sm font-bold text-danger"></span></div>' +
           '<div id="lap-tunggakan">Memuat...</div>' +
         '</div>' +
+        '<section id="bku" class="sirfal-card p-5 flex flex-col gap-4">' +
+          '<div class="flex flex-wrap items-end justify-between gap-3"><div><h3 class="font-title font-bold text-lg">Buku Kas Umum (BKU)</h3><p class="text-xs text-slate-500">Pembukuan kronologis dengan saldo berjalan dan rekap per kategori. Cetak PDF untuk laporan pimpinan.</p></div>' +
+            '<div class="flex flex-wrap items-end gap-2">' +
+              '<label class="flex flex-col gap-1 text-xs font-semibold">Dari<input id="bku-dari" type="date" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></label>' +
+              '<label class="flex flex-col gap-1 text-xs font-semibold">Sampai<input id="bku-sampai" type="date" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></label>' +
+              '<label class="flex flex-col gap-1 text-xs font-semibold">Sumber dana<select id="bku-sumber" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option value="">Semua sumber dana</option></select></label>' +
+              '<button type="button" id="bku-xlsx" class="btn-pill btn-mint text-xs min-h-[40px] px-3">Excel</button>' +
+              '<button type="button" id="bku-pdf" class="btn-pill btn-primary text-xs min-h-[40px] px-3"><span class="material-symbols-outlined text-base">picture_as_pdf</span>Cetak PDF Pimpinan</button>' +
+            '</div></div>' +
+          '<div id="bku-ringkas" class="grid grid-cols-2 xl:grid-cols-4 gap-3"></div>' +
+          '<div class="grid grid-cols-1 xl:grid-cols-12 gap-5"><div class="xl:col-span-8" id="bku-tabel">Memuat...</div><div class="xl:col-span-4" id="bku-kat"></div></div>' +
+        '</section>' +
       '</div>';
 
     var data = null;
@@ -129,6 +141,112 @@
       });
     }
     load();
+    renderBku();
+  }
+
+  /* ==========================================================================
+   * BUKU KAS UMUM (BKU) + PDF LAPORAN PIMPINAN
+   * ========================================================================== */
+  function tglPanjang(iso) {
+    var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    var b = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    return m ? Number(m[3]) + ' ' + b[Number(m[2]) - 1] + ' ' + m[1] : String(iso || '');
+  }
+  function renderBku() {
+    var t = new Date(), lokal = new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    var dari = document.getElementById('bku-dari'), sampai = document.getElementById('bku-sampai'), sumber = document.getElementById('bku-sumber');
+    if (!dari) return;
+    dari.value = lokal.slice(0, 8) + '01'; sampai.value = lokal;
+    var d = null;
+    var cols = [
+      { key: 'No', label: 'No', mono: true },
+      { key: 'Tanggal', label: 'Tanggal', mono: true },
+      { key: 'NoBukti', label: 'No. Bukti', mono: true },
+      { key: 'Uraian', label: 'Uraian', bold: true },
+      { key: 'Kategori', label: 'Kategori' },
+      { key: 'Debet', label: 'Penerimaan', mono: true, render: function (r) { return r.Debet ? rp(r.Debet) : '-'; } },
+      { key: 'Kredit', label: 'Pengeluaran', mono: true, render: function (r) { return r.Kredit ? rp(r.Kredit) : '-'; } },
+      { key: 'Saldo', label: 'Saldo', mono: true, render: function (r) { return rp(r.Saldo); } }
+    ];
+    function gambar() {
+      document.getElementById('bku-ringkas').innerHTML =
+        kartuAngka('Saldo Awal', rp(d.saldoAwal), '#475569', 'account_balance') +
+        kartuAngka('Penerimaan', rp(d.totalMasuk), '#14532D', 'trending_up') +
+        kartuAngka('Pengeluaran', rp(d.totalKeluar), '#B91C1C', 'trending_down') +
+        kartuAngka('Saldo Akhir', rp(d.saldoAkhir), d.saldoAkhir < 0 ? '#B91C1C' : '#0E7490', 'account_balance_wallet');
+      var awal = { No: '', Tanggal: d.dari, NoBukti: '', Uraian: 'Saldo awal periode', Kategori: '', Debet: 0, Kredit: 0, Saldo: d.saldoAwal };
+      document.getElementById('bku-tabel').innerHTML = UI.responsiveTable([awal].concat(d.rows), cols, { limit: 1000 });
+      var masuk = d.perKategori.filter(function (k) { return k.jenis === 'Masuk'; }), keluar = d.perKategori.filter(function (k) { return k.jenis === 'Keluar'; });
+      var blok = function (judul, list, warna) {
+        return '<div class="flex flex-col gap-1.5"><p class="text-xs font-bold uppercase tracking-wide" style="color:' + warna + '">' + judul + '</p>' + (list.length ? list.map(function (k) {
+          return '<div class="flex justify-between gap-2 text-sm py-1 border-b border-slate-100 dark:border-white/5"><span>' + UI.esc(k.kategori) + ' <span class="text-[11px] text-slate-400">(' + k.transaksi + ')</span></span><span class="font-mono tabular-nums">' + rp(k.jumlah) + '</span></div>';
+        }).join('') : '<p class="text-xs text-slate-400">Tidak ada.</p>') + '</div>';
+      };
+      document.getElementById('bku-kat').innerHTML = '<div class="p-4 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 flex flex-col gap-4"><p class="font-bold text-sm">Rekap per Kategori</p>' + blok('Penerimaan', masuk, '#14532D') + blok('Pengeluaran', keluar, '#B91C1C') + '</div>';
+      if (sumber.options.length === 1) sumber.innerHTML += d.sumberDana.map(function (x) { return '<option>' + UI.esc(x) + '</option>'; }).join('');
+    }
+    function muat() {
+      document.getElementById('bku-tabel').innerHTML = '<p class="text-sm text-slate-500">Memuat...</p>';
+      API.call('keuangan.bku', { dari: dari.value, sampai: sampai.value, sumber: sumber.value }).then(function (res) {
+        if (!res.success) { document.getElementById('bku-tabel').innerHTML = '<p class="text-sm text-danger">' + UI.esc(res.message) + '</p>'; return; }
+        d = res.data; gambar();
+      });
+    }
+    [dari, sampai, sumber].forEach(function (x) { x.onchange = muat; });
+    document.getElementById('bku-xlsx').onclick = function () {
+      if (!d) return;
+      Exporter.exportExcel('buku-kas-umum-' + d.dari + '-sd-' + d.sampai, 'BKU', [{ No: '', Tanggal: d.dari, NoBukti: '', Uraian: 'Saldo awal', Kategori: '', Debet: '', Kredit: '', Saldo: d.saldoAwal }].concat(d.rows),
+        cols.map(function (c) { return { key: c.key, label: c.label }; }));
+    };
+    document.getElementById('bku-pdf').onclick = function () { if (d) cetakBkuPdf(d); };
+    muat();
+  }
+
+  /** PDF resmi Buku Kas Umum untuk pimpinan: kop, tabel BKU, rekap per kategori, tanda tangan */
+  function cetakBkuPdf(d) {
+    if (!global.jspdf || !global.jspdf.jsPDF) { UI.toast('Library PDF belum siap, coba sesaat lagi.', 'warning'); return; }
+    var doc = new global.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    var W = doc.internal.pageSize.getWidth(), M = 14;
+    var rpPdf = function (n) { return 'Rp ' + Number(n || 0).toLocaleString('id-ID'); };
+    // Kop
+    var logo = document.querySelector('img[src$="img/logo.png"]');
+    try { if (logo && logo.complete && logo.naturalWidth) { var c = document.createElement('canvas'); c.width = logo.naturalWidth; c.height = logo.naturalHeight; c.getContext('2d').drawImage(logo, 0, 0); doc.addImage(c.toDataURL('image/png'), 'PNG', M, 10, 20, 20); } } catch (e) {}
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text(String(d.madrasah.nama || '').toUpperCase(), W / 2, 17, { align: 'center' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(String(d.madrasah.alamat || ''), W / 2, 23, { align: 'center' });
+    doc.setLineWidth(0.8); doc.line(M, 32, W - M, 32); doc.setLineWidth(0.2); doc.line(M, 33.2, W - M, 33.2);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text('BUKU KAS UMUM', W / 2, 41, { align: 'center' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
+    doc.text('Periode ' + tglPanjang(d.dari) + ' s.d. ' + tglPanjang(d.sampai) + '  •  ' + d.sumber, W / 2, 46.5, { align: 'center' });
+    var body = [['', tglPanjang(d.dari), '', 'Saldo awal periode', '', '', '', rpPdf(d.saldoAwal)]].concat(d.rows.map(function (r) {
+      return [r.No, r.Tanggal, r.NoBukti || '', r.Uraian || '', r.Kategori || '', r.Debet ? rpPdf(r.Debet) : '-', r.Kredit ? rpPdf(r.Kredit) : '-', rpPdf(r.Saldo)];
+    }));
+    body.push([{ content: 'JUMLAH', colSpan: 5, styles: { fontStyle: 'bold', halign: 'right' } }, { content: rpPdf(d.totalMasuk), styles: { fontStyle: 'bold' } }, { content: rpPdf(d.totalKeluar), styles: { fontStyle: 'bold' } }, { content: rpPdf(d.saldoAkhir), styles: { fontStyle: 'bold' } }]);
+    doc.autoTable({
+      startY: 51, head: [['No', 'Tanggal', 'No. Bukti', 'Uraian', 'Kategori', 'Penerimaan', 'Pengeluaran', 'Saldo']], body: body,
+      styles: { fontSize: 7.5, cellPadding: 1.6, overflow: 'linebreak' }, headStyles: { fillColor: [20, 83, 45], textColor: 255, halign: 'center' },
+      columnStyles: { 0: { cellWidth: 8, halign: 'center' }, 1: { cellWidth: 18 }, 2: { cellWidth: 20 }, 5: { halign: 'right', cellWidth: 24 }, 6: { halign: 'right', cellWidth: 24 }, 7: { halign: 'right', cellWidth: 25 } },
+      margin: { left: M, right: M }
+    });
+    var y = doc.lastAutoTable.finalY + 7;
+    var rekap = d.perKategori.map(function (k) { return [k.jenis === 'Masuk' ? 'Penerimaan' : 'Pengeluaran', k.kategori, k.transaksi, rpPdf(k.jumlah)]; });
+    if (y > 240) { doc.addPage(); y = 20; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Rekapitulasi per Kategori', M, y);
+    doc.autoTable({
+      startY: y + 2, head: [['Arus', 'Kategori', 'Transaksi', 'Jumlah']], body: rekap.concat([[{ content: 'Saldo akhir', colSpan: 3, styles: { fontStyle: 'bold', halign: 'right' } }, { content: rpPdf(d.saldoAkhir), styles: { fontStyle: 'bold' } }]]),
+      styles: { fontSize: 8, cellPadding: 1.6 }, headStyles: { fillColor: [71, 85, 105], textColor: 255 },
+      columnStyles: { 2: { halign: 'center', cellWidth: 20 }, 3: { halign: 'right', cellWidth: 35 } }, margin: { left: M, right: M }, tableWidth: 125
+    });
+    y = doc.lastAutoTable.finalY + 12;
+    if (y > 245) { doc.addPage(); y = 25; }
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
+    doc.text('Mengetahui,', M + 25, y, { align: 'center' }); doc.text('Kepala Madrasah', M + 25, y + 5, { align: 'center' });
+    doc.text(tglPanjang(new Date().toISOString().slice(0, 10)), W - M - 30, y, { align: 'center' }); doc.text('Bendahara', W - M - 30, y + 5, { align: 'center' });
+    doc.setFont('helvetica', 'bold');
+    doc.text(d.madrasah.kepala || '(.................................)', M + 25, y + 30, { align: 'center' });
+    doc.text(d.madrasah.bendahara || '(.................................)', W - M - 30, y + 30, { align: 'center' });
+    var n = doc.internal.getNumberOfPages();
+    for (var i = 1; i <= n; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(120); doc.text('SIM-SIRFAL • Buku Kas Umum • hal. ' + i + '/' + n, W / 2, 290, { align: 'center' }); doc.setTextColor(0); }
+    doc.save('Buku-Kas-Umum-' + d.dari + '-sd-' + d.sampai + '.pdf');
   }
 
   /* ==========================================================================
@@ -314,5 +432,5 @@
     load();
   }
 
-  global.LaporanView = { renderLaporan: renderLaporan, renderBos: renderBos };
+  global.LaporanView = { renderLaporan: renderLaporan, renderBos: renderBos, cetakBkuPdf: cetakBkuPdf };
 })(window);
