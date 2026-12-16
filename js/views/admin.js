@@ -502,6 +502,7 @@
               '<button type="button" id="btn-backup-json" class="btn-pill btn-primary text-xs">Unduh Backup JSON</button>' +
             '</div>' +
           '</div>' +
+          '<label class="flex items-start gap-2 text-xs cursor-pointer"><input type="checkbox" id="supa-cermin" class="rounded mt-0.5"><span><b>Samakan persis</b> — hapus juga baris yang hanya ada di Supabase (misalnya data yang sempat dibuat saat engine = Supabase). Google Sheets dijadikan acuan.</span></label>' +
           '<div id="supa-hasil"></div>' +
         '</div>' +
 
@@ -567,9 +568,16 @@
           '<span class="font-bold ' + (c.ok ? 'text-emerald-700' : 'text-danger') + '">' + (c.ok ? '✓' : '✗') + '</span>' +
           '<div><b>' + UI.esc(c.langkah) + '</b> — <span class="font-mono">' + UI.esc(c.keterangan) + '</span>' + (!c.ok && c.saran ? '<br><span class="text-danger">' + UI.esc(c.saran) + '</span>' : '') + '</div></div>';
       }).join('') +
-      (d.bandingan ? '<details class="text-xs mt-1"><summary class="cursor-pointer font-semibold">Jumlah data Sheets vs Supabase</summary>' + UI.responsiveTable(d.bandingan.filter(function (b) { return b.sheets || b.supabase; }), [
-        { key: 'tabel', label: 'Tabel', bold: true }, { key: 'sheets', label: 'Google Sheets', mono: true }, { key: 'supabase', label: 'Supabase', mono: true, render: function (r) { return r.supabase === '' ? '<span class="text-slate-400">—</span>' : UI.esc(r.supabase); } }
-      ]) + '</details>' : '') + '</div>';
+      (d.bandingan ? (function () {
+        var isi = d.bandingan.filter(function (b) { return b.sheets || b.supabase; });
+        var beda = isi.filter(function (b) { return b.cocok === 'Tidak'; }).length;
+        return '<details class="text-xs mt-1" open><summary class="cursor-pointer font-semibold">Jumlah data Sheets vs Supabase — ' + isi.length + ' tabel berisi' + (beda ? ', <span class="text-danger">' + beda + ' berbeda</span>' : (isi[0] && isi[0].supabase !== '' ? ', <span class="text-emerald-700">semua cocok</span>' : '')) + '</summary>' +
+          UI.responsiveTable(isi, [
+            { key: 'tabel', label: 'Tabel', bold: true }, { key: 'sheets', label: 'Google Sheets (ID unik)', mono: true },
+            { key: 'supabase', label: 'Supabase', mono: true, render: function (r) { return r.supabase === '' ? '<span class="text-slate-400">—</span>' : UI.esc(r.supabase); } },
+            { key: 'cocok', label: 'Status', render: function (r) { return r.cocok === 'Ya' ? '<span class="text-emerald-700 font-semibold">✓ Cocok</span>' : r.cocok === 'Tidak' ? '<span class="text-danger font-semibold">✗ Berbeda</span>' : r.cocok === 'Log' ? '<span class="text-slate-400">log berjalan</span>' : '<span class="text-slate-400">—</span>'; } }
+          ], { limit: 100 }) + '</details>';
+      })() : '') + '</div>';
     }
     async function tesKoneksi() {
       var res = await API.call('supabase.test', {});
@@ -585,12 +593,13 @@
         var d = await tesKoneksi();
         if (!d) return;
         if (!d.siapMigrasi) { UI.toast('Perbaiki dulu langkah bertanda ✗ sebelum migrasi.', 'error'); return; }
-        if (!confirm('Salin seluruh data Google Sheets (' + d.tabel.length + ' tabel) ke Supabase?\nData yang sudah ada di Supabase dengan ID sama akan diperbarui.')) return;
+        var cermin = document.getElementById('supa-cermin').checked;
+        if (!confirm('Salin seluruh data Google Sheets (' + d.tabel.length + ' tabel) ke Supabase?\nData yang sudah ada di Supabase dengan ID sama akan diperbarui.' + (cermin ? '\n\nSAMAKAN PERSIS aktif: baris yang hanya ada di Supabase akan DIHAPUS.' : ''))) return;
         var tabel = d.tabel, per = 6, total = 0, gagal = [], catatan = [];
         for (var i = 0; i < tabel.length; i += per) {
           var bagian = tabel.slice(i, i + per);
           UI.toast('Migrasi ' + Math.min(i + per, tabel.length) + ' / ' + tabel.length + ' tabel...', 'info');
-          var r = await API.call('supabase.migrate', { tables: bagian });
+          var r = await API.call('supabase.migrate', { tables: bagian, cermin: document.getElementById('supa-cermin').checked });
           if (!r.success) { gagal.push(bagian.join(', ') + ': ' + r.message); break; }
           total += (r.data || []).reduce(function (a, x) { return a + x.migrated; }, 0);
           if (/Catatan: /.test(r.message || '')) catatan.push(r.message.split('Catatan: ')[1]);
