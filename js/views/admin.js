@@ -598,7 +598,7 @@
         if (gagal.length) { supaHasil.insertAdjacentHTML('afterbegin', '<p class="text-xs text-danger mb-2">Migrasi berhenti — ' + UI.esc(gagal[0]) + '</p>'); UI.toast('Migrasi gagal. Lihat keterangan.', 'error'); return; }
         UI.toast('Migrasi selesai: ' + total + ' baris dari ' + tabel.length + ' tabel.', 'success');
         await tesKoneksi();
-        if (catatan.length) supaHasil.insertAdjacentHTML('afterbegin', '<div class="text-xs p-3 rounded-xl bg-amber-50 text-amber-800 mb-2"><b>Data ganda di Google Sheets (sudah ditangani otomatis, sebaiknya dirapikan):</b><br>' + catatan.map(UI.esc).join('<br>') + '</div>');
+        if (catatan.length) supaHasil.insertAdjacentHTML('afterbegin', '<div class="text-xs p-3 rounded-xl bg-amber-50 text-amber-800 mb-2"><b>Catatan migrasi (sudah ditangani otomatis):</b><br>' + catatan.map(UI.esc).join('<br>') + '</div>');
         supaHasil.insertAdjacentHTML('afterbegin', '<p class="text-sm font-semibold text-emerald-700 mb-2">✓ Migrasi selesai (' + total + ' baris). Cocokkan jumlah data di bawah, lalu ganti Engine Database ke Supabase PostgreSQL dan Simpan.</p>');
       });
     };
