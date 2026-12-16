@@ -39,9 +39,14 @@
     if (_logo) return Promise.resolve(_logo);
     return muatGambar('img/logo.png').then(function (img) { _logo = img; return img; });
   }
-  function qrGambar(teks, ukuran) {
-    if (!global.QRCode || !teks) return Promise.resolve(null);
-    return global.QRCode.toDataURL(teks, { width: ukuran, margin: 1, errorCorrectionLevel: 'M' }).then(function (u) { return muatGambar(u, true); }).catch(function () { return null; });
+  // v1.7: satu sumber QR untuk kartu, QR per siswa, dan QR massal (warna ikut desain kartu)
+  function warnaQrValid(w) { return /^#[0-9A-Fa-f]{6}$/.test(String(w || '')) ? w : '#0F172A'; }
+  function qrUrl(teks, ukuran, warna, margin) {
+    if (!global.QRCode || !teks) return Promise.resolve('');
+    return global.QRCode.toDataURL(teks, { width: ukuran, margin: margin === undefined ? 1 : margin, errorCorrectionLevel: 'M', color: { dark: warnaQrValid(warna), light: '#FFFFFF' } }).catch(function () { return ''; });
+  }
+  function qrGambar(teks, ukuran, warna) {
+    return qrUrl(teks, ukuran, warna).then(function (u) { return u ? muatGambar(u, true) : null; });
   }
   function tanggalIndo(iso) {
     var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -215,12 +220,12 @@
 
     // QR presensi
     if (tampilQR) {
-      var q = await qrGambar(s.qr, 420);
+      var q = await qrGambar(s.qr, 420, d.warnaQR);
       if (q) {
         ctx.save(); ctx.fillStyle = '#FFFFFF'; kotakBulat(ctx, qrX - 8, qrY - 8, qrUk + 16, qrUk + 16, 14); ctx.fill(); ctx.restore();
         ctx.drawImage(q, qrX, qrY, qrUk, qrUk);
         ctx.fillStyle = d.warnaTeks; ctx.textAlign = 'center'; ctx.font = f('700', 13, FN);
-        teksSpasi(ctx, 'SCAN PRESENSI', qrX + qrUk / 2, qrY - 18, 2);
+        teksSpasi(ctx, String(d.labelQR === undefined ? 'SCAN PRESENSI' : d.labelQR).toUpperCase(), qrX + qrUk / 2, qrY - 18, 2);
         ctx.textAlign = 'left';
       }
     }
@@ -290,7 +295,7 @@
 
     // Kiri bawah: QR (opsional) & masa berlaku
     if (tampilQR) {
-      var q = await qrGambar(s.qr, 360);
+      var q = await qrGambar(s.qr, 360, (cfg.depan || {}).warnaQR);
       if (q) { ctx.save(); ctx.fillStyle = '#FFFFFF'; kotakBulat(ctx, M - 6, 430, 166, 166, 12); ctx.fill(); ctx.restore(); ctx.drawImage(q, M, 436, 154, 154); }
     }
     if (b.berlaku) {
@@ -364,6 +369,8 @@
               inp('depan', 'judul', 'Judul kartu', 'wide') + inp('depan', 'namaSekolah', 'Nama sekolah', 'wide') + inp('depan', 'alamat', 'Alamat', 'wide') +
             '</div>' +
             '<div class="flex flex-wrap gap-4">' + inp('depan', 'tampilLogo', 'Tampilkan logo', 'check') + inp('depan', 'tampilQR', 'QR presensi di depan', 'check') + '</div>' +
+            '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' + inp('depan', 'warnaQR', 'Warna QR', 'color') + inp('depan', 'labelQR', 'Tulisan di atas QR') + '</div>' +
+            '<p class="text-[11px] text-slate-500 -mt-1">Warna & tulisan QR juga dipakai di menu <b>QR Siswa</b> (QR seluruh siswa) dan tombol QR di Data Siswa. Pakai warna gelap agar mudah dipindai.</p>' +
             unggah('up-latar-depan', 'Gambar latar depan (opsional, menggantikan warna)') +
           '</div>' +
           '<div class="sirfal-card p-5 flex flex-col gap-3"><h3 class="font-title font-bold text-base">Halaman Belakang</h3>' +
@@ -666,5 +673,222 @@
     else if (kelas.length) { if (!_kelasCetak) _kelasCetak = kelas[0].KelasID; document.getElementById('ct-kelas').value = _kelasCetak; }
   }
 
-  global.KartuView = { renderDesain: renderDesain, renderCetak: renderCetak };
+  /* ==========================================================================
+   * v1.7 QR SELURUH SISWA — label QR mengikuti desain kartu pelajar
+   * (warna latar, aksen, huruf, logo, nama madrasah, warna & tulisan QR).
+   * Isi QR identik dengan QR di kartu: NIS, NISN, Nama, TTL + kode presensi.
+   * ========================================================================== */
+  var LW = 600, LH = 840; // label 5 × 7 cm @300 dpi
+
+  async function gambarLabelQr(canvas, s, cfg) {
+    var d = cfg.depan;
+    var FN = await siapkanFont(d.font);
+    canvas.width = LW; canvas.height = LH;
+    var ctx = canvas.getContext('2d');
+    ctx.textBaseline = 'alphabetic';
+    var aksen = d.warnaAksen || '#F5C518';
+    // Kartu putih berbingkai warna aksen desain
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, LW, LH);
+    // Kepala: gradasi warna latar kartu depan + logo + nama madrasah
+    var g = ctx.createLinearGradient(0, 0, LW, 190);
+    g.addColorStop(0, d.warna1); g.addColorStop(1, d.warna2);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, LW, 190);
+    ctx.save(); ctx.globalAlpha = 0.08; ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(LW - 40, 10, 150, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    var lg = d.tampilLogo ? await logo() : null;
+    var xT = 32;
+    if (lg) {
+      ctx.save(); ctx.fillStyle = '#FFFFFF'; kotakBulat(ctx, 32, 34, 96, 96, 20); ctx.fill(); ctx.restore();
+      var sk = Math.min(78 / lg.width, 78 / lg.height);
+      ctx.drawImage(lg, 80 - lg.width * sk / 2, 82 - lg.height * sk / 2, lg.width * sk, lg.height * sk);
+      xT = 150;
+    }
+    ctx.fillStyle = aksen; ctx.font = f('700', 17, FN); ctx.textAlign = 'left';
+    teksSpasi(ctx, String(d.judul || 'KARTU PELAJAR').toUpperCase(), xT, 66, 3);
+    ctx.fillStyle = d.warnaTeks;
+    teksMuat(ctx, d.namaSekolah, xT, 104, LW - xT - 28, 30, '800', 18, FN);
+    ctx.save(); ctx.globalAlpha = 0.85; teksMuat(ctx, d.alamat, xT, 134, LW - xT - 28, 16, '500', 11, FN); ctx.restore();
+    ctx.fillStyle = aksen; ctx.fillRect(0, 186, LW, 6);
+    // Tulisan & QR
+    var lbl = String(d.labelQR === undefined ? 'SCAN PRESENSI' : d.labelQR).toUpperCase();
+    var qy = lbl ? 262 : 232, qUk = 380, qx = (LW - qUk) / 2;
+    if (lbl) { ctx.fillStyle = warnaQrValid(d.warnaQR); ctx.textAlign = 'center'; ctx.font = f('800', 20, FN); teksSpasi(ctx, lbl, LW / 2, 228, 3); }
+    var q = await qrGambar(s.qr, 760, d.warnaQR);
+    ctx.save(); ctx.strokeStyle = aksen; ctx.lineWidth = 4; kotakBulat(ctx, qx - 16, qy - 16, qUk + 32, qUk + 32, 22); ctx.stroke(); ctx.restore();
+    if (q) ctx.drawImage(q, qx, qy, qUk, qUk);
+    // Identitas
+    ctx.textAlign = 'center'; ctx.fillStyle = '#0F172A';
+    var yN = qy + qUk + 62;
+    var nm = String(s.NamaLengkap || '-');
+    ctx.font = f('800', 30, FN);
+    var uk = 30; while (ctx.measureText(nm).width > LW - 56 && uk > 18) { uk--; ctx.font = f('800', uk, FN); }
+    ctx.fillText(nm, LW / 2, yN);
+    ctx.fillStyle = '#334155'; ctx.font = f('600', 20, FN);
+    ctx.fillText('NIS ' + (s.NIS || '-') + '   •   NISN ' + (s.NISN || '-'), LW / 2, yN + 38);
+    if (s.NamaKelas) {
+      ctx.font = f('700', 18, FN);
+      var tk = 'KELAS ' + String(s.NamaKelas).toUpperCase(), lb = ctx.measureText(tk).width + 36;
+      ctx.save(); ctx.globalAlpha = 0.14; ctx.fillStyle = d.warna1; kotakBulat(ctx, (LW - lb) / 2, yN + 56, lb, 34, 17); ctx.fill(); ctx.restore();
+      ctx.fillStyle = d.warna1; ctx.fillText(tk, LW / 2, yN + 79);
+    }
+    // Pita bawah: gradasi kartu + aksen
+    ctx.fillStyle = g; ctx.fillRect(0, LH - 22, LW, 22);
+    ctx.fillStyle = aksen; ctx.fillRect(0, LH - 26, LW, 4);
+    ctx.textAlign = 'left';
+    return canvas;
+  }
+
+  function namaFileQr(s, jenis) {
+    return String(s.NIS || s.SiswaID) + '_' + String(s.NamaLengkap || '').replace(/[^A-Za-z0-9 ]+/g, '').trim().replace(/\s+/g, '_') + '_' + jenis + '.png';
+  }
+  async function labelQrUrl(s) {
+    var c = document.createElement('canvas');
+    await gambarLabelQr(c, s, _cfg);
+    var u = c.toDataURL('image/png'); c.width = c.height = 0; return u;
+  }
+  /** Dipakai tombol QR di Data Siswa: QR & label memakai desain kartu terbaru */
+  async function qrSiswa(s) {
+    try { await muatSetting(); } catch (e) {}
+    var d = (_cfg && _cfg.depan) || {};
+    return { qr: await qrUrl(s.qr, 760, d.warnaQR, 2), label: _cfg ? await labelQrUrl(s) : '', labelQR: d.labelQR };
+  }
+
+  var _kelasQr = '__semua';
+  async function renderQr(el) {
+    var kelas = (App.bootData && App.bootData.kelas) || [];
+    el.innerHTML =
+      '<div class="flex flex-col gap-5">' +
+        '<div class="sirfal-card p-5 flex flex-col gap-3">' +
+          '<div class="flex flex-wrap items-end justify-between gap-3">' +
+            '<div class="flex flex-wrap items-end gap-2">' +
+              '<label class="text-[11px] font-semibold flex flex-col gap-1">Kelas<select id="qr-kelas" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-sm min-w-[200px]">' +
+                '<option value="__semua">Semua kelas</option>' +
+                kelas.map(function (k) { return '<option value="' + UI.esc(k.KelasID) + '" ' + (_kelasQr === k.KelasID ? 'selected' : '') + '>' + UI.esc(k.NamaKelas) + ' (' + (k.JumlahSiswa || 0) + ' siswa)</option>'; }).join('') +
+              '</select></label>' +
+              '<label class="text-xs font-semibold flex items-center gap-2 pb-2"><input type="checkbox" id="qr-nonaktif" class="rounded"> Termasuk siswa nonaktif</label>' +
+              '<button type="button" id="qr-muat" class="btn-pill btn-primary text-xs">Buat QR</button>' +
+            '</div>' +
+            '<div class="flex flex-wrap gap-2">' +
+              '<button type="button" id="qr-zip-label" disabled class="btn-pill btn-mint text-xs opacity-60"><span class="material-symbols-outlined text-base">folder_zip</span><span>Label QR (ZIP)</span></button>' +
+              '<button type="button" id="qr-zip-polos" disabled class="btn-pill btn-outline text-xs opacity-60"><span class="material-symbols-outlined text-base">qr_code_2</span><span>QR saja (ZIP)</span></button>' +
+              '<button type="button" id="qr-pdf" disabled class="btn-pill btn-outline text-xs opacity-60"><span class="material-symbols-outlined text-base">print</span><span>Cetak A4 (PDF)</span></button>' +
+              '<button type="button" id="qr-xlsx" disabled class="btn-pill btn-outline text-xs opacity-60"><span class="material-symbols-outlined text-base">table_view</span><span>Daftar (Excel)</span></button>' +
+            '</div>' +
+          '</div>' +
+          '<p class="text-[11px] text-slate-500">QR ini <b>sama persis</b> dengan QR di kartu pelajar (NIS, NISN, Nama, TTL + kode presensi) dan otomatis mengikuti Data Siswa terbaru. ' +
+            'Warna, huruf, logo, dan tulisan label mengikuti <b>Desain Kartu Pelajar</b>. Label 5 × 7 cm; PDF A4 berisi 16 label per halaman.</p>' +
+        '</div>' +
+        '<div class="flex flex-col gap-1.5"><div id="qr-status" class="text-xs text-slate-500"></div>' +
+          '<div id="qr-bar" class="hidden h-1.5 rounded-full bg-slate-100 dark:bg-dark-surface-3 overflow-hidden"><div class="h-full bg-light-primary dark:bg-dark-primary transition-all" style="width:0%"></div></div></div>' +
+        '<div id="qr-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3"></div>' +
+      '</div>';
+    var grid = document.getElementById('qr-grid'), status = document.getElementById('qr-status'), bar = document.getElementById('qr-bar');
+    var tombol = ['qr-zip-label', 'qr-zip-polos', 'qr-pdf', 'qr-xlsx'].map(function (id) { return document.getElementById(id); });
+    var data = [], sesi = 0, pengamat = null, antre = Promise.resolve();
+    function kemajuan(n, t) { bar.classList.toggle('hidden', !t || n >= t); bar.firstChild.style.width = (t ? Math.round(n / t * 100) : 0) + '%'; }
+    function aturTombol(a) { tombol.forEach(function (b) { b.disabled = !a; b.classList.toggle('opacity-60', !a); }); }
+    function namaPilihan() {
+      if (_kelasQr === '__semua') return 'Semua_Kelas';
+      return ((kelas.filter(function (k) { return k.KelasID === _kelasQr; })[0] || {}).NamaKelas || 'kelas').replace(/[^A-Za-z0-9-]+/g, '_');
+    }
+    function unduhBlob(blob, nama) { var u = URL.createObjectURL(blob); unduh(u, nama); setTimeout(function () { URL.revokeObjectURL(u); }, 60000); }
+    function gambarThumb(kanvas) {
+      antre = antre.then(async function () {
+        if (kanvas._sudah) return; kanvas._sudah = true;
+        var besar = document.createElement('canvas');
+        await gambarLabelQr(besar, kanvas._siswa, _cfg);
+        kanvas.width = 240; kanvas.height = 336;
+        var cx = kanvas.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(besar, 0, 0, 240, 336);
+        besar.width = besar.height = 0;
+      }).catch(function () {});
+    }
+    function tambah(s) {
+      var el2 = document.createElement('div');
+      el2.className = 'sirfal-card p-2 flex flex-col gap-1.5';
+      el2.innerHTML = '<canvas width="240" height="336" class="w-full rounded-lg border border-slate-200 bg-slate-50" style="aspect-ratio:5/7"></canvas>' +
+        '<p class="text-[11px] font-semibold truncate" title="' + UI.esc(s.NamaLengkap) + '">' + UI.esc(s.NamaLengkap) + (s.Status === 'Nonaktif' ? ' <span class="text-slate-400">(nonaktif)</span>' : '') + '</p>' +
+        '<div class="flex gap-1"><button type="button" data-q="label" class="flex-1 px-2 py-1 rounded-full bg-mint-surface text-on-mint-surface text-[10px] font-semibold">Label PNG</button>' +
+        '<button type="button" data-q="polos" class="flex-1 px-2 py-1 rounded-full bg-slate-100 text-slate-700 dark:bg-dark-surface-3 dark:text-slate-200 text-[10px] font-semibold">QR PNG</button></div>';
+      grid.appendChild(el2);
+      var kv = el2.querySelector('canvas'); kv._siswa = s;
+      if (pengamat) pengamat.observe(kv); else gambarThumb(kv);
+      el2.querySelector('[data-q="label"]').onclick = async function () { unduh(await labelQrUrl(s), namaFileQr(s, 'label_qr')); };
+      el2.querySelector('[data-q="polos"]').onclick = async function () { unduh(await qrUrl(s.qr, 760, _cfg.depan.warnaQR, 2), namaFileQr(s, 'qr')); };
+    }
+    async function muat() {
+      var saya = ++sesi;
+      data = []; grid.innerHTML = ''; aturTombol(false);
+      if (pengamat) pengamat.disconnect();
+      pengamat = global.IntersectionObserver ? new IntersectionObserver(function (en) {
+        en.forEach(function (x) { if (x.isIntersecting) { pengamat.unobserve(x.target); gambarThumb(x.target); } });
+      }, { rootMargin: '400px' }) : null;
+      status.textContent = 'Memuat desain kartu & data siswa...';
+      try { await muatSetting(true); } catch (e) { status.textContent = e.message; return; }
+      if (!global.QRCode) { status.textContent = 'Library QR belum termuat. Periksa koneksi internet lalu coba lagi.'; return; }
+      if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
+      var res = await API.call('kartu.qr', { kelasId: _kelasQr === '__semua' ? '' : _kelasQr, termasukNonaktif: document.getElementById('qr-nonaktif').checked });
+      if (saya !== sesi) return;
+      if (!res || !res.success) { status.textContent = (res && res.message) || 'Gagal memuat data.'; return; }
+      data = res.data || [];
+      if (!data.length) { status.textContent = 'Tidak ada siswa pada pilihan ini.'; return; }
+      data.forEach(tambah);
+      status.textContent = data.length + ' QR siswa siap (sesuai desain kartu pelajar). Unduh per siswa atau sekaligus.';
+      aturTombol(true);
+    }
+    document.getElementById('qr-muat').onclick = function () { _kelasQr = document.getElementById('qr-kelas').value; muat(); };
+    async function zip(jenis, btn) {
+      if (!global.JSZip) { UI.toast('Library ZIP belum termuat. Periksa koneksi internet.', 'error'); return; }
+      await UI.withBusy(btn, async function () {
+        var z = new global.JSZip();
+        for (var i = 0; i < data.length; i++) {
+          status.textContent = 'Menyiapkan ' + (jenis === 'label' ? 'label QR ' : 'QR ') + (i + 1) + ' / ' + data.length + '...';
+          kemajuan(i, data.length);
+          var s = data[i];
+          var folder = _kelasQr === '__semua' ? z.folder(String(s.NamaKelas || 'Tanpa_Kelas').replace(/[^A-Za-z0-9-]+/g, '_')) : z;
+          var u = jenis === 'label' ? await labelQrUrl(s) : await qrUrl(s.qr, 760, _cfg.depan.warnaQR, 2);
+          folder.file(namaFileQr(s, jenis === 'label' ? 'label_qr' : 'qr'), u.split(',')[1], { base64: true });
+        }
+        status.textContent = 'Mengemas ZIP...';
+        unduhBlob(await z.generateAsync({ type: 'blob', compression: 'STORE' }), (jenis === 'label' ? 'Label_QR_' : 'QR_Siswa_') + namaPilihan() + '.zip');
+        kemajuan(0, 0);
+        status.textContent = data.length + ' ' + (jenis === 'label' ? 'label QR' : 'QR') + ' diunduh dalam ZIP' + (_kelasQr === '__semua' ? ' (folder per kelas)' : '') + '.';
+      });
+    }
+    tombol[0].onclick = function () { zip('label', tombol[0]); };
+    tombol[1].onclick = function () { zip('polos', tombol[1]); };
+    tombol[2].onclick = async function () {
+      var J = global.jspdf && global.jspdf.jsPDF;
+      if (!J) { UI.toast('Library PDF belum termuat. Periksa koneksi internet.', 'error'); return; }
+      await UI.withBusy(tombol[2], async function () {
+        // A4 210 × 297 mm: 4 kolom × 4 baris label 45 × 63 mm (garis potong tipis)
+        var doc = new J({ unit: 'mm', format: 'a4' });
+        var lw = 45, lh = 63, gx = 4, gy = 5, x0 = (210 - (4 * lw + 3 * gx)) / 2, y0 = 16;
+        var hal = Math.ceil(data.length / 16);
+        for (var i = 0; i < data.length; i++) {
+          var p = i % 16;
+          if (i && p === 0) doc.addPage();
+          if (p === 0) { doc.setFontSize(8); doc.setTextColor(100); doc.text('QR Siswa — ' + namaPilihan().replace(/_/g, ' ') + ' — halaman ' + (Math.floor(i / 16) + 1) + ' / ' + hal + ' (cetak skala 100%)', x0, 10); }
+          status.textContent = 'Menyusun PDF ' + (i + 1) + ' / ' + data.length + '...';
+          kemajuan(i, data.length);
+          var c = document.createElement('canvas');
+          await gambarLabelQr(c, data[i], _cfg);
+          var x = x0 + (p % 4) * (lw + gx), y = y0 + Math.floor(p / 4) * (lh + gy);
+          doc.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', x, y, lw, lh);
+          c.width = c.height = 0;
+          doc.setDrawColor(200); doc.setLineWidth(0.1); doc.rect(x, y, lw, lh);
+        }
+        doc.save('QR_Siswa_A4_' + namaPilihan() + '.pdf');
+        kemajuan(0, 0);
+        status.textContent = 'PDF ' + hal + ' halaman (' + data.length + ' label QR) diunduh.';
+      });
+    };
+    tombol[3].onclick = function () {
+      Exporter.exportExcel('qr-siswa-' + namaPilihan(), 'Daftar QR Siswa', data, [
+        { key: 'NIS', label: 'NIS' }, { key: 'NISN', label: 'NISN' }, { key: 'NamaLengkap', label: 'Nama Lengkap' }, { key: 'NamaKelas', label: 'Kelas' },
+        { key: 'Status', label: 'Status' }, { key: 'kodeQR', label: 'Kode Presensi (ID QR)' }, { key: 'qr', label: 'Isi QR' }
+      ]);
+    };
+    document.getElementById('qr-kelas').value = kelas.some(function (k) { return k.KelasID === _kelasQr; }) ? _kelasQr : '__semua';
+  }
+
+  global.KartuView = { renderDesain: renderDesain, renderCetak: renderCetak, renderQr: renderQr, qrSiswa: qrSiswa };
 })(window);

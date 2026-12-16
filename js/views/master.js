@@ -51,7 +51,7 @@
       openFormModal(activeDef, existing, onSaved);
     }, function () { UI.closeModal(); openFormModal(activeDef, existing, onSaved); });
   }
-  var _modeSiswa = 'data';   // data | desain | cetak
+  var _modeSiswa = 'data';   // data | desain | qr | cetak
   var _filterKelas = '';
   var _filterStatus = '';
 
@@ -203,7 +203,7 @@
     var modeSiswa = activeId === 'siswa' ? _modeSiswa : 'data';
     var segSiswa = activeId === 'siswa'
       ? '<div class="flex flex-wrap gap-5 border-b border-slate-200 dark:border-white/10">' +
-          [['data', 'Data Siswa', 'table_rows'], ['desain', 'Desain Kartu Pelajar', 'palette'], ['cetak', 'Cetak Kartu (JPG)', 'print']].map(function (m) {
+          [['data', 'Data Siswa', 'table_rows'], ['desain', 'Desain Kartu Pelajar', 'palette'], ['qr', 'QR Siswa', 'qr_code_2'], ['cetak', 'Cetak Kartu (JPG)', 'print']].map(function (m) {
             return '<button type="button" data-mode-siswa="' + m[0] + '" class="-mb-px pb-2.5 pt-1 border-b-2 text-sm font-semibold flex items-center gap-1.5 ' + (modeSiswa === m[0] ? 'border-light-primary text-light-primary dark:text-dark-primary dark:border-dark-primary' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white') + '"><span class="material-symbols-outlined text-base">' + m[2] + '</span>' + m[1] + '</button>';
           }).join('') +
         '</div>'
@@ -213,6 +213,7 @@
       container.innerHTML = '<div class="flex flex-col gap-5 view-enter">' + tabBar + segSiswa + '<div id="kartu-body"></div></div>';
       bindModeSiswa(container);
       if (modeSiswa === 'desain') KartuView.renderDesain(document.getElementById('kartu-body'));
+      else if (modeSiswa === 'qr') KartuView.renderQr(document.getElementById('kartu-body'));
       else KartuView.renderCetak(document.getElementById('kartu-body'), _pilihanCetak);
       _pilihanCetak = null;
       return;
@@ -241,6 +242,7 @@
               (activeId === 'siswa' || activeId === 'guru' ? '<select id="m-f-status" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs"><option value="">Aktif & Nonaktif</option><option value="Aktif" ' + (_filterStatus === 'Aktif' ? 'selected' : '') + '>Aktif</option><option value="Nonaktif" ' + (_filterStatus === 'Nonaktif' ? 'selected' : '') + '>Nonaktif</option></select>' : '') +
             '</div>' +
             '<div class="flex gap-2">' +
+              (activeId === 'siswa' ? '<button type="button" id="m-qr-semua" class="btn-pill btn-outline text-xs min-h-[40px] px-4"><span class="material-symbols-outlined text-base">qr_code_2</span><span>QR Semua Siswa</span></button>' : '') +
               '<button type="button" id="m-exp-xlsx" class="btn-pill btn-mint text-xs min-h-[40px] px-4">Ekspor Excel</button>' +
               '<button type="button" id="m-exp-pdf" class="btn-pill btn-outline text-xs min-h-[40px] px-4">PDF</button>' +
             '</div>' +
@@ -252,6 +254,8 @@
       '</div>';
 
     if (activeId === 'siswa') bindModeSiswa(container);
+    var bq = document.getElementById('m-qr-semua');
+    if (bq) bq.onclick = function () { _modeSiswa = 'qr'; render(container, 'siswa'); };
     // v1.6: pencarian ditunda sejenak agar tetap ringan pada ratusan data
     var tundaCari = null;
     document.getElementById('master-search').oninput = function (e) {
@@ -977,23 +981,30 @@
   /* QR siswa: NIS, NISN, Nama, TTL + kode presensi — sama persis dengan QR di kartu pelajar */
   async function tampilkanQrSiswa(siswaId) {
     UI.openModal('QR Siswa', '<p class="text-sm text-slate-500 py-8 text-center">Membuat QR...</p>');
-    var res = await API.call('kartu.data', { siswaIds: [siswaId], tanpaFoto: true });
-    if (!res.success || !res.data[0]) { UI.closeModal(); UI.toast(res.message || 'Data tidak ditemukan', 'error'); return; }
+    var res = await API.call('kartu.qr', { siswaIds: [siswaId] });
+    if (!res || !res.success || !res.data[0]) { UI.closeModal(); UI.toast((res && res.message) || 'Data tidak ditemukan', 'error'); return; }
     var s = res.data[0];
     if (!global.QRCode) { UI.closeModal(); UI.toast('Library QR sedang dimuat, coba lagi.', 'warning'); return; }
-    var url = await global.QRCode.toDataURL(s.qr, { width: 520, margin: 2, errorCorrectionLevel: 'M' });
-    var baris = s.qr.split('\n').filter(function (x) { return !/^ID:/.test(x); });
+    // v1.7: QR & label memakai desain kartu pelajar (warna QR, tulisan, logo, huruf)
+    var q = await KartuView.qrSiswa(s);
+    var ttlTeks = (s.qr.split('\n').filter(function (x) { return /^TTL:/.test(x); })[0] || 'TTL: -').slice(5);
+    var dasar = UI.esc(s.NIS) + '-' + UI.esc(String(s.NamaLengkap).replace(/[^A-Za-z0-9]+/g, '-'));
     UI.closeModal();
     UI.openModal('QR Siswa — ' + s.NamaLengkap,
       '<div class="flex flex-col sm:flex-row items-center gap-5">' +
-        '<img src="' + url + '" alt="QR ' + UI.esc(s.NamaLengkap) + '" class="w-56 h-56 rounded-2xl border border-slate-200 bg-white p-2">' +
+        (q.label ? '<img src="' + q.label + '" alt="Label QR ' + UI.esc(s.NamaLengkap) + '" class="w-56 rounded-2xl border border-slate-200 shadow-sm">'
+                 : '<img src="' + q.qr + '" alt="QR ' + UI.esc(s.NamaLengkap) + '" class="w-56 h-56 rounded-2xl border border-slate-200 bg-white p-2">') +
         '<div class="flex flex-col gap-1.5 text-sm">' +
           '<p><span class="text-slate-500 w-14 inline-block">NIS</span>: <b class="font-mono">' + UI.esc(s.NIS) + '</b></p>' +
           '<p><span class="text-slate-500 w-14 inline-block">NISN</span>: <b class="font-mono">' + UI.esc(s.NISN) + '</b></p>' +
           '<p><span class="text-slate-500 w-14 inline-block">Nama</span>: <b>' + UI.esc(s.NamaLengkap) + '</b></p>' +
-          '<p><span class="text-slate-500 w-14 inline-block">TTL</span>: <b>' + UI.esc((baris.filter(function (x) { return /^TTL:/.test(x); })[0] || 'TTL: -').slice(5)) + '</b></p>' +
-          '<p class="text-[11px] text-slate-500 mt-2 max-w-xs">QR ini sama dengan QR di kartu pelajar dan dipakai untuk presensi siswa & latihan ekstrakurikuler. Dipindai dengan HP biasa, isinya terbaca sebagai teks identitas siswa.</p>' +
-          '<a download="QR-' + UI.esc(s.NIS) + '-' + UI.esc(String(s.NamaLengkap).replace(/[^A-Za-z0-9]+/g, '-')) + '.png" href="' + url + '" class="btn-pill btn-primary text-xs self-start mt-2"><span class="material-symbols-outlined text-base">download</span>Unduh PNG</a>' +
+          '<p><span class="text-slate-500 w-14 inline-block">TTL</span>: <b>' + UI.esc(ttlTeks) + '</b></p>' +
+          '<p><span class="text-slate-500 w-14 inline-block">Kelas</span>: <b>' + UI.esc(s.NamaKelas || '-') + '</b></p>' +
+          '<p class="text-[11px] text-slate-500 mt-2 max-w-xs">QR ini sama dengan QR di kartu pelajar (warna & tulisan mengikuti Desain Kartu Pelajar) dan dipakai untuk presensi siswa & latihan ekstrakurikuler.</p>' +
+          '<div class="flex flex-wrap gap-2 mt-2">' +
+            (q.label ? '<a id="qr-unduh-label" download="Label-QR-' + dasar + '.png" href="' + q.label + '" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">download</span>Label PNG</a>' : '') +
+            '<a id="qr-unduh-polos" download="QR-' + dasar + '.png" href="' + q.qr + '" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">qr_code_2</span>QR PNG</a>' +
+          '</div>' +
         '</div>' +
       '</div>');
   }
