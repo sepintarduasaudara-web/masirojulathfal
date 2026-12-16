@@ -493,12 +493,16 @@
           '<div id="mig-result"></div>' +
         '</div>' +
 
-        '<div class="sirfal-card p-6 flex flex-wrap items-center justify-between gap-3">' +
-          '<div><h3 class="font-title font-bold text-base">Migrasi ke Supabase & Backup JSON</h3><p class="text-xs text-slate-500">Jalankan <code>supabase/SETUP_SUPABASE.sql</code> lalu migrasi tabel atau unduh backup penuh.</p></div>' +
-          '<div class="flex flex-wrap gap-2">' +
-            '<button type="button" id="btn-supa-migrate" class="btn-pill btn-mint text-xs">Migrasi Sheets → Supabase</button>' +
-            '<button type="button" id="btn-backup-json" class="btn-pill btn-primary text-xs">Unduh Backup JSON</button>' +
+        '<div class="sirfal-card p-6 flex flex-col gap-4">' +
+          '<div class="flex flex-wrap items-center justify-between gap-3">' +
+            '<div><h3 class="font-title font-bold text-base">Migrasi ke Supabase & Backup JSON</h3><p class="text-xs text-slate-500">Urutan: <b>1.</b> jalankan <code>supabase/SETUP_SUPABASE.sql</code> di Supabase → <b>2.</b> isi SUPABASE_URL & SUPABASE_SERVICE_KEY di atas (engine tetap <b>Google Sheets</b>) → <b>3.</b> Tes Koneksi → <b>4.</b> Migrasi → <b>5.</b> baru ganti engine ke Supabase.</p></div>' +
+            '<div class="flex flex-wrap gap-2">' +
+              '<button type="button" id="btn-supa-test" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">network_check</span>Tes Koneksi Supabase</button>' +
+              '<button type="button" id="btn-supa-migrate" class="btn-pill btn-mint text-xs">Migrasi Sheets → Supabase</button>' +
+              '<button type="button" id="btn-backup-json" class="btn-pill btn-primary text-xs">Unduh Backup JSON</button>' +
+            '</div>' +
           '</div>' +
+          '<div id="supa-hasil"></div>' +
         '</div>' +
 
         ((API.getStoredUser() || {}).role === 'SUPERADMIN' ?
@@ -555,9 +559,46 @@
     document.getElementById('btn-mig-scan').onclick = function () { runMig('migrasi.scan'); };
     document.getElementById('btn-mig-run').onclick = function () { runMig('migrasi.execute'); };
 
-    document.getElementById('btn-supa-migrate').onclick = async function () {
-      var res = await API.call('supabase.migrate', {});
-      UI.toast(res.message, res.success ? 'success' : 'error');
+    // v1.9.1: tes koneksi langkah demi langkah + migrasi bertahap per tabel
+    var supaHasil = document.getElementById('supa-hasil');
+    function tampilTes(d) {
+      supaHasil.innerHTML = '<div class="flex flex-col gap-2">' + d.cek.map(function (c) {
+        return '<div class="flex gap-2 items-start p-2.5 rounded-xl ' + (c.ok ? 'bg-mint-surface' : 'bg-danger-bg') + ' text-xs">' +
+          '<span class="font-bold ' + (c.ok ? 'text-emerald-700' : 'text-danger') + '">' + (c.ok ? '✓' : '✗') + '</span>' +
+          '<div><b>' + UI.esc(c.langkah) + '</b> — <span class="font-mono">' + UI.esc(c.keterangan) + '</span>' + (!c.ok && c.saran ? '<br><span class="text-danger">' + UI.esc(c.saran) + '</span>' : '') + '</div></div>';
+      }).join('') +
+      (d.bandingan ? '<details class="text-xs mt-1"><summary class="cursor-pointer font-semibold">Jumlah data Sheets vs Supabase</summary>' + UI.responsiveTable(d.bandingan.filter(function (b) { return b.sheets || b.supabase; }), [
+        { key: 'tabel', label: 'Tabel', bold: true }, { key: 'sheets', label: 'Google Sheets', mono: true }, { key: 'supabase', label: 'Supabase', mono: true, render: function (r) { return r.supabase === '' ? '<span class="text-slate-400">—</span>' : UI.esc(r.supabase); } }
+      ]) + '</details>' : '') + '</div>';
+    }
+    async function tesKoneksi() {
+      var res = await API.call('supabase.test', {});
+      if (!res.success) { supaHasil.innerHTML = '<p class="text-xs text-danger">' + UI.esc(res.message) + '</p>'; return null; }
+      tampilTes(res.data);
+      UI.toast(res.message, res.data.siap ? 'success' : 'warning');
+      return res.data;
+    }
+    document.getElementById('btn-supa-test').onclick = function () { UI.withBusy(this, tesKoneksi); };
+    document.getElementById('btn-supa-migrate').onclick = function () {
+      var btn = this;
+      UI.withBusy(btn, async function () {
+        var d = await tesKoneksi();
+        if (!d) return;
+        if (!d.siapMigrasi) { UI.toast('Perbaiki dulu langkah bertanda ✗ sebelum migrasi.', 'error'); return; }
+        if (!confirm('Salin seluruh data Google Sheets (' + d.tabel.length + ' tabel) ke Supabase?\nData yang sudah ada di Supabase dengan ID sama akan diperbarui.')) return;
+        var tabel = d.tabel, per = 6, total = 0, gagal = [];
+        for (var i = 0; i < tabel.length; i += per) {
+          var bagian = tabel.slice(i, i + per);
+          UI.toast('Migrasi ' + Math.min(i + per, tabel.length) + ' / ' + tabel.length + ' tabel...', 'info');
+          var r = await API.call('supabase.migrate', { tables: bagian });
+          if (!r.success) { gagal.push(bagian.join(', ') + ': ' + r.message); break; }
+          total += (r.data || []).reduce(function (a, x) { return a + x.migrated; }, 0);
+        }
+        if (gagal.length) { supaHasil.insertAdjacentHTML('afterbegin', '<p class="text-xs text-danger mb-2">Migrasi berhenti — ' + UI.esc(gagal[0]) + '</p>'); UI.toast('Migrasi gagal. Lihat keterangan.', 'error'); return; }
+        UI.toast('Migrasi selesai: ' + total + ' baris dari ' + tabel.length + ' tabel.', 'success');
+        await tesKoneksi();
+        supaHasil.insertAdjacentHTML('afterbegin', '<p class="text-sm font-semibold text-emerald-700 mb-2">✓ Migrasi selesai (' + total + ' baris). Cocokkan jumlah data di bawah, lalu ganti Engine Database ke Supabase PostgreSQL dan Simpan.</p>');
+      });
     };
     document.getElementById('btn-backup-json').onclick = async function () {
       var res = await API.call('system.backupJson', {});
