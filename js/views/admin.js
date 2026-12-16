@@ -586,17 +586,19 @@
         if (!d) return;
         if (!d.siapMigrasi) { UI.toast('Perbaiki dulu langkah bertanda ✗ sebelum migrasi.', 'error'); return; }
         if (!confirm('Salin seluruh data Google Sheets (' + d.tabel.length + ' tabel) ke Supabase?\nData yang sudah ada di Supabase dengan ID sama akan diperbarui.')) return;
-        var tabel = d.tabel, per = 6, total = 0, gagal = [];
+        var tabel = d.tabel, per = 6, total = 0, gagal = [], catatan = [];
         for (var i = 0; i < tabel.length; i += per) {
           var bagian = tabel.slice(i, i + per);
           UI.toast('Migrasi ' + Math.min(i + per, tabel.length) + ' / ' + tabel.length + ' tabel...', 'info');
           var r = await API.call('supabase.migrate', { tables: bagian });
           if (!r.success) { gagal.push(bagian.join(', ') + ': ' + r.message); break; }
           total += (r.data || []).reduce(function (a, x) { return a + x.migrated; }, 0);
+          if (/Catatan: /.test(r.message || '')) catatan.push(r.message.split('Catatan: ')[1]);
         }
         if (gagal.length) { supaHasil.insertAdjacentHTML('afterbegin', '<p class="text-xs text-danger mb-2">Migrasi berhenti — ' + UI.esc(gagal[0]) + '</p>'); UI.toast('Migrasi gagal. Lihat keterangan.', 'error'); return; }
         UI.toast('Migrasi selesai: ' + total + ' baris dari ' + tabel.length + ' tabel.', 'success');
         await tesKoneksi();
+        if (catatan.length) supaHasil.insertAdjacentHTML('afterbegin', '<div class="text-xs p-3 rounded-xl bg-amber-50 text-amber-800 mb-2"><b>Data ganda di Google Sheets (sudah ditangani otomatis, sebaiknya dirapikan):</b><br>' + catatan.map(UI.esc).join('<br>') + '</div>');
         supaHasil.insertAdjacentHTML('afterbegin', '<p class="text-sm font-semibold text-emerald-700 mb-2">✓ Migrasi selesai (' + total + ' baris). Cocokkan jumlah data di bawah, lalu ganti Engine Database ke Supabase PostgreSQL dan Simpan.</p>');
       });
     };
