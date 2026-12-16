@@ -252,19 +252,29 @@
       '</div>';
 
     if (activeId === 'siswa') bindModeSiswa(container);
-    document.getElementById('master-search').oninput = function (e) { _search = e.target.value; paintTable(activeDef, canEdit, container); };
+    // v1.6: pencarian ditunda sejenak agar tetap ringan pada ratusan data
+    var tundaCari = null;
+    document.getElementById('master-search').oninput = function (e) {
+      var nilai = e.target.value;
+      clearTimeout(tundaCari);
+      tundaCari = setTimeout(function () { _search = nilai; _hal = 1; paintTable(activeDef, canEdit, container); }, 220);
+    };
     var fk = document.getElementById('m-f-kelas');
-    if (fk) fk.onchange = function (e) { _filterKelas = e.target.value; paintTable(activeDef, canEdit, container); };
+    if (fk) fk.onchange = function (e) { _filterKelas = e.target.value; _hal = 1; paintTable(activeDef, canEdit, container); };
     var fs = document.getElementById('m-f-status');
-    if (fs) fs.onchange = function (e) { _filterStatus = e.target.value; paintTable(activeDef, canEdit, container); };
+    if (fs) fs.onchange = function (e) { _filterStatus = e.target.value; _hal = 1; paintTable(activeDef, canEdit, container); };
 
     var btnAdd = document.getElementById('btn-master-add');
     if (btnAdd) btnAdd.onclick = function () { bukaForm(activeDef, null, function () { paintTable(activeDef, canEdit, container); segarkanDaftar(activeDef, canEdit, container); }); };
     var btnTpl = document.getElementById('btn-master-tpl');
     if (btnTpl) btnTpl.onclick = function () { downloadTemplateExcel(activeDef); };
     var imp = document.getElementById('inp-import-master');
-    if (imp) imp.onchange = function (e) { handleImportExcel(activeDef, e.target.files[0], function () { render(container, activeId); }); };
+    if (imp) imp.onchange = function (e) {
+      var berkas = e.target.files[0]; e.target.value = '';
+      handleImportExcel(activeDef, berkas, function () { segarkanDaftar(activeDef, canEdit, container); segarkanBoot(); });
+    };
 
+    if (_entitasAktif !== activeId) _hal = 1;
     _entitasAktif = activeId;
     API.swr('master.list', { entity: activeId }, function (data) {
       _rows = Array.isArray(data) ? data : [];
@@ -273,6 +283,9 @@
   }
 
   var _pilihanCetak = null;
+  var _hal = 1;
+  var _perHal = 50;
+  try { _perHal = Number(localStorage.getItem('sirfal_master_perhal')) || 50; } catch (e) {}
   function bindModeSiswa(container) {
     container.querySelectorAll('[data-mode-siswa]').forEach(function (b) {
       b.onclick = function () { _modeSiswa = b.getAttribute('data-mode-siswa'); render(container, 'siswa'); };
@@ -330,7 +343,50 @@
       });
     }
 
-    wrap.innerHTML = '<p class="text-xs text-slate-500 mb-2">' + filtered.length + ' data</p>' + UI.responsiveTable(filtered, cols, { limit: 500 });
+    // v1.6: tabel berhalaman — ratusan siswa/guru tetap ringan, semua data dapat dibuka
+    var total = filtered.length;
+    var nHal = Math.max(1, Math.ceil(total / _perHal));
+    if (_hal > nHal) _hal = nHal;
+    var mulai = (_hal - 1) * _perHal;
+    var tampil = filtered.slice(mulai, mulai + _perHal);
+    cols.unshift({ key: '_no', label: 'No', mono: true, noExport: true, render: function (r) { return String(mulai + tampil.indexOf(r) + 1); } });
+    var tombolHal = function (h, isi, aktif, mati) {
+      return '<button type="button" ' + (mati ? 'disabled' : 'data-hal="' + h + '"') + ' class="min-w-[34px] h-[34px] px-2 rounded-full text-xs font-semibold ' +
+        (aktif ? 'bg-light-primary text-white dark:bg-dark-primary dark:text-slate-900' : 'bg-slate-100 text-slate-700 dark:bg-dark-surface-3 dark:text-slate-200') + (mati ? ' opacity-40' : '') + '">' + isi + '</button>';
+    };
+    var daftarHal = [];
+    for (var h = 1; h <= nHal; h++) {
+      if (h === 1 || h === nHal || Math.abs(h - _hal) <= 1) daftarHal.push(h);
+      else if (daftarHal[daftarHal.length - 1] !== '…') daftarHal.push('…');
+    }
+    var pager = nHal > 1
+      ? '<div class="flex flex-wrap items-center justify-center gap-1.5 pt-3">' +
+          tombolHal(_hal - 1, '‹', false, _hal === 1) +
+          daftarHal.map(function (x) { return x === '…' ? '<span class="px-1 text-xs text-slate-400">…</span>' : tombolHal(x, x, x === _hal, false); }).join('') +
+          tombolHal(_hal + 1, '›', false, _hal === nHal) +
+        '</div>'
+      : '';
+    wrap.innerHTML =
+      '<div class="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs text-slate-500">' +
+        '<span id="m-info-hal">' + (total ? 'Menampilkan <b>' + (mulai + 1) + '–' + (mulai + tampil.length) + '</b> dari <b>' + total + '</b> data' + (total !== _rows.length ? ' (total ' + _rows.length + ')' : '') : '0 data') + '</span>' +
+        '<label class="flex items-center gap-1.5">Baris per halaman <select id="m-perhal" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs py-1">' +
+          [25, 50, 100, 200].map(function (n) { return '<option ' + (n === _perHal ? 'selected' : '') + '>' + n + '</option>'; }).join('') +
+        '</select></label>' +
+      '</div>' +
+      UI.responsiveTable(tampil, cols, { limit: _perHal }) + pager;
+    wrap.querySelectorAll('[data-hal]').forEach(function (b) {
+      b.onclick = function () {
+        _hal = Number(b.getAttribute('data-hal'));
+        paintTable(activeDef, canEdit, container);
+        var w = document.getElementById('master-table-wrap');
+        if (w && w.scrollIntoView) w.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      };
+    });
+    document.getElementById('m-perhal').onchange = function (e) {
+      _perHal = Number(e.target.value) || 50; _hal = 1;
+      try { localStorage.setItem('sirfal_master_perhal', String(_perHal)); } catch (er) {}
+      paintTable(activeDef, canEdit, container);
+    };
 
     wrap.querySelectorAll('[data-foto]').forEach(function (b) {
       b.onclick = function () { UI.lihatBerkas(b.getAttribute('data-foto'), 'Foto Profil'); };
@@ -404,16 +460,68 @@
     document.getElementById('m-exp-pdf').onclick = function () { Exporter.exportTablePdf('master-' + activeDef.id, activeDef.label, 'Total: ' + filtered.length + ' data', filtered, colsExp); };
   }
 
+  /* ==========================================================================
+   * v1.6 TEMPLATE EXCEL: judul kolom mudah dibaca + petunjuk + daftar kelas/jabatan/mapel.
+   * Judul boleh ditulis bebas; server mengenali sinonimnya (Nama Siswa, L/P, TTL, dll.).
+   * ========================================================================== */
+  var TEMPLATE_KOLOM = {
+    siswa: {
+      judul: ['NIS', 'NISN', 'Nama Lengkap', 'Jenis Kelamin (L/P)', 'Tempat Lahir', 'Tanggal Lahir (DD-MM-YYYY)', 'Kelas', 'No WA Wali', 'Nama Wali', 'Email Wali', 'Alamat', 'Tarif SPP', 'Status (Aktif/Nonaktif)'],
+      contoh: function (kls) {
+        return [
+          ['20260101', '0130001112', 'Contoh Siswa Satu', 'L', 'Bogor', '17-01-2010', kls[0] || 'X-A', '081234567890', 'Nama Orang Tua', '', 'Cinagara, Caringin', '350000', 'Aktif'],
+          ['20260102', '0130001113', 'Contoh Siswa Dua', 'P', 'Sukabumi', '05-03-2010', kls[1] || kls[0] || 'X-A', '081234567891', 'Nama Orang Tua', '', 'Caringin', '', 'Aktif']
+        ];
+      }
+    },
+    guru: {
+      judul: ['Kode Pegawai (kosongkan untuk data baru)', 'NUPTK', 'Nama Lengkap', 'Tempat Lahir', 'Tanggal Lahir (DD-MM-YYYY)', 'Jabatan Tambahan', 'Mata Pelajaran', 'No WA', 'Email', 'Status (Aktif/Nonaktif)'],
+      contoh: function () {
+        return [
+          ['', '', 'Ustadz Contoh, S.Pd.', 'Bogor', '12-05-1990', 'Wali Kelas', 'Matematika', '081234567891', 'guru@sirojulathfal.sch.id', 'Aktif'],
+          ['', '', 'Staf Tata Usaha', 'Bogor', '01-08-1995', '', '', '081234567892', '', 'Aktif']
+        ];
+      }
+    }
+  };
+
   function downloadTemplateExcel(activeDef) {
     if (!global.XLSX) { UI.toast('Library Excel sedang dimuat...', 'warning'); return; }
-    var ws = XLSX.utils.json_to_sheet([activeDef.templateSample]);
+    var boot = App.bootData || {};
     var wb = XLSX.utils.book_new();
+    var tk = TEMPLATE_KOLOM[activeDef.id];
+    var ws;
+    if (tk) {
+      var kls = (boot.kelas || []).map(function (k) { return k.NamaKelas; });
+      var aoa = [tk.judul].concat(tk.contoh(kls));
+      ws = XLSX.utils.aoa_to_sheet(aoa);
+      // Semua isian disimpan sebagai teks agar nol di depan NISN / No WA tidak hilang
+      Object.keys(ws).forEach(function (ref) { if (ref.charAt(0) !== '!') { ws[ref].t = 's'; ws[ref].v = String(ws[ref].v); ws[ref].z = '@'; } });
+      ws['!cols'] = tk.judul.map(function (j) { return { wch: Math.max(12, Math.min(34, j.length + 2)) }; });
+    } else {
+      ws = XLSX.utils.json_to_sheet([activeDef.templateSample]);
+    }
     XLSX.utils.book_append_sheet(wb, ws, activeDef.id.toUpperCase());
+    var petunjuk = [
+      ['PETUNJUK IMPOR — ' + activeDef.label],
+      [''],
+      ['1. Isi data mulai baris ke-2 lembar ' + activeDef.id.toUpperCase() + '. Hapus baris contoh bila tidak dipakai.'],
+      ['2. Judul kolom boleh diganti/diurutkan bebas, mis. "Nama Siswa", "L/P", "Tempat, Tanggal Lahir", "No. HP Orang Tua". Kolom yang tidak dikenali diabaikan.'],
+      ['3. Boleh ada judul/kop di atas tabel; baris judul kolom dicari otomatis.'],
+      ['4. Tanggal boleh 17-01-2010, 17/01/2010, 2010-01-17, atau 17 Januari 2010.'],
+      ['5. Data yang sudah ada TIDAK dobel: dicocokkan dengan ' + (activeDef.id === 'siswa' ? 'NIS / NISN' : (activeDef.id === 'guru' ? 'Kode Pegawai / NUPTK / Nama' : 'nama/kode')) + ', lalu diperbarui. Sel kosong tidak menghapus data lama.'],
+      ['6. ' + (activeDef.id === 'siswa' ? 'Kelas cukup ditulis namanya (lihat lembar DAFTAR_KELAS). NISN 10 digit; NISN tanpa nol depan dilengkapi otomatis.' : 'Jabatan & mata pelajaran ditulis sesuai lembar DAFTAR_JABATAN / DAFTAR_MAPEL.')],
+      ['7. NIS, NISN, dan Nama data lama hanya dapat diubah oleh Superadmin.'],
+      ['8. Maksimal 1.000 baris per berkas. Setelah impor, aplikasi menampilkan laporan baris yang dilewati beserta alasannya.']
+    ];
+    var wsP = XLSX.utils.aoa_to_sheet(petunjuk); wsP['!cols'] = [{ wch: 120 }];
+    XLSX.utils.book_append_sheet(wb, wsP, 'PETUNJUK');
     if (activeDef.id === 'guru') {
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(JABATAN.filter(function (j) { return j.kode; }).map(function (j) { return { JabatanTambahan: j.kode, Keterangan: j.nama }; })), 'DAFTAR_JABATAN');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(JABATAN.filter(function (j) { return j.kode && j.kode !== 'SUPERADMIN'; }).map(function (j) { return { 'Jabatan Tambahan': j.nama, Kode: j.kode }; })), 'DAFTAR_JABATAN');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet((boot.mapel || []).map(function (m) { return { 'Mata Pelajaran': m.NamaMapel, Kode: m.KodeMapel || '' }; })), 'DAFTAR_MAPEL');
     }
     if (activeDef.id === 'siswa' || activeDef.id === 'jadwal') {
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(((App.bootData && App.bootData.kelas) || []).map(function (k) { return { KelasID: k.KelasID, NamaKelas: k.NamaKelas }; })), 'DAFTAR_KELAS');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet((boot.kelas || []).map(function (k) { return { Kelas: k.NamaKelas, KelasID: k.KelasID, Tingkat: k.Tingkat || '' }; })), 'DAFTAR_KELAS');
     }
     XLSX.writeFile(wb, 'Template-Impor-' + activeDef.id + '-SIM-SIRFAL.xlsx');
     UI.toast('Template Excel ' + activeDef.label + ' diunduh.', 'success');
@@ -600,20 +708,98 @@
     };
   }
 
+  /**
+   * v1.6: baca berkas apa adanya (semua kolom & baris, termasuk kop di atas tabel) lalu
+   * kirim ke server yang mengenali judul kolom, tanggal, kelas, dll. Angka berformat
+   * "000123" tetap teks; sel tanggal dikirim sebagai nomor seri Excel.
+   */
+  function bacaMatriksExcel(wb) {
+    var nama = wb.SheetNames.filter(function (n) { return !/^(PETUNJUK|DAFTAR)/i.test(n); })[0] || wb.SheetNames[0];
+    var sh = wb.Sheets[nama];
+    if (!sh || !sh['!ref']) return { nama: nama, matriks: [], awal: 1 };
+    var rg = XLSX.utils.decode_range(sh['!ref']);
+    var pad = function (n) { return ('0' + n).slice(-2); };
+    var matriks = [];
+    for (var r = rg.s.r; r <= rg.e.r; r++) {
+      var baris = [];
+      for (var c = rg.s.c; c <= rg.e.c; c++) {
+        var cell = sh[XLSX.utils.encode_cell({ r: r, c: c })];
+        var v = '';
+        if (cell) {
+          if (cell.t === 'n') {
+            if (cell.z && XLSX.SSF && XLSX.SSF.is_date(cell.z)) v = cell.v;
+            else if (cell.w && /^0\d+$/.test(String(cell.w).trim())) v = String(cell.w).trim();
+            else v = cell.v;
+          } else if (cell.t === 'd' && cell.v instanceof Date) {
+            v = cell.v.getFullYear() + '-' + pad(cell.v.getMonth() + 1) + '-' + pad(cell.v.getDate());
+          } else if (cell.t === 'b') v = cell.v ? 'Ya' : 'Tidak';
+          else if (cell.t !== 'e' && cell.t !== 'z') v = cell.v === undefined ? (cell.w || '') : cell.v;
+        }
+        baris.push(v);
+      }
+      matriks.push(baris);
+    }
+    while (matriks.length && matriks[matriks.length - 1].every(function (x) { return x === '' || x === null; })) matriks.pop();
+    return { nama: nama, matriks: matriks, awal: rg.s.r + 1 };
+  }
+
   function handleImportExcel(activeDef, file, onDone) {
-    if (!file || !global.XLSX) return;
+    if (!file) return;
+    if (!global.XLSX) { UI.toast('Library Excel sedang dimuat, coba lagi sebentar.', 'warning'); return; }
     var reader = new FileReader();
     reader.onload = async function (ev) {
-      var wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', cellDates: false, raw: false });
-      var sheet = wb.Sheets[wb.SheetNames[0]];
-      // raw:false agar NISN/NIK dibaca sebagai teks (nol di depan tidak hilang)
-      var json = XLSX.utils.sheet_to_json(sheet, { raw: false, defval: '' });
-      if (!json.length) { UI.toast('Berkas Excel kosong.', 'warning'); return; }
-      var res = await API.call('master.importBatch', { entity: activeDef.id, rows: json });
-      if (res.success) { UI.toast(res.message, 'success'); onDone(); }
-      else UI.toast(res.message, 'error');
+      var hasil;
+      try {
+        // raw:true → teks CSV tidak ditafsirkan (05/03/2010 tidak berubah jadi 3 Mei)
+        var wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', raw: true, cellDates: false, cellNF: true });
+        hasil = bacaMatriksExcel(wb);
+      } catch (e) { UI.toast('Berkas tidak dapat dibaca: ' + e.message, 'error'); return; }
+      if (hasil.matriks.length < 2) { UI.toast('Berkas Excel kosong (lembar "' + hasil.nama + '").', 'warning'); return; }
+      if (hasil.matriks.length > 1021) { UI.toast('Maksimal 1.000 baris per impor. Bagi berkas menjadi beberapa bagian.', 'error'); return; }
+      UI.toast('Mengimpor ' + (hasil.matriks.length - 1) + ' baris dari lembar "' + hasil.nama + '"...', 'info');
+      var res = await API.call('master.importBatch', { entity: activeDef.id, matrix: hasil.matriks, barisAwal: hasil.awal });
+      if (!res || !res.success) { UI.toast((res && res.message) || 'Impor gagal.', 'error'); return; }
+      tampilkanLaporanImpor(activeDef, res, file.name, hasil.nama);
+      onDone();
     };
     reader.readAsArrayBuffer(file);
+  }
+
+  function tampilkanLaporanImpor(activeDef, res, namaBerkas, namaLembar) {
+    var d = res.data || {};
+    var kartu = function (label, n, cls) { return '<div class="rounded-2xl p-3 text-center ' + cls + '"><p class="text-2xl font-bold">' + n + '</p><p class="text-[11px] font-semibold">' + label + '</p></div>'; };
+    var daftar = function (judul, items, cls) {
+      if (!items || !items.length) return '';
+      return '<div class="flex flex-col gap-1.5"><p class="text-xs font-bold ' + cls + '">' + judul + ' (' + items.length + ')</p>' +
+        '<div class="max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-white/10 divide-y divide-slate-100 dark:divide-white/5">' +
+        items.map(function (x) { return '<div class="px-3 py-1.5 text-xs flex gap-2"><span class="font-mono text-slate-400 shrink-0">Baris ' + UI.esc(x.baris) + '</span><span class="font-semibold shrink-0">' + UI.esc(x.nama || '-') + '</span><span class="text-slate-500">' + UI.esc(x.alasan) + '</span></div>'; }).join('') +
+        '</div></div>';
+    };
+    UI.openModal('Hasil Impor ' + activeDef.label,
+      '<div class="flex flex-col gap-4" id="laporan-impor">' +
+        '<p class="text-xs text-slate-500">Berkas <b>' + UI.esc(namaBerkas) + '</b>, lembar <b>' + UI.esc(namaLembar) + '</b>, judul kolom di baris ' + UI.esc(d.barisJudul || 1) + ', ' + UI.esc(d.totalBaris || 0) + ' baris data.</p>' +
+        '<div class="grid grid-cols-3 gap-2">' +
+          kartu('Data baru', d.inserted || 0, 'bg-mint-surface text-on-mint-surface') +
+          kartu('Diperbarui', d.updated || 0, 'bg-info-bg text-info') +
+          kartu('Dilewati', d.skipped || 0, (d.skipped ? 'bg-danger-bg text-danger' : 'bg-slate-100 text-slate-600 dark:bg-dark-surface-3 dark:text-slate-300')) +
+        '</div>' +
+        '<div class="text-xs"><p class="font-bold mb-1">Kolom terbaca</p><div class="flex flex-wrap gap-1">' + (d.kolom || []).map(function (k) { return '<span class="px-2 py-0.5 rounded-full bg-mint-surface text-on-mint-surface font-semibold">' + UI.esc(k) + '</span>'; }).join('') + '</div>' +
+          ((d.kolomTidakDikenal || []).length ? '<p class="mt-2 text-slate-500">Diabaikan (tidak dikenali): ' + d.kolomTidakDikenal.map(function (k) { return '<b>' + UI.esc(k) + '</b>'; }).join(', ') + '</p>' : '') +
+        '</div>' +
+        daftar('Baris dilewati', d.dilewati, 'text-danger') +
+        daftar('Catatan (data tetap disimpan)', d.peringatan, 'text-amber-700 dark:text-amber-300') +
+        '<div class="flex justify-end gap-2">' +
+          (((d.dilewati || []).length + (d.peringatan || []).length) ? '<button type="button" id="imp-unduh" class="btn-pill btn-outline text-xs">Unduh Laporan (Excel)</button>' : '') +
+          '<button type="button" id="imp-tutup" class="btn-pill btn-primary text-xs">Selesai</button>' +
+        '</div>' +
+      '</div>');
+    document.getElementById('imp-tutup').onclick = UI.closeModal;
+    var un = document.getElementById('imp-unduh');
+    if (un) un.onclick = function () {
+      var rows = (d.dilewati || []).map(function (x) { return { Baris: x.baris, Nama: x.nama, Jenis: 'Dilewati', Keterangan: x.alasan }; })
+        .concat((d.peringatan || []).map(function (x) { return { Baris: x.baris, Nama: x.nama, Jenis: 'Catatan', Keterangan: x.alasan }; }));
+      Exporter.exportExcel('laporan-impor-' + activeDef.id, 'Laporan Impor ' + activeDef.label, rows, [{ key: 'Baris', label: 'Baris' }, { key: 'Nama', label: 'Nama' }, { key: 'Jenis', label: 'Jenis' }, { key: 'Keterangan', label: 'Keterangan' }]);
+    };
   }
 
   /* ==========================================================================

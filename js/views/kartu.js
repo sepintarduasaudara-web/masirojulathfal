@@ -23,12 +23,14 @@
   };
 
   /* ---------- util gambar ---------- */
-  function muatGambar(src) {
+  // v1.6: foto siswa & QR tidak disimpan di cache (ratusan kartu = ratusan MB memori);
+  // yang di-cache hanya gambar desain bersama (latar, tanda tangan, logo).
+  function muatGambar(src, tanpaCache) {
     if (!src) return Promise.resolve(null);
     if (_imgCache[src]) return Promise.resolve(_imgCache[src]);
     return new Promise(function (resolve) {
       var img = new Image();
-      img.onload = function () { _imgCache[src] = img; resolve(img); };
+      img.onload = function () { if (!tanpaCache) _imgCache[src] = img; resolve(img); };
       img.onerror = function () { resolve(null); };
       img.src = src;
     });
@@ -39,7 +41,7 @@
   }
   function qrGambar(teks, ukuran) {
     if (!global.QRCode || !teks) return Promise.resolve(null);
-    return global.QRCode.toDataURL(teks, { width: ukuran, margin: 1, errorCorrectionLevel: 'M' }).then(muatGambar).catch(function () { return null; });
+    return global.QRCode.toDataURL(teks, { width: ukuran, margin: 1, errorCorrectionLevel: 'M' }).then(function (u) { return muatGambar(u, true); }).catch(function () { return null; });
   }
   function tanggalIndo(iso) {
     var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -166,7 +168,7 @@
     var fx = M, fy = 200, fw = 180, fh = 240;
     ctx.save(); ctx.fillStyle = '#FFFFFF'; ctx.shadowColor = 'rgba(0,0,0,0.2)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 4;
     kotakBulat(ctx, fx - 5, fy - 5, fw + 10, fh + 10, 16); ctx.fill(); ctx.restore();
-    var foto = await muatGambar(s.foto);
+    var foto = await muatGambar(s.foto, true);
     ctx.save(); kotakBulat(ctx, fx, fy, fw, fh, 12); ctx.clip();
     if (foto) gambarCover(ctx, foto, fx, fy, fw, fh);
     else {
@@ -383,7 +385,7 @@
           '<div class="sirfal-card p-5 flex flex-col gap-3 xl:sticky xl:top-24">' +
             '<div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-title font-bold text-base">Pratinjau (8,6 × 5,4 cm)</h3>' +
               '<select id="kartu-contoh" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs max-w-[220px]"><option value="">Data contoh</option>' +
-                siswaBoot.slice(0, 200).map(function (s) { return '<option value="' + UI.esc(s.SiswaID) + '">' + UI.esc(s.NamaLengkap) + '</option>'; }).join('') + '</select></div>' +
+                siswaBoot.map(function (s) { return '<option value="' + UI.esc(s.SiswaID) + '">' + UI.esc(s.NamaLengkap) + '</option>'; }).join('') + '</select></div>' +
             '<p class="text-[11px] text-slate-500">Depan</p><canvas id="pv-depan" class="w-full rounded-xl shadow border border-slate-200" style="aspect-ratio:86/54"></canvas>' +
             '<p class="text-[11px] text-slate-500">Belakang</p><canvas id="pv-belakang" class="w-full rounded-xl shadow border border-slate-200" style="aspect-ratio:86/54"></canvas>' +
             '<p class="text-[11px] text-slate-500">Hasil cetak JPG berukuran 1016 × 638 piksel (300 dpi) = 8,6 × 5,4 cm. Cetak dengan skala 100% / "ukuran sebenarnya".</p>' +
@@ -475,13 +477,17 @@
    * CETAK KARTU (JPG) — per siswa, ZIP satu kelas, atau lembar A4
    * ========================================================================== */
   var _kelasCetak = '';
+  var PER_MUAT = 30;          // siswa per panggilan server (foto ikut dikirim)
+  var TW = 340, TH = 213;     // ukuran pratinjau di layar (kartu asli 1016 × 638)
   async function renderCetak(el, pilihanAwal) {
     var kelas = (App.bootData && App.bootData.kelas) || [];
+    var totalAktif = ((App.bootData && App.bootData.siswa) || []).filter(function (s) { return s.Status !== 'Nonaktif'; }).length;
     el.innerHTML =
       '<div class="flex flex-col gap-5">' +
         '<div class="sirfal-card p-5 flex flex-wrap items-end justify-between gap-3">' +
           '<div class="flex flex-wrap items-end gap-2">' +
-            '<label class="text-[11px] font-semibold flex flex-col gap-1">Kelas<select id="ct-kelas" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-sm min-w-[160px]">' +
+            '<label class="text-[11px] font-semibold flex flex-col gap-1">Kelas<select id="ct-kelas" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-sm min-w-[200px]">' +
+              '<option value="__semua" ' + (_kelasCetak === '__semua' ? 'selected' : '') + '>Semua kelas (' + totalAktif + ' siswa aktif)</option>' +
               kelas.map(function (k) { return '<option value="' + UI.esc(k.KelasID) + '" ' + (_kelasCetak === k.KelasID ? 'selected' : '') + '>' + UI.esc(k.NamaKelas) + ' (' + (k.JumlahSiswa || 0) + ' siswa)</option>'; }).join('') +
             '</select></label>' +
             '<button type="button" id="ct-muat" class="btn-pill btn-primary text-xs">Muat Kartu</button>' +
@@ -491,72 +497,136 @@
             '<button type="button" id="ct-a4" disabled class="btn-pill btn-outline text-xs opacity-60"><span class="material-symbols-outlined text-base">print</span><span>Lembar A4 (JPG)</span></button>' +
           '</div>' +
         '</div>' +
-        '<div id="ct-status" class="text-xs text-slate-500"></div>' +
+        '<div class="flex flex-col gap-1.5"><div id="ct-status" class="text-xs text-slate-500"></div>' +
+          '<div id="ct-bar" class="hidden h-1.5 rounded-full bg-slate-100 dark:bg-dark-surface-3 overflow-hidden"><div class="h-full bg-light-primary dark:bg-dark-primary transition-all" style="width:0%"></div></div></div>' +
         '<div id="ct-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>' +
       '</div>';
 
     var data = [];
     var grid = document.getElementById('ct-grid');
     var status = document.getElementById('ct-status');
+    var bar = document.getElementById('ct-bar');
     var btnZip = document.getElementById('ct-zip');
     var btnA4 = document.getElementById('ct-a4');
+    var btnMuat = document.getElementById('ct-muat');
+    var sesi = 0;
+    var pengamat = null;
 
-    async function muat(param) {
-      status.textContent = 'Memuat data & foto siswa...';
-      grid.innerHTML = '';
-      try { await muatSetting(); } catch (e) { status.textContent = e.message; return; }
-      if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
-      var res = await API.call('kartu.data', param);
-      if (!res || !res.success) { status.textContent = (res && res.message) || 'Gagal memuat.'; return; }
-      data = res.data || [];
-      status.textContent = data.length + ' kartu siap. Tiap kartu dapat diunduh sebagai JPG depan & belakang.';
-      [btnZip, btnA4].forEach(function (b) { b.disabled = !data.length; b.classList.toggle('opacity-60', !data.length); });
-      for (var i = 0; i < data.length; i++) {
-        var s = data[i];
-        var kartu = document.createElement('div');
-        kartu.className = 'sirfal-card p-3 flex flex-col gap-2';
-        kartu.innerHTML = '<canvas class="w-full rounded-lg border border-slate-200" style="aspect-ratio:86/54"></canvas>' +
-          '<div class="flex items-center justify-between gap-2"><p class="text-xs font-semibold truncate">' + UI.esc(s.NamaLengkap) + (s.foto ? '' : ' <span class="text-warning">(tanpa foto)</span>') + '</p>' +
-          '<div class="flex gap-1 shrink-0"><button type="button" data-dl="depan" class="px-2.5 py-1 rounded-full bg-mint-surface text-on-mint-surface text-[11px] font-semibold">JPG Depan</button>' +
-          '<button type="button" data-dl="belakang" class="px-2.5 py-1 rounded-full bg-info-bg text-info text-[11px] font-semibold">JPG Belakang</button></div></div>';
-        grid.appendChild(kartu);
-        await gambarDepan(kartu.querySelector('canvas'), s, _cfg, _gambar);
-        (function (siswa, el2) {
-          el2.querySelectorAll('[data-dl]').forEach(function (b) {
-            b.onclick = async function () {
-              var sisi = b.getAttribute('data-dl');
-              unduh(await jpgKartu(siswa, sisi), namaFile(siswa, sisi));
-            };
-          });
-        })(s, kartu);
-      }
+    function kemajuan(n, total) {
+      bar.classList.toggle('hidden', !total || n >= total);
+      bar.firstChild.style.width = (total ? Math.round(n / total * 100) : 0) + '%';
+    }
+    function aturTombol(aktif) { [btnZip, btnA4].forEach(function (b) { b.disabled = !aktif; b.classList.toggle('opacity-60', !aktif); }); }
+
+    // Pratinjau digambar hanya saat kartunya terlihat di layar (ratusan kartu tetap ringan)
+    var antre = Promise.resolve();
+    function gambarPratinjau(kanvas, siswa) {
+      antre = antre.then(async function () {
+        if (kanvas._sudah) return;
+        kanvas._sudah = true;
+        var besar = document.createElement('canvas');
+        await gambarDepan(besar, siswa, _cfg, _gambar);
+        kanvas.width = TW; kanvas.height = TH;
+        var cx = kanvas.getContext('2d');
+        cx.imageSmoothingQuality = 'high';
+        cx.drawImage(besar, 0, 0, TW, TH);
+        besar.width = besar.height = 0;
+      }).catch(function () {});
+      return antre;
     }
 
-    document.getElementById('ct-muat').onclick = function () {
+    function tambahKartu(siswa) {
+      var kartu = document.createElement('div');
+      kartu.className = 'sirfal-card p-3 flex flex-col gap-2';
+      kartu.innerHTML = '<canvas width="' + TW + '" height="' + TH + '" class="w-full rounded-lg border border-slate-200 bg-slate-50" style="aspect-ratio:86/54"></canvas>' +
+        '<div class="flex items-center justify-between gap-2"><p class="text-xs font-semibold truncate">' + UI.esc(siswa.NamaLengkap) + (siswa.foto ? '' : ' <span class="text-warning">(tanpa foto)</span>') + '</p>' +
+        '<div class="flex gap-1 shrink-0"><button type="button" data-dl="depan" class="px-2.5 py-1 rounded-full bg-mint-surface text-on-mint-surface text-[11px] font-semibold">JPG Depan</button>' +
+        '<button type="button" data-dl="belakang" class="px-2.5 py-1 rounded-full bg-info-bg text-info text-[11px] font-semibold">JPG Belakang</button></div></div>';
+      grid.appendChild(kartu);
+      var kanvas = kartu.querySelector('canvas');
+      kanvas._siswa = siswa;
+      if (pengamat) pengamat.observe(kanvas); else gambarPratinjau(kanvas, siswa);
+      kartu.querySelectorAll('[data-dl]').forEach(function (b) {
+        b.onclick = async function () {
+          var sisi = b.getAttribute('data-dl');
+          unduh(await jpgKartu(siswa, sisi), namaFile(siswa, sisi));
+        };
+      });
+    }
+
+    async function muat(param) {
+      var saya = ++sesi;
+      data = [];
+      grid.innerHTML = '';
+      aturTombol(false);
+      if (pengamat) pengamat.disconnect();
+      pengamat = global.IntersectionObserver ? new IntersectionObserver(function (entri) {
+        entri.forEach(function (en) { if (en.isIntersecting) { pengamat.unobserve(en.target); gambarPratinjau(en.target, en.target._siswa); } });
+      }, { rootMargin: '400px' }) : null;
+      status.textContent = 'Memuat desain kartu...';
+      try { await muatSetting(); } catch (e) { status.textContent = e.message; return; }
+      if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
+      var ids = param.siswaIds;
+      if (!ids) {
+        var rid = await API.call('kartu.ids', { kelasId: param.kelasId || '' });
+        if (!rid || !rid.success) { status.textContent = (rid && rid.message) || 'Gagal memuat daftar siswa.'; return; }
+        ids = rid.data || [];
+      }
+      if (!ids.length) { status.textContent = 'Tidak ada siswa aktif di pilihan ini.'; return; }
+      // Bertahap per 30 siswa: tidak ada batas jumlah total kartu
+      for (var i = 0; i < ids.length; i += PER_MUAT) {
+        if (saya !== sesi) return;
+        status.textContent = 'Memuat data & foto siswa ' + Math.min(i + PER_MUAT, ids.length) + ' / ' + ids.length + '...';
+        kemajuan(i, ids.length);
+        var res = await API.call('kartu.data', { siswaIds: ids.slice(i, i + PER_MUAT) });
+        if (saya !== sesi) return;
+        if (!res || !res.success) { status.textContent = (res && res.message) || 'Gagal memuat.'; kemajuan(0, 0); break; }
+        (res.data || []).forEach(function (s) { data.push(s); tambahKartu(s); });
+      }
+      kemajuan(0, 0);
+      var tanpaFoto = data.filter(function (s) { return !s.foto; }).length;
+      status.textContent = data.length + ' kartu siap' + (tanpaFoto ? ' (' + tanpaFoto + ' tanpa foto)' : '') + '. Tiap kartu dapat diunduh sebagai JPG depan & belakang.';
+      aturTombol(data.length > 0);
+    }
+
+    btnMuat.onclick = function () {
       _kelasCetak = document.getElementById('ct-kelas').value;
-      muat({ kelasId: _kelasCetak });
+      muat({ kelasId: _kelasCetak === '__semua' ? '' : _kelasCetak });
     };
+    function namaPilihan() {
+      if (_kelasCetak === '__semua') return 'Semua_Kelas';
+      return ((kelas.filter(function (k) { return k.KelasID === _kelasCetak; })[0] || {}).NamaKelas || 'kelas').replace(/[^A-Za-z0-9-]+/g, '_');
+    }
+    function dataUrlKeBiner(u) { return u.split(',')[1]; }
     btnZip.onclick = async function () {
       if (!global.JSZip) { UI.toast('Library ZIP belum termuat. Periksa koneksi internet.', 'error'); return; }
       await UI.withBusy(btnZip, async function () {
         var zip = new global.JSZip();
         for (var i = 0; i < data.length; i++) {
           status.textContent = 'Menyiapkan JPG ' + (i + 1) + ' / ' + data.length + '...';
-          zip.file(namaFile(data[i], 'depan'), (await jpgKartu(data[i], 'depan')).split(',')[1], { base64: true });
-          zip.file(namaFile(data[i], 'belakang'), (await jpgKartu(data[i], 'belakang')).split(',')[1], { base64: true });
+          kemajuan(i, data.length);
+          var folder = data.length > 60 ? zip.folder(String(data[i].NamaKelas || 'Tanpa_Kelas').replace(/[^A-Za-z0-9-]+/g, '_')) : zip;
+          folder.file(namaFile(data[i], 'depan'), dataUrlKeBiner(await jpgKartu(data[i], 'depan')), { base64: true });
+          folder.file(namaFile(data[i], 'belakang'), dataUrlKeBiner(await jpgKartu(data[i], 'belakang')), { base64: true });
         }
-        var blob = await zip.generateAsync({ type: 'blob' });
-        var namaKelas = (kelas.filter(function (k) { return k.KelasID === _kelasCetak; })[0] || {}).NamaKelas || 'kelas';
-        unduh(URL.createObjectURL(blob), 'Kartu_Pelajar_' + namaKelas.replace(/[^A-Za-z0-9-]+/g, '_') + '.zip');
-        status.textContent = data.length + ' kartu (' + (data.length * 2) + ' JPG) diunduh dalam ZIP.';
+        status.textContent = 'Mengemas ZIP...';
+        var blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' }, function (m) { kemajuan(m.percent, 100); });
+        kemajuan(0, 0);
+        var url = URL.createObjectURL(blob);
+        unduh(url, 'Kartu_Pelajar_' + namaPilihan() + '.zip');
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        status.textContent = data.length + ' kartu (' + (data.length * 2) + ' JPG) diunduh dalam ZIP' + (data.length > 60 ? ', dikelompokkan per kelas' : '') + '.';
       });
     };
     btnA4.onclick = async function () {
       await UI.withBusy(btnA4, async function () {
         // A4 300 dpi = 2480 × 3508 px; 2 kolom × 5 baris = 10 kartu per lembar
-        var per = 10, lembar = 0;
+        var per = 10, lembar = 0, totalLembar = Math.ceil(data.length / per);
+        var zip = totalLembar > 1 && global.JSZip ? new global.JSZip() : null;
         for (var mulai = 0; mulai < data.length; mulai += per) {
           lembar++;
+          status.textContent = 'Menyusun lembar A4 ' + lembar + ' / ' + totalLembar + '...';
+          kemajuan(lembar - 1, totalLembar);
           for (var si = 0; si < 2; si++) {
             var sisi = si === 0 ? 'depan' : 'belakang';
             var c = document.createElement('canvas'); c.width = 2480; c.height = 3508;
@@ -571,13 +641,25 @@
               if (sisi === 'depan') await gambarDepan(kc, potong[i], _cfg, _gambar); else await gambarBelakang(kc, potong[i], _cfg, _gambar);
               var x = mx + col * (W + 60), y = my + row * (H + 40);
               ctx.drawImage(kc, x, y);
+              kc.width = kc.height = 0;
               ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 2; ctx.strokeRect(x, y, W, H);
             }
-            ctx.fillStyle = '#64748B'; ctx.font = '600 34px Arial'; ctx.fillText('Kartu Pelajar — ' + sisi.toUpperCase() + ' — lembar ' + lembar + ' (cetak A4, skala 100%)', mx, 110);
-            unduh(c.toDataURL('image/jpeg', 0.92), 'Kartu_Pelajar_A4_lembar' + lembar + '_' + sisi + '.jpg');
+            ctx.fillStyle = '#64748B'; ctx.font = '600 34px Arial'; ctx.fillText('Kartu Pelajar — ' + sisi.toUpperCase() + ' — lembar ' + lembar + ' dari ' + totalLembar + ' (cetak A4, skala 100%)', mx, 110);
+            var nama = 'Kartu_Pelajar_A4_lembar' + ('00' + lembar).slice(-3) + '_' + sisi + '.jpg';
+            var jpg = c.toDataURL('image/jpeg', 0.92);
+            if (zip) zip.file(nama, dataUrlKeBiner(jpg), { base64: true }); else unduh(jpg, nama);
+            c.width = c.height = 0;
           }
         }
-        status.textContent = lembar + ' lembar A4 (depan & belakang) diunduh.';
+        if (zip) {
+          // Banyak lembar dikemas satu ZIP (peramban memblokir puluhan unduhan sekaligus)
+          var blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+          var url = URL.createObjectURL(blob);
+          unduh(url, 'Kartu_Pelajar_A4_' + namaPilihan() + '.zip');
+          setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        }
+        kemajuan(0, 0);
+        status.textContent = lembar + ' lembar A4 (depan & belakang) diunduh' + (zip ? ' dalam satu ZIP' : '') + '.';
       });
     };
     if (pilihanAwal && pilihanAwal.length) muat({ siswaIds: pilihanAwal });
