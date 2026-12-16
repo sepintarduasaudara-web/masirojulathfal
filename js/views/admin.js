@@ -107,7 +107,7 @@
   }
 
   function renderKalender(body) {
-    var bisaTulis = Auth.hasRole(['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN', 'PEMBINA_OSIS']);
+    var bisaTulis = Auth.hasRole(['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN', 'PEMBINA_OSIS']);
     var bisaHapus = Auth.hasRole(['WAKA_KURIKULUM', 'WAKA_KESISWAAN']);
     body.innerHTML =
       '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
@@ -159,7 +159,7 @@
   }
 
   function renderPengumuman(body) {
-    var bisaTulis = Auth.hasRole(['KEPSEK', 'KEPALA_MADRASAH', 'PEMBINA_OSIS', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN']);
+    var bisaTulis = Auth.hasRole(['KEPALA_MADRASAH', 'PEMBINA_OSIS', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN']);
     body.innerHTML =
       '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
         (bisaTulis ? '<div class="lg:col-span-5 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Buat Pengumuman Sekolah</h3>' +

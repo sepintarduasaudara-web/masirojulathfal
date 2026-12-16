@@ -56,9 +56,9 @@
 
   // v1.4: daftar baca diperluas. Aksi baca yang dulu dianggap "tulis" ikut menghapus seluruh
   // cache layar setiap kali dibuka, sehingga semua halaman terasa lambat.
-  var AKSI_BACA_TAMBAHAN = /^(berkas\.lihat|kartu\.(setting|data|ids|qr)|akun\.superList|jadwal\.saya|honor\.(setting|rekap|potonganList|kegiatanList)|loket\.siswa|kas\.data|keuangan\.(riwayat|bku)|profil\.get|presensi\.guruInfo|cbt\.soal|soal\.(opsi|paketList|list)|ekskul\.(data|sesiList|sesiToken|presensiSesi|rekap)|finance\.(\w+List|laporan)|bos\.data|system\.(rolesList|secretsList|auditList|backupJson)|migrasi\.scan)$/;
+  var AKSI_BACA_TAMBAHAN = /^(berkas\.lihat|kartu\.(setting|data|ids|qr)|akun\.superList|jadwal\.saya|honor\.(setting|rekap|potonganList|kegiatanList|tambahanList)|loket\.siswa|kas\.data|keuangan\.(riwayat|bku|kop)|bayar\.(jenisList|jenisData|list)|profil\.get|presensi\.(guruInfo|lokasi)|cbt\.soal|soal\.(opsi|paketList|list)|ekskul\.(data|sesiList|sesiToken|presensiSesi|rekap)|finance\.(\w+List|laporan)|bos\.data|system\.(rolesList|secretsList|auditList|backupJson)|migrasi\.scan)$/;
   // Dibaca langsung tanpa disimpan di cache (data besar / berubah tiap detik)
-  var AKSI_TANPA_CACHE = /^(profil\.get|berkas\.lihat|ekskul\.sesiToken|kartu\.(data|ids|qr)|presensi\.guruInfo|system\.backupJson|migrasi\.scan|cbt\.soal)$/;
+  var AKSI_TANPA_CACHE = /^(profil\.get|berkas\.lihat|ekskul\.sesiToken|kartu\.(data|ids|qr)|presensi\.(guruInfo|lokasi)|system\.backupJson|migrasi\.scan|cbt\.soal)$/;
   function isReadAction(action) {
     return AKSI_BACA_TAMBAHAN.test(action) ||
       /^(app\.boot|dashboard\.|public\.|auth\.config|auth\.me|kwitansi\.|.*\.list|.*\.mine|.*\.pending|.*\.history|.*\.eligible|.*\.summary|.*\.preview|.*\.receipt|.*\.track)/i.test(action);
@@ -297,7 +297,7 @@
           { SiswaID: 'SIS-0005', NIS: '20240520', NISN: '0115566775', NIK: '3201012005120005', NamaLengkap: 'Luqman Hakim', JenisKelamin: 'L', KelasID: 'KLS-0002', NamaKelas: 'VIII-A', Status: 'Aktif', NoWAWali: '081288001005', NamaWali: 'Ibu Maryam', EmailWali: 'wali.luqman@example.com', TarifSPP: 350000 }
         ],
         Guru_Staff: [
-          { GuruID: 'GRU-0001', NIK: '3201010101800001', NamaLengkap: 'Ustadz Ahmad Fauzi, M.Pd.I', Jabatan: 'Kepala Sekolah', RoleKode: 'KEPSEK', MapelAmpu: 'Fiqih', NoWA: '081234560001', Email: 'kepsek@sirojulathfal.sch.id', Status: 'Aktif', GajiPokok: 5500000, Tunjangan: 1500000 },
+          { GuruID: 'GRU-0001', NIK: '3201010101800001', NamaLengkap: 'Ustadz Ahmad Fauzi, M.Pd.I', Jabatan: 'Guru Piket', RoleKode: 'GURU', JabatanTambahan: 'GURU_PIKET', MapelAmpu: 'Fiqih', NoWA: '081234560001', Email: 'kepsek@sirojulathfal.sch.id', Status: 'Aktif', GajiPokok: 5500000, Tunjangan: 1500000 },
           { GuruID: 'GRU-0002', NIK: '3201010101800001', NamaLengkap: 'Hendra Wijaya, S.E.', Jabatan: 'Bendahara Madrasah', RoleKode: 'BENDAHARA', MapelAmpu: '-', NoWA: '081234560002', Email: 'bendahara@sirojulathfal.sch.id', Status: 'Aktif', GajiPokok: 4200000, Tunjangan: 1000000 },
           { GuruID: 'GRU-0003', NIK: '3201010101800001', NamaLengkap: 'Ustadzah Siti Aminah, S.Pd.', Jabatan: 'Wali Kelas VII-A', RoleKode: 'WALI_KELAS', MapelAmpu: 'Matematika', NoWA: '081234560003', Email: 'aminah@sirojulathfal.sch.id', Status: 'Aktif', GajiPokok: 3600000, Tunjangan: 750000 },
           { GuruID: 'GRU-0004', NIK: '3201010101800001', NamaLengkap: 'Ustadz Ridwan Kamil, M.Pd.', Jabatan: 'Wali Kelas VIII-A', RoleKode: 'GURU', MapelAmpu: 'Bahasa Arab', NoWA: '081234560004', Email: 'ridwan@sirojulathfal.sch.id', Status: 'Aktif', GajiPokok: 3800000, Tunjangan: 800000 },
@@ -371,7 +371,7 @@
           { KasID: 'KAS-0002', Tanggal: t, Jenis: 'Masuk', Kategori: 'Pembayaran Tagihan Siswa', Uraian: 'SPP Aisyah Putri Rahmawati', Nominal: 350000, SumberDana: 'Transfer BSI', ReferensiID: 'KW-2026-000001' }
         ],
         Gaji: [
-          { GajiID: 'GAJ-0001', Periode: b, GuruID: 'GRU-0001', NamaGuru: 'Ustadz Ahmad Fauzi, M.Pd.I', Jabatan: 'Kepala Sekolah', GajiPokok: 5500000, Tunjangan: 1500000, PotonganKasbon: 0, TotalDiterima: 7000000, Status: 'Dibayar', TanggalBayar: t }
+          { GajiID: 'GAJ-0001', Periode: b, GuruID: 'GRU-0001', NamaGuru: 'Ustadz Ahmad Fauzi, M.Pd.I', Jabatan: 'Guru Piket', GajiPokok: 5500000, Tunjangan: 1500000, PotonganKasbon: 0, TotalDiterima: 7000000, Status: 'Dibayar', TanggalBayar: t }
         ],
         Kegiatan_BOS: [
           { KegiatanBOSID: 'KGB-0001', TahunAnggaran: '2026', Triwulan: 'IV', KodeKegiatan: '02.01', NamaKegiatan: 'Pengadaan Buku Perpustakaan & Modul', StandarSNP: 'Standar Isi', PaguAnggaran: 45000000, Realisasi: 32500000, Status: 'Berjalan' },

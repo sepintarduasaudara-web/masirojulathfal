@@ -227,12 +227,95 @@
     UI.toast('Kartu PDF berhasil diunduh.', 'success');
   }
 
+  /* --------------------------------------------------------------------------
+   * v1.8 PDF RESMI: kop surat madrasah (logo, nama, alamat), judul, tabel, ringkasan,
+   * tanda tangan Kepala Madrasah & Bendahara Madrasah, nomor halaman.
+   * opts: { judul, sub, kolom: [{ key, label, align, w }], rows: [obj], foot: [obj]|null,
+   *         ringkasan: [[label, nilai]], kop: {nama, alamat, telepon, kepala, nipKepala,
+   *         bendahara, nipBendahara, kota}, namaFile, landscape }
+   * -------------------------------------------------------------------------- */
+  var _kopCache = null;
+  async function ambilKop() {
+    if (_kopCache) return _kopCache;
+    try { var r = await API.call('keuangan.kop', {}); if (r && r.success) _kopCache = r.data; } catch (e) {}
+    return _kopCache || { nama: 'MAS Sirojul Athfal', alamat: '', kepala: '', bendahara: '' };
+  }
+  function logoDataUrl() {
+    return new Promise(function (resolve) {
+      var img = new Image();
+      img.onload = function () {
+        try { var c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0); resolve(c.toDataURL('image/png')); }
+        catch (e) { resolve(''); }
+      };
+      img.onerror = function () { resolve(''); };
+      img.src = 'img/logo.png';
+    });
+  }
+  var BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  function tglPanjangId(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? Number(p[2]) + ' ' + BULAN_PANJANG[Number(p[1]) - 1] + ' ' + p[0] : iso; }
+
+  async function pdfResmi(opts) {
+    if (!global.jspdf || !global.jspdf.jsPDF) { UI.toast('Library PDF sedang dimuat, coba sesaat lagi.', 'warning'); return false; }
+    var kop = opts.kop || await ambilKop();
+    var logo = await logoDataUrl();
+    var doc = new global.jspdf.jsPDF({ orientation: opts.landscape ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
+    var W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 14;
+    // Kop surat
+    if (logo) { try { doc.addImage(logo, 'PNG', M, 9, 21, 21); } catch (e) {} }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(String(kop.nama || '').toUpperCase(), W / 2, 16, { align: 'center' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+    doc.text(String(kop.alamat || ''), W / 2, 22, { align: 'center' });
+    var kontak = [kop.telepon ? 'Telp. ' + kop.telepon : '', kop.email || ''].filter(Boolean).join('  •  ');
+    if (kontak) doc.text(kontak, W / 2, 26.5, { align: 'center' });
+    doc.setLineWidth(0.8); doc.line(M, 31, W - M, 31); doc.setLineWidth(0.2); doc.line(M, 32.2, W - M, 32.2);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(String(opts.judul || '').toUpperCase(), W / 2, 40, { align: 'center' });
+    var y = 40;
+    if (opts.sub) { doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.text(String(opts.sub), W / 2, 45.5, { align: 'center' }); y = 45.5; }
+    var kol = opts.kolom;
+    var colStyles = {};
+    kol.forEach(function (k, i) { colStyles[i] = {}; if (k.align) colStyles[i].halign = k.align; if (k.w) colStyles[i].cellWidth = k.w; });
+    var foot = opts.foot ? [kol.map(function (k, i) { var v = opts.foot[k.key]; return v === undefined ? (i === 0 ? '' : '') : String(v); })] : undefined;
+    doc.autoTable({
+      startY: y + 5, head: [kol.map(function (k) { return k.label; })],
+      body: (opts.rows || []).map(function (r) { return kol.map(function (k) { var v = r[k.key]; return v === undefined || v === null ? '' : String(v); }); }),
+      foot: foot, showFoot: 'lastPage',
+      styles: { fontSize: opts.landscape ? 8 : 8.5, cellPadding: 1.7, overflow: 'linebreak' },
+      headStyles: { fillColor: [20, 83, 45], textColor: 255, halign: 'center' },
+      footStyles: { fillColor: [220, 252, 231], textColor: [20, 83, 45], fontStyle: 'bold' },
+      columnStyles: colStyles, margin: { left: M, right: M, bottom: 18 }
+    });
+    y = doc.lastAutoTable.finalY + 6;
+    if (opts.ringkasan && opts.ringkasan.length) {
+      if (y > H - 60) { doc.addPage(); y = 20; }
+      doc.autoTable({ startY: y, body: opts.ringkasan, theme: 'plain', styles: { fontSize: 9, cellPadding: 1 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 60 } }, margin: { left: M } });
+      y = doc.lastAutoTable.finalY + 6;
+    }
+    // Tanda tangan
+    if (y > H - 50) { doc.addPage(); y = 25; }
+    var kiri = M + 32, kanan = W - M - 38, hari = new Date(); var iso = hari.getFullYear() + '-' + ('0' + (hari.getMonth() + 1)).slice(-2) + '-' + ('0' + hari.getDate()).slice(-2);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    doc.text('Mengetahui,', kiri, y, { align: 'center' }); doc.text('Kepala Madrasah', kiri, y + 5, { align: 'center' });
+    doc.text((kop.kota ? kop.kota + ', ' : '') + tglPanjangId(iso), kanan, y, { align: 'center' }); doc.text('Bendahara Madrasah', kanan, y + 5, { align: 'center' });
+    doc.setFont('helvetica', 'bold');
+    doc.text(kop.kepala || '(.................................)', kiri, y + 30, { align: 'center' });
+    doc.text(kop.bendahara || '(.................................)', kanan, y + 30, { align: 'center' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+    if (kop.nipKepala) doc.text('NUPTK/NIP. ' + kop.nipKepala, kiri, y + 35, { align: 'center' });
+    if (kop.nipBendahara) doc.text('NUPTK/NIP. ' + kop.nipBendahara, kanan, y + 35, { align: 'center' });
+    var n = doc.internal.getNumberOfPages();
+    for (var i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(120); doc.text('SIM-SIRFAL • ' + String(opts.judul || '') + ' • hal. ' + i + '/' + n, W / 2, H - 7, { align: 'center' }); doc.setTextColor(0); }
+    doc.save((opts.namaFile || 'laporan') + '.pdf');
+    return true;
+  }
+
   global.Exporter = {
     formatRp: formatRp,
     exportExcel: exportExcel,
     exportWord: exportWord,
     exportTablePdf: exportTablePdf,
     printKwitansiPdf: printKwitansiPdf,
-    printKartuSiswaPdf: printKartuSiswaPdf
+    printKartuSiswaPdf: printKartuSiswaPdf,
+    pdfResmi: pdfResmi,
+    ambilKop: ambilKop
   };
 })(window);

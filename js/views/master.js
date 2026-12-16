@@ -58,7 +58,7 @@
   var JABATAN = [
     { kode: '', nama: '— Tidak ada (hanya Akun Guru) —' },
     { kode: 'KEPALA_MADRASAH', nama: 'Kepala Madrasah' },
-    { kode: 'KEPSEK', nama: 'Kepala Sekolah' },
+    { kode: 'GURU_PIKET', nama: 'Guru Piket' },
     { kode: 'WAKA_KURIKULUM', nama: 'Waka Kurikulum' },
     { kode: 'WAKA_KESISWAAN', nama: 'Waka Kesiswaan' },
     { kode: 'BENDAHARA', nama: 'Bendahara' },
@@ -189,7 +189,7 @@
     if (!tabs.length) { container.innerHTML = '<p class="text-sm text-slate-500">Master Data tidak tersedia untuk peran ini.</p>'; return; }
     var activeId = tabs.some(function (t) { return t.id === subTab; }) ? subTab : tabs[0].id;
     var activeDef = tabs.filter(function (t) { return t.id === activeId; })[0];
-    var canEdit = Auth.hasRole(['KEPSEK', 'KEPALA_MADRASAH']);
+    var canEdit = Auth.hasRole(['KEPALA_MADRASAH']);
 
     // v1.4: tanpa pill submenu — cukup judul halaman (submenu dipilih dari menu samping)
     var tabBar = '<span></span>'; // judul halaman sudah tampil di kepala aplikasi

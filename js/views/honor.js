@@ -38,7 +38,7 @@
 
   function barisBulan(g) {
     return g.bulan.map(function (b) {
-      return { Bulan: b.label + ' ' + b.periode.slice(0, 4), JP: b.jam, Satuan: b.satuan, Honor: b.honor, Potongan: b.potongan, Diterima: b.diterima };
+      return { Bulan: b.label + ' ' + b.periode.slice(0, 4), JP: b.jam, Satuan: b.satuan, Honor: b.honor, Potongan: b.potongan, HJabatan: b.jabatan || 0, HEkskul: b.ekskul || 0, HPiket: b.piket || 0, Diterima: b.diterima };
     });
   }
   var KOLOM_BULAN = [
@@ -47,6 +47,9 @@
     { key: 'Satuan', label: 'Satuan / JP', mono: true, render: function (r) { return rp(r.Satuan); } },
     { key: 'Honor', label: 'Honor Kotor', mono: true, render: function (r) { return rp(r.Honor); } },
     { key: 'Potongan', label: 'Potongan', mono: true, render: function (r) { return rp(r.Potongan); } },
+    { key: 'HJabatan', label: 'Honor Jabatan', mono: true, render: function (r) { return rp(r.HJabatan); } },
+    { key: 'HEkskul', label: 'Honor Ekskul', mono: true, render: function (r) { return rp(r.HEkskul); } },
+    { key: 'HPiket', label: 'Guru Piket', mono: true, render: function (r) { return rp(r.HPiket); } },
     { key: 'Diterima', label: 'Diterima', mono: true, bold: true, render: function (r) { return rp(r.Diterima); } }
   ];
 
@@ -75,7 +78,7 @@
           kartuAngka('Total diterima ' + d.tahun, rp(g.total.diterima), 'savings') +
         '</div>' +
         '<div class="sirfal-card p-5"><h3 class="font-title font-bold text-base mb-1">Rekapitulasi Honorarium per Bulan — ' + d.tahun + '</h3>' +
-          '<p class="text-xs text-slate-500 mb-3">Jam mengajar diambil dari presensi Guru & Staf (dihitung dari jadwal mengajar pada hari Anda hadir). Potongan = potongan tetap + potongan bulanan dari bendahara.</p>' +
+          '<p class="text-xs text-slate-500 mb-3">Jam mengajar diambil dari presensi Guru & Staf. Potongan = potongan tetap + potongan bulanan dari bendahara. Honor Jabatan, Honor Ekskul, dan Guru Piket diisi bendahara.</p>' +
           UI.responsiveTable(rows, KOLOM_BULAN) +
           '<div class="mt-3 p-3 rounded-xl bg-mint-surface text-on-mint-surface text-sm font-semibold flex flex-wrap gap-x-6 gap-y-1">' +
             '<span>Rekap tahun ' + d.tahun + ':</span><span>' + g.total.jam + ' JP</span><span>Honor ' + rp(g.total.honor) + '</span><span>Potongan ' + rp(g.total.potongan) + '</span><span>Diterima ' + rp(g.total.diterima) + '</span>' +
@@ -92,10 +95,10 @@
   function paintAdmin(body, d) {
     var periode = _bulan.slice(0, 4) === d.tahun ? _bulan : d.tahun + '-' + _bulan.slice(5, 7);
     var rows = d.guru.map(function (g) {
-      var src = _modeRekap === 'tahun' ? g.total : (g.bulan.filter(function (b) { return b.periode === periode; })[0] || { jam: 0, honor: 0, potongan: 0, diterima: 0 });
-      return { GuruID: g.GuruID, NamaGuru: g.NamaGuru, Jabatan: g.Jabatan, JP: src.jam, Satuan: g.SatuanPerJam, Honor: src.honor, Potongan: src.potongan, Diterima: src.diterima, PotonganTetap: g.PotonganTetap };
+      var src = _modeRekap === 'tahun' ? g.total : (g.bulan.filter(function (b) { return b.periode === periode; })[0] || { jam: 0, honor: 0, potongan: 0, jabatan: 0, ekskul: 0, piket: 0, diterima: 0 });
+      return { GuruID: g.GuruID, NamaGuru: g.NamaGuru, Jabatan: g.Jabatan, JP: src.jam, Satuan: g.SatuanPerJam, Honor: src.honor, Potongan: src.potongan, HJabatan: src.jabatan || 0, HEkskul: src.ekskul || 0, HPiket: src.piket || 0, Diterima: src.diterima, PotonganTetap: g.PotonganTetap };
     });
-    var total = rows.reduce(function (a, r) { a.JP += r.JP; a.Honor += r.Honor; a.Potongan += r.Potongan; a.Diterima += r.Diterima; return a; }, { JP: 0, Honor: 0, Potongan: 0, Diterima: 0 });
+    var total = rows.reduce(function (a, r) { a.JP += r.JP; a.Honor += r.Honor; a.Potongan += r.Potongan; a.HJabatan += r.HJabatan; a.HEkskul += r.HEkskul; a.HPiket += r.HPiket; a.Diterima += r.Diterima; return a; }, { JP: 0, Honor: 0, Potongan: 0, HJabatan: 0, HEkskul: 0, HPiket: 0, Diterima: 0 });
     var judulPeriode = _modeRekap === 'tahun' ? 'Tahun ' + d.tahun : BULAN[parseInt(periode.slice(5, 7), 10) - 1] + ' ' + d.tahun;
 
     var cols = [
@@ -106,6 +109,9 @@
       { key: 'Satuan', label: 'Satuan / JP', mono: true, render: function (r) { return rp(r.Satuan); } },
       { key: 'Honor', label: 'Honor Kotor', mono: true, render: function (r) { return rp(r.Honor); } },
       { key: 'Potongan', label: 'Potongan Honor', mono: true, render: function (r) { return rp(r.Potongan); } },
+      { key: 'HJabatan', label: 'Honor Jabatan', mono: true, render: function (r) { return rp(r.HJabatan); } },
+      { key: 'HEkskul', label: 'Honor Ekskul', mono: true, render: function (r) { return rp(r.HEkskul); } },
+      { key: 'HPiket', label: 'Guru Piket', mono: true, render: function (r) { return rp(r.HPiket); } },
       { key: 'Diterima', label: 'Diterima', mono: true, bold: true, render: function (r) { return rp(r.Diterima); } },
       { key: '_aksi', label: 'Aksi', render: function (r) {
         return '<div class="flex flex-wrap gap-1"><button type="button" data-hn-detail="' + UI.esc(r.GuruID) + '" class="px-2.5 py-1 rounded-full bg-mint-surface text-on-mint-surface text-xs font-semibold">Rincian</button>' +
@@ -121,15 +127,21 @@
             '<select id="hn-tahun" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs">' + opsiTahun() + '</select>' +
             (_modeRekap === 'bulan' ? '<select id="hn-bulan" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs">' + BULAN.map(function (b, i) { var v = (i < 9 ? '0' : '') + (i + 1); return '<option value="' + v + '" ' + (periode.slice(5, 7) === v ? 'selected' : '') + '>' + b + '</option>'; }).join('') + '</select>' : '') +
           '</div>' +
-          '<div class="flex gap-2"><button type="button" id="hn-xlsx" class="btn-pill btn-mint text-xs min-h-[38px] px-3">Excel</button><button type="button" id="hn-pdf" class="btn-pill btn-outline text-xs min-h-[38px] px-3">PDF</button></div>' +
+          '<div class="flex gap-2"><button type="button" id="hn-xlsx" class="btn-pill btn-mint text-xs min-h-[38px] px-3">Ekspor Excel</button><button type="button" id="hn-pdf" class="btn-pill btn-primary text-xs min-h-[38px] px-3"><span class="material-symbols-outlined text-base">print</span>Ekspor PDF (Kop & TTD)</button></div>' +
         '</div>' +
         '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' +
           kartuAngka('Guru & staf', rows.length + ' orang', 'groups') +
           kartuAngka('Total JP ' + judulPeriode, total.JP + ' JP', 'schedule') +
-          kartuAngka('Total potongan', rp(total.Potongan), 'remove_circle') +
+          kartuAngka('Honor Jabatan + Ekskul + Piket', rp(total.HJabatan + total.HEkskul + total.HPiket), 'workspace_premium') +
           kartuAngka('Total diterima', rp(total.Diterima), 'payments') +
         '</div>' +
         '<div class="sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Rekapitulasi Honorarium — ' + UI.esc(judulPeriode) + '</h3><div id="hn-tbl"></div></div>' +
+        (d.bisaKelola ? '<div class="sirfal-card p-5 flex flex-col gap-3" id="hn-tambahan">' +
+          '<div class="flex flex-wrap items-end justify-between gap-2"><div><h3 class="font-title font-bold text-base">Honor Jabatan, Honor Ekskul & Guru Piket</h3>' +
+            '<p class="text-xs text-slate-500">Diisi manual per bulan. Kosongkan / isi 0 untuk menghapus. Nilainya otomatis masuk ke rekap & total diterima.</p></div>' +
+            '<div class="flex gap-2 items-end"><label class="text-[11px] font-semibold flex flex-col gap-0.5">Bulan<input id="ht-bulan" type="month" value="' + periode + '" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs"></label>' +
+            '<button type="button" id="ht-simpan" class="btn-pill btn-primary text-xs min-h-[38px]">Simpan Semua</button></div></div>' +
+          '<div id="ht-grid" class="text-sm text-slate-500">Memuat...</div></div>' : '') +
         (d.bisaKelola ?
           '<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">' +
             '<div class="sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Pengaturan Umum Honorarium</h3>' +
@@ -157,7 +169,20 @@
     if (selB) selB.onchange = function (e) { _bulan = d.tahun + '-' + e.target.value; paintAdmin(body, d); };
     var colsExp = cols.filter(function (c) { return c.key !== '_aksi'; }).map(function (c) { return { key: c.key, label: c.label }; });
     document.getElementById('hn-xlsx').onclick = function () { Exporter.exportExcel('rekap-honorarium-' + judulPeriode.replace(/\s+/g, '-'), 'Honorarium', rows, colsExp); };
-    document.getElementById('hn-pdf').onclick = function () { Exporter.exportTablePdf('rekap-honorarium-' + judulPeriode.replace(/\s+/g, '-'), 'Rekapitulasi Honorarium', judulPeriode + ' • Total diterima ' + rp(total.Diterima), rows, colsExp); };
+    // v1.8: ekspor PDF resmi — kop surat madrasah + tanda tangan Kepala Madrasah & Bendahara Madrasah
+    document.getElementById('hn-pdf').onclick = function () {
+      var b = this;
+      var kolom = [{ key: 'No', label: 'No', align: 'center', w: 8 }, { key: 'GuruID', label: 'Kode' }, { key: 'NamaGuru', label: 'Nama' }, { key: 'Jabatan', label: 'Jabatan' },
+        { key: 'JP', label: 'JP', align: 'center' }, { key: 'Honor', label: 'Honor Mengajar', align: 'right' }, { key: 'Potongan', label: 'Potongan', align: 'right' },
+        { key: 'HJabatan', label: 'Honor Jabatan', align: 'right' }, { key: 'HEkskul', label: 'Honor Ekskul', align: 'right' }, { key: 'HPiket', label: 'Guru Piket', align: 'right' }, { key: 'Diterima', label: 'Diterima', align: 'right' }];
+      var r2 = rows.map(function (r, i) { return { No: i + 1, GuruID: r.GuruID, NamaGuru: r.NamaGuru, Jabatan: r.Jabatan, JP: r.JP, Honor: rp(r.Honor), Potongan: rp(r.Potongan), HJabatan: rp(r.HJabatan), HEkskul: rp(r.HEkskul), HPiket: rp(r.HPiket), Diterima: rp(r.Diterima) }; });
+      UI.withBusy(b, function () {
+        return Exporter.pdfResmi({ judul: 'Daftar Penerimaan Honorarium Guru & Staf', sub: 'Periode ' + judulPeriode, landscape: true, kop: d.kop || null, kolom: kolom, rows: r2,
+          foot: { NamaGuru: 'JUMLAH', JP: total.JP, Honor: rp(total.Honor), Potongan: rp(total.Potongan), HJabatan: rp(total.HJabatan), HEkskul: rp(total.HEkskul), HPiket: rp(total.HPiket), Diterima: rp(total.Diterima) },
+          namaFile: 'Honorarium-' + judulPeriode.replace(/\s+/g, '-') });
+      });
+    };
+    if (d.bisaKelola) muatHonorTambahan(body);
 
     body.querySelectorAll('[data-hn-detail]').forEach(function (b) {
       b.onclick = function () {
@@ -221,6 +246,48 @@
         });
       });
     }
+  }
+
+  /** v1.8: grid isian Honor Jabatan, Honor Ekskul, Guru Piket per bulan */
+  function muatHonorTambahan(body) {
+    var inpBulan = document.getElementById('ht-bulan');
+    var grid = document.getElementById('ht-grid');
+    var data = null;
+    var KUNCI = [['jabatan', 'Honor Jabatan'], ['ekskul', 'Honor Ekskul'], ['piket', 'Guru Piket']];
+    function gambar() {
+      grid.innerHTML = '<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-[11px] text-slate-500 border-b border-slate-200 dark:border-white/10">' +
+        '<th class="py-2 pr-2">Kode</th><th class="py-2 pr-2">Nama</th><th class="py-2 pr-2">Jabatan</th>' + KUNCI.map(function (k) { return '<th class="py-2 pr-2">' + k[1] + ' (Rp)</th>'; }).join('') + '<th class="py-2 text-right">Total</th></tr></thead><tbody>' +
+        data.rows.map(function (r) {
+          return '<tr class="border-b border-slate-100 dark:border-white/5" data-guru="' + UI.esc(r.GuruID) + '"><td class="py-1.5 pr-2 font-mono text-xs">' + UI.esc(r.GuruID) + '</td><td class="py-1.5 pr-2 font-semibold">' + UI.esc(r.NamaGuru) + '</td><td class="py-1.5 pr-2 text-xs">' + UI.esc(r.Jabatan) + '</td>' +
+            KUNCI.map(function (k) { return '<td class="py-1.5 pr-2"><input type="number" min="0" step="1000" data-k="' + k[1] + '" value="' + (r[k[0]] || '') + '" placeholder="0" class="w-32 rounded-xl border-slate-300 dark:bg-dark-surface-2 text-xs font-mono"></td>'; }).join('') +
+            '<td class="py-1.5 text-right font-mono text-xs ht-total">' + rp(r.Total) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+      grid.querySelectorAll('tr[data-guru]').forEach(function (tr) {
+        tr.querySelectorAll('input').forEach(function (i) { i.oninput = function () { var t = 0; tr.querySelectorAll('input').forEach(function (x) { t += Number(x.value) || 0; }); tr.querySelector('.ht-total').textContent = rp(t); }; });
+      });
+    }
+    function muat() {
+      grid.innerHTML = 'Memuat...';
+      API.call('honor.tambahanList', { periode: inpBulan.value }).then(function (res) {
+        if (!res.success) { grid.innerHTML = '<p class="text-danger">' + UI.esc(res.message) + '</p>'; return; }
+        data = res.data; gambar();
+      });
+    }
+    inpBulan.onchange = muat;
+    document.getElementById('ht-simpan').onclick = function () {
+      if (!data) return;
+      var items = [];
+      grid.querySelectorAll('tr[data-guru]').forEach(function (tr) {
+        tr.querySelectorAll('input[data-k]').forEach(function (i) { items.push({ GuruID: tr.getAttribute('data-guru'), Jenis: i.getAttribute('data-k'), Nominal: Number(i.value) || 0 }); });
+      });
+      var b = this;
+      UI.withBusy(b, async function () {
+        var res = await API.call('honor.tambahanSimpan', { periode: inpBulan.value, items: items });
+        UI.toast(res.message, res.success ? 'success' : 'error');
+        if (res.success) { _bulan = inpBulan.value; _tahun = _bulan.slice(0, 4); renderHonor(body); }
+      });
+    };
+    muat();
   }
 
   /* ==========================================================================

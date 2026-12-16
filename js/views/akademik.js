@@ -44,7 +44,7 @@
   var _jadwalKelas = '';
   function renderJadwalSaya(body) {
     var u = API.getStoredUser() || {};
-    var bisaPilihKelas = ['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN'].indexOf(u.role) > -1;
+    var bisaPilihKelas = ['SUPERADMIN', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN'].indexOf(u.role) > -1;
     var kelas = (App.bootData && App.bootData.kelas) || [];
     body.innerHTML =
       '<div class="sirfal-card p-5 flex flex-col gap-4">' +
@@ -113,7 +113,7 @@
   }
 
   function renderJurnal(body) {
-    var canSupervisi = Auth.hasRole(['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM']);
+    var canSupervisi = Auth.hasRole(['SUPERADMIN', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM']);
     body.innerHTML =
       '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
         '<div class="lg:col-span-4 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Isi Jurnal Mengajar</h3>' +
@@ -289,7 +289,7 @@
 
   function renderEkskul(body) {
     var canWrite = Auth.hasRole(['SUPERADMIN', 'WAKA_KESISWAAN', 'PEMBINA_EKSKUL', 'PEMBINA_OSIS']);
-    var canApprove = Auth.hasRole(['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN']);
+    var canApprove = Auth.hasRole(['SUPERADMIN', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN']);
     body.innerHTML =
       '<div class="flex flex-col gap-5">' +
         '<div class="sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Daftar Ekstrakurikuler Madrasah</h3><div id="eks-master-list" class="grid grid-cols-1 md:grid-cols-2 gap-3">Memuat...</div></div>' +
@@ -486,7 +486,7 @@
   }
 
   function renderPresensiSiswa(body, isOrtuSiswa) {
-    var canApprove = Auth.hasRole(['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS']);
+    var canApprove = Auth.hasRole(['SUPERADMIN', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS']);
     body.innerHTML =
       '<div class="flex flex-col gap-5">' +
         (!isOrtuSiswa ?
@@ -655,13 +655,19 @@
 
   var _presGuruBulan = new Date().toISOString().slice(0, 7);
   function renderPresensiGuru(body) {
-    var bisaKoreksi = Auth.hasRole(['BENDAHARA', 'KEPSEK', 'KEPALA_MADRASAH']);
-    var lihatSemua = Auth.hasRole(['KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WAKA_KURIKULUM', 'BENDAHARA']);
+    var bisaKoreksi = Auth.hasRole(['BENDAHARA', 'KEPALA_MADRASAH']);
+    var lihatSemua = Auth.hasRole(['KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WAKA_KURIKULUM', 'BENDAHARA']);
+    // v1.8: titik koordinat, edit & hapus riwayat khusus akun admin (Superadmin)
+    var adminPresensi = (API.getStoredUser() || {}).role === 'SUPERADMIN';
     body.innerHTML =
       '<div class="sirfal-card p-5 flex flex-wrap items-center justify-between gap-4">' +
         '<div><h2 class="font-title font-bold text-base">Presensi Guru & Staf</h2>' +
-          '<p class="text-xs text-slate-500 max-w-2xl">Langkah: <b>1.</b> isi jam mengajar (JP) hari ini → <b>2.</b> foto selfie / verifikasi wajah → <b>3.</b> lokasi GPS. Presensi pertama = masuk, kedua = pulang (JP masih bisa dikoreksi). JP yang tersimpan otomatis dihitung di Honorarium.</p></div>' +
-        '<button type="button" id="btn-guru-checkin" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">my_location</span><span>Presensi Sekarang</span></button>' +
+          '<p class="text-xs text-slate-500 max-w-2xl">Langkah: <b>1.</b> isi jam mengajar (JP) hari ini → <b>2.</b> foto selfie / verifikasi wajah → <b>3.</b> lokasi GPS. Presensi cukup <b>sekali sehari</b> (tanpa presensi pulang). JP yang tersimpan otomatis dihitung di Honorarium.</p>' +
+          '<p id="pg-lokasi" class="text-[11px] text-slate-500 mt-1.5"></p></div>' +
+        '<div class="flex flex-wrap gap-2">' +
+          (adminPresensi ? '<button type="button" id="btn-pg-lokasi" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">pin_drop</span><span>Titik Koordinat & Radius</span></button>' : '') +
+          '<button type="button" id="btn-guru-checkin" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">my_location</span><span>Presensi Sekarang</span></button>' +
+        '</div>' +
       '</div>' +
       '<div class="sirfal-card p-5 flex flex-col gap-3">' +
         '<div class="flex flex-wrap items-center justify-between gap-2">' +
@@ -674,13 +680,26 @@
       '</div>';
 
     document.getElementById('btn-guru-checkin').onclick = function () { bukaAlurPresensiGuru(function () { loadG(); }); };
+    var _lokasi = null;
+    function tulisLokasi() {
+      var el = document.getElementById('pg-lokasi');
+      if (!el || !_lokasi) return;
+      el.innerHTML = _lokasi.lat && _lokasi.lng
+        ? '<span class="material-symbols-outlined text-sm align-middle">location_on</span> Titik madrasah <span class="font-mono">' + _lokasi.lat.toFixed(6) + ', ' + _lokasi.lng.toFixed(6) + '</span> • radius <b>' + _lokasi.radius + ' m</b>' +
+          (_lokasi.gpsWajib ? (_lokasi.tolakLuarRadius ? ' • di luar radius ditolak' : ' • di luar radius tetap dicatat (ditandai)') : ' • GPS tidak wajib') +
+          ' • <a target="_blank" rel="noopener" class="underline" href="https://www.google.com/maps?q=' + _lokasi.lat + ',' + _lokasi.lng + '">lihat peta</a>'
+        : '<span class="text-warning font-semibold">Titik koordinat madrasah belum diatur.</span>';
+    }
+    API.call('presensi.lokasi', {}).then(function (r) { if (r && r.success) { _lokasi = r.data; tulisLokasi(); } });
+    var btnLok = document.getElementById('btn-pg-lokasi');
+    if (btnLok) btnLok.onclick = function () { bukaFormLokasi(_lokasi || {}, function (baru) { _lokasi = baru; tulisLokasi(); }); };
 
     var rowsNow = [];
     document.getElementById('pg-bulan').onchange = function (e) { _presGuruBulan = e.target.value; loadG(); };
     document.getElementById('pg-xlsx').onclick = function () {
       Exporter.exportExcel('presensi-guru-' + _presGuruBulan, 'Presensi Guru', rowsNow, [
         { key: 'Tanggal', label: 'Tanggal' }, { key: 'GuruID', label: 'Kode Pegawai' }, { key: 'NamaGuru', label: 'Nama' },
-        { key: 'JamMasuk', label: 'Masuk' }, { key: 'JamPulang', label: 'Pulang' }, { key: 'JamMengajar', label: 'JP Mengajar' },
+        { key: 'JamMasuk', label: 'Jam Presensi' }, { key: 'JamMengajar', label: 'JP Mengajar' },
         { key: 'JarakMeter', label: 'Jarak (m)' }, { key: 'Status', label: 'Status' }]);
     };
 
@@ -695,8 +714,7 @@
         var cols = [
           { key: 'Tanggal', label: 'Tanggal', mono: true },
           { key: 'NamaGuru', label: 'Nama Guru / Staf', bold: true },
-          { key: 'JamMasuk', label: 'Masuk', mono: true },
-          { key: 'JamPulang', label: 'Pulang', mono: true },
+          { key: 'JamMasuk', label: 'Jam', mono: true },
           { key: 'JamMengajar', label: 'JP Mengajar', mono: true, render: function (r) {
             var v = UI.esc(r.JamMengajar === '' || r.JamMengajar === undefined ? 0 : r.JamMengajar);
             return bisaKoreksi ? '<button type="button" data-jp="' + UI.esc(r.PresensiGuruID) + '" data-jpv="' + v + '" class="px-2.5 py-1 rounded-full bg-info-bg text-info text-xs font-semibold">' + v + ' JP ✎</button>' : v + ' JP';
@@ -709,7 +727,28 @@
           } },
           { key: 'Status', label: 'Status', render: function (r) { return UI.statusBadge(r.Status); } }
         ];
+        if (adminPresensi) cols.push({ key: '_aksi', label: 'Aksi', render: function (r) {
+          return '<div class="flex gap-1"><button type="button" data-pg-edit="' + UI.esc(r.PresensiGuruID) + '" class="px-2.5 py-1 rounded-full bg-info-bg text-info text-[11px] font-semibold">Edit</button>' +
+            '<button type="button" data-pg-hapus="' + UI.esc(r.PresensiGuruID) + '" class="px-2.5 py-1 rounded-full bg-danger-bg text-danger text-[11px] font-semibold">Hapus</button></div>';
+        } });
         el.innerHTML = UI.responsiveTable(rowsNow, cols);
+        el.querySelectorAll('[data-pg-edit]').forEach(function (b) {
+          b.onclick = function () {
+            var r = rowsNow.filter(function (x) { return x.PresensiGuruID === b.getAttribute('data-pg-edit'); })[0];
+            if (r) bukaFormEditPresensiGuru(r, loadG);
+          };
+        });
+        el.querySelectorAll('[data-pg-hapus]').forEach(function (b) {
+          b.onclick = async function () {
+            var r = rowsNow.filter(function (x) { return x.PresensiGuruID === b.getAttribute('data-pg-hapus'); })[0];
+            if (!r) return;
+            var alasan = prompt('Hapus presensi ' + r.NamaGuru + ' tanggal ' + r.Tanggal + '?\nTulis alasan penghapusan:');
+            if (alasan === null) return;
+            var res = await API.call('presensi.guruHapus', { PresensiGuruID: r.PresensiGuruID, alasan: alasan });
+            UI.toast(res.message, res.success ? 'success' : 'error');
+            if (res.success) loadG();
+          };
+        });
         el.querySelectorAll('[data-selfie]').forEach(function (b) { b.onclick = function () { UI.lihatBerkas(b.getAttribute('data-selfie'), 'Foto Presensi'); }; });
         el.querySelectorAll('[data-jp]').forEach(function (b) {
           b.onclick = async function () {
@@ -723,6 +762,88 @@
       });
     }
     loadG();
+  }
+
+  /** Jarak dua titik GPS (meter, rumus haversine) — sama dengan perhitungan server */
+  function jarakMeter(lat1, lng1, lat2, lng2) {
+    var R = 6371000, rad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  /** v1.8: pengaturan titik koordinat & radius presensi guru (Superadmin) */
+  function bukaFormLokasi(lok, onSimpan) {
+    var cek = function (id, label, nyala, ket) {
+      return '<label class="flex items-start gap-2 text-xs"><input type="checkbox" id="' + id + '" class="rounded mt-0.5" ' + (nyala ? 'checked' : '') + '><span><b>' + label + '</b><br><span class="text-slate-500">' + ket + '</span></span></label>';
+    };
+    var INP = 'rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm font-mono';
+    UI.openModal('Titik Koordinat & Radius Presensi',
+      '<form id="f-lokasi" class="flex flex-col gap-4">' +
+        '<p class="text-xs text-slate-500">Guru & staf hanya bisa presensi bila berada di dalam radius dari titik ini. Paling mudah: buka menu ini <b>di halaman madrasah</b> lalu klik <b>Pakai Lokasi Saya Sekarang</b>. Bisa juga salin koordinat dari Google Maps (klik kanan titik → angka koordinat).</p>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' +
+          '<label class="flex flex-col gap-1 text-xs font-semibold">Latitude<input name="lat" required class="' + INP + '" value="' + UI.esc(lok.lat || '') + '" placeholder="-6.651234"></label>' +
+          '<label class="flex flex-col gap-1 text-xs font-semibold">Longitude<input name="lng" required class="' + INP + '" value="' + UI.esc(lok.lng || '') + '" placeholder="106.829876"></label>' +
+          '<label class="flex flex-col gap-1 text-xs font-semibold">Radius (meter)<input name="radius" type="number" min="10" max="5000" required class="' + INP + '" value="' + UI.esc(lok.radius || 100) + '"></label>' +
+        '</div>' +
+        '<div class="flex flex-wrap items-center gap-2"><button type="button" id="lok-gps" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">my_location</span>Pakai Lokasi Saya Sekarang</button>' +
+          '<a id="lok-peta" target="_blank" rel="noopener" class="text-xs underline text-info">Cek di Google Maps</a><span id="lok-info" class="text-[11px] text-slate-500"></span></div>' +
+        '<div class="flex flex-col gap-2.5 p-3 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2">' +
+          cek('lok-wajib', 'Wajib GPS', lok.gpsWajib !== false, 'Presensi harus mengirim lokasi GPS.') +
+          cek('lok-tolak', 'Tolak presensi di luar radius', lok.tolakLuarRadius !== false, 'Bila dimatikan, presensi di luar radius tetap dicatat dengan status "Di Luar Radius". Status Izin/Sakit/Dinas Luar selalu boleh.') +
+          cek('lok-selfie', 'Wajib foto selfie', lok.selfie !== false, 'Selfie / verifikasi wajah sebelum presensi.') +
+        '</div>' +
+        '<div class="flex justify-end gap-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-primary text-xs">Simpan</button></div>' +
+      '</form>');
+    var f = document.getElementById('f-lokasi');
+    var peta = function () { document.getElementById('lok-peta').href = 'https://www.google.com/maps?q=' + encodeURIComponent(f.lat.value + ',' + f.lng.value); };
+    f.lat.oninput = f.lng.oninput = peta; peta();
+    document.getElementById('lok-gps').onclick = function () {
+      var info = document.getElementById('lok-info');
+      if (!navigator.geolocation) { UI.toast('Perangkat tidak mendukung GPS.', 'error'); return; }
+      info.textContent = 'Mengambil lokasi...';
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        f.lat.value = pos.coords.latitude.toFixed(6); f.lng.value = pos.coords.longitude.toFixed(6); peta();
+        info.textContent = 'Akurasi ±' + Math.round(pos.coords.accuracy) + ' m' + (pos.coords.accuracy > 50 ? ' — kurang akurat, coba di luar ruangan.' : '');
+      }, function () { info.textContent = 'Izin lokasi ditolak / GPS mati.'; }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    };
+    f.onsubmit = async function (e) {
+      e.preventDefault();
+      var btn = f.querySelector('[type=submit]');
+      await UI.withBusy(btn, async function () {
+        var res = await API.call('presensi.lokasiSave', {
+          lat: f.lat.value.trim(), lng: f.lng.value.trim(), radius: f.radius.value,
+          gpsWajib: document.getElementById('lok-wajib').checked, tolakLuarRadius: document.getElementById('lok-tolak').checked, selfie: document.getElementById('lok-selfie').checked
+        });
+        UI.toast(res.message, res.success ? 'success' : 'error');
+        if (res.success) { UI.closeModal(); onSimpan(res.data); }
+      });
+    };
+  }
+
+  /** v1.8: edit satu catatan presensi guru (Superadmin) */
+  function bukaFormEditPresensiGuru(r, onSimpan) {
+    var INP = 'rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm';
+    var STATUS = ['Hadir', 'Di Luar Radius', 'Izin', 'Sakit', 'Dinas Luar', 'Alpa'];
+    UI.openModal('Edit Presensi — ' + r.NamaGuru,
+      '<form id="f-edit-pg" class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+        '<label class="flex flex-col gap-1 text-xs font-semibold">Tanggal<input name="Tanggal" type="date" required class="' + INP + '" value="' + UI.esc(r.Tanggal) + '"></label>' +
+        '<label class="flex flex-col gap-1 text-xs font-semibold">Jam presensi<input name="JamMasuk" type="time" required class="' + INP + '" value="' + UI.esc(r.JamMasuk || '07:00') + '"></label>' +
+        '<label class="flex flex-col gap-1 text-xs font-semibold">Status<select name="Status" class="' + INP + '">' + STATUS.map(function (s) { return '<option ' + (s === r.Status ? 'selected' : '') + '>' + s + '</option>'; }).join('') + '</select></label>' +
+        '<label class="flex flex-col gap-1 text-xs font-semibold">JP mengajar<input name="JamMengajar" type="number" min="0" max="16" step="0.5" class="' + INP + '" value="' + UI.esc(r.JamMengajar === '' || r.JamMengajar === undefined ? 0 : r.JamMengajar) + '"></label>' +
+        '<label class="flex flex-col gap-1 text-xs font-semibold sm:col-span-2">Keterangan<textarea name="Keterangan" rows="2" class="' + INP + '">' + UI.esc(r.Keterangan || '') + '</textarea></label>' +
+        '<p class="text-[11px] text-slate-500 sm:col-span-2">Status Izin / Sakit / Alpa otomatis membuat JP = 0. Perubahan tercatat di log audit.</p>' +
+        '<div class="flex justify-end gap-2 sm:col-span-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-primary text-xs">Simpan Perubahan</button></div>' +
+      '</form>');
+    var f = document.getElementById('f-edit-pg');
+    f.onsubmit = async function (e) {
+      e.preventDefault();
+      await UI.withBusy(f.querySelector('[type=submit]'), async function () {
+        var res = await API.call('presensi.guruEdit', { PresensiGuruID: r.PresensiGuruID, Tanggal: f.Tanggal.value, JamMasuk: f.JamMasuk.value, Status: f.Status.value, JamMengajar: f.JamMengajar.value, Keterangan: f.Keterangan.value });
+        UI.toast(res.message, res.success ? 'success' : 'error');
+        if (res.success) { UI.closeModal(); onSimpan(); }
+      });
+    };
   }
 
   /* ==========================================================================
@@ -773,9 +894,10 @@
     if (!res.success) { UI.closeModal(); UI.toast(res.message, 'error'); return; }
     var info = res.data;
     var p = info.presensi;
-    if (p && p.JamPulang) { UI.closeModal(); UI.toast('Anda sudah presensi masuk (' + p.JamMasuk + ') dan pulang (' + p.JamPulang + ') hari ini.', 'warning'); return; }
-    var pulang = !!p;
-    var jpAwal = pulang ? (Number(p.JamMengajar) || 0) : info.jpJadwal;
+    // v1.8: presensi cukup sekali sehari (tanpa presensi pulang)
+    if (p) { UI.closeModal(); UI.toast('Anda sudah presensi hari ini pukul ' + p.JamMasuk + ' (' + (p.Status || 'Hadir') + ').', 'warning'); return; }
+    var lok = info.lokasi || {};
+    var jpAwal = info.jpJadwal;
     var st = { jp: jpAwal, selfie: '', wajahStatus: '', wajahJarak: '' };
 
     var langkah = function (n, aktif, judul) {
@@ -790,7 +912,7 @@
       root().innerHTML = kepala(1) +
         '<div class="flex flex-col gap-4">' +
           '<div class="p-3 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2">' +
-            '<p class="text-xs font-semibold mb-1">' + UI.esc(info.NamaGuru) + ' • ' + UI.esc(info.hari) + ' • Presensi ' + (pulang ? '<span class="text-warning">PULANG</span> (masuk ' + UI.esc(p.JamMasuk) + ')' : 'MASUK') + '</p>' +
+            '<p class="text-xs font-semibold mb-1">' + UI.esc(info.NamaGuru) + ' • ' + UI.esc(info.hari) + ' • Presensi hari ini</p>' +
             (info.jadwal.length ? '<ul class="text-xs text-slate-600 dark:text-slate-300 flex flex-col gap-0.5">' + info.jadwal.map(function (j) { return '<li class="font-mono">' + UI.esc(j.JamMulai) + '–' + UI.esc(j.JamSelesai) + ' <span class="font-sans">' + UI.esc(j.NamaMapel) + ' • ' + UI.esc(j.NamaKelas) + '</span></li>'; }).join('') + '</ul><p class="text-[11px] text-slate-500 mt-1">Saran dari jadwal: <b>' + info.jpJadwal + ' JP</b></p>' : '<p class="text-xs text-slate-500">Tidak ada jadwal mengajar hari ini. Isi 0 bila tidak mengajar.</p>') +
           '</div>' +
           '<label class="flex flex-col gap-1.5"><span class="text-sm font-semibold">Jumlah jam mengajar hari ini (JP)</span>' +
@@ -894,7 +1016,7 @@
         '<div class="flex flex-col gap-4">' +
           '<div class="flex items-center gap-4">' +
             (st.selfie ? '<img src="' + st.selfie + '" alt="Selfie" class="w-20 h-24 rounded-2xl object-cover">' : '') +
-            '<div class="text-sm flex flex-col gap-1"><p><b>' + st.jp + ' JP</b> mengajar • presensi ' + (pulang ? 'pulang' : 'masuk') + '</p>' +
+            '<div class="text-sm flex flex-col gap-1"><p><b>' + st.jp + ' JP</b> mengajar • presensi hari ini</p>' +
             '<p class="text-xs text-slate-500">Verifikasi: ' + (st.wajahStatus ? 'Face ID — ' + UI.esc(st.wajahStatus) : 'Selfie') + '</p>' +
             '<p id="gps-status" class="text-xs text-slate-500">Lokasi belum diambil.</p></div>' +
           '</div>' +
@@ -909,7 +1031,9 @@
           return new Promise(function (resolve) {
             navigator.geolocation.getCurrentPosition(async function (pos) {
               var gs = document.getElementById('gps-status');
-              if (gs) gs.textContent = 'Lokasi: ' + pos.coords.latitude.toFixed(5) + ', ' + pos.coords.longitude.toFixed(5) + ' (±' + Math.round(pos.coords.accuracy) + ' m)';
+              var jarakKe = lok.lat && lok.lng ? jarakMeter(pos.coords.latitude, pos.coords.longitude, lok.lat, lok.lng) : null;
+              if (gs) gs.innerHTML = 'Lokasi: ' + pos.coords.latitude.toFixed(5) + ', ' + pos.coords.longitude.toFixed(5) + ' (±' + Math.round(pos.coords.accuracy) + ' m)' +
+                (jarakKe !== null ? '<br>Jarak ke madrasah: <b class="' + (jarakKe > lok.radius ? 'text-danger' : 'text-emerald-700') + '">' + Math.round(jarakKe) + ' m</b> (batas ' + lok.radius + ' m)' : '');
               var r = await API.call('presensi.catatGuru', {
                 lat: pos.coords.latitude, lng: pos.coords.longitude, JamMengajar: st.jp,
                 selfieBase64: st.selfie, wajahStatus: st.wajahStatus, wajahJarak: st.wajahJarak
@@ -931,7 +1055,7 @@
   }
 
   function renderBk(body) {
-    var canBk = Auth.hasRole(['SUPERADMIN', 'KEPSEK', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN']);
+    var canBk = Auth.hasRole(['SUPERADMIN', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN']);
     body.innerHTML =
       '<div class="flex flex-col gap-5">' +
         '<div class="sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Catatan Pelanggaran & Level SP 1–3</h3><div id="bk-pel-tbl">Memuat...</div></div>' +
