@@ -8,6 +8,52 @@
 (function (global) {
   'use strict';
 
+  /* --------------------------------------------------------------------------
+   * v1.7.1 PEMUAT LIBRARY CDN: tunggu skrip "defer" selesai; bila gagal (CDN diblokir
+   * jaringan sekolah/operator), coba alamat cadangan. Dipakai QR & pemindai QR.
+   * -------------------------------------------------------------------------- */
+  var SUMBER_LIB = {
+    qr: { ada: function () { return !!(global.QRCode && global.QRCode.toDataURL); }, url: [
+      'https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js',
+      'https://unpkg.com/qrcode@1.4.4/build/qrcode.min.js',
+      'https://fastly.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js'
+    ] },
+    jsqr: { ada: function () { return typeof global.jsQR === 'function'; }, url: [
+      'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js',
+      'https://unpkg.com/jsqr@1.4.0/dist/jsQR.js',
+      'https://fastly.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'
+    ] }
+  };
+  var _janjiLib = {};
+  function sisipSkrip(url, batasMs) {
+    return new Promise(function (resolve) {
+      var el = document.createElement('script');
+      var selesai = function (ok) { clearTimeout(t); el.onload = el.onerror = null; resolve(ok); };
+      var t = setTimeout(function () { selesai(false); }, batasMs);
+      el.src = url; el.async = true;
+      el.onload = function () { selesai(true); };
+      el.onerror = function () { el.remove(); selesai(false); };
+      document.head.appendChild(el);
+    });
+  }
+  function muatLib(nama) {
+    var lib = SUMBER_LIB[nama];
+    if (!lib) return Promise.resolve(false);
+    if (lib.ada()) return Promise.resolve(true);
+    if (_janjiLib[nama]) return _janjiLib[nama];
+    _janjiLib[nama] = (async function () {
+      // 1) beri waktu skrip bawaan index.html (defer) selesai dimuat
+      for (var i = 0; i < 15 && !lib.ada(); i++) await new Promise(function (r) { setTimeout(r, 200); });
+      // 2) alamat cadangan satu per satu
+      for (var j = 0; j < lib.url.length && !lib.ada(); j++) await sisipSkrip(lib.url[j], 12000);
+      var ok = lib.ada();
+      if (!ok) delete _janjiLib[nama]; // boleh dicoba lagi nanti
+      return ok;
+    })();
+    return _janjiLib[nama];
+  }
+  global.MuatLib = { qr: function () { return muatLib('qr'); }, jsqr: function () { return muatLib('jsqr'); } };
+
   function formatRp(n) {
     return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
   }
@@ -132,7 +178,7 @@
     });
 
     var y = doc.lastAutoTable.finalY + 12;
-    if (global.QRCode) {
+    if (await muatLib('qr')) {
       try {
         var qrDataUrl = await global.QRCode.toDataURL(verifyUrl, { width: 120, margin: 1 });
         doc.addImage(qrDataUrl, 'PNG', 14, y, 28, 28);

@@ -75,9 +75,10 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js" defer></script>
+  <!-- v1.7.1: qrcode 1.5.x tidak lagi menyertakan build/qrcode.min.js (404) → pakai 1.4.4 yang masih punya berkas browser -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js" defer></script>
   <!-- Scan QR kartu pelajar (cadangan bila browser belum punya BarcodeDetector) & unduh ZIP kartu -->
-  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
 </head>
 <body class="bg-gradient-to-br from-mint-bg-start via-light-background to-mint-bg-end dark:from-dark-bg dark:via-dark-bg dark:to-dark-surface text-light-on-surface dark:text-slate-100 font-body antialiased min-h-screen selection:bg-mint-surface selection:text-on-mint-surface">

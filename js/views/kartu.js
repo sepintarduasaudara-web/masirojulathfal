@@ -41,8 +41,8 @@
   }
   // v1.7: satu sumber QR untuk kartu, QR per siswa, dan QR massal (warna ikut desain kartu)
   function warnaQrValid(w) { return /^#[0-9A-Fa-f]{6}$/.test(String(w || '')) ? w : '#0F172A'; }
-  function qrUrl(teks, ukuran, warna, margin) {
-    if (!global.QRCode || !teks) return Promise.resolve('');
+  async function qrUrl(teks, ukuran, warna, margin) {
+    if (!teks || !(await MuatLib.qr())) return '';
     return global.QRCode.toDataURL(teks, { width: ukuran, margin: margin === undefined ? 1 : margin, errorCorrectionLevel: 'M', color: { dark: warnaQrValid(warna), light: '#FFFFFF' } }).catch(function () { return ''; });
   }
   function qrGambar(teks, ukuran, warna) {
@@ -823,7 +823,8 @@
       }, { rootMargin: '400px' }) : null;
       status.textContent = 'Memuat desain kartu & data siswa...';
       try { await muatSetting(true); } catch (e) { status.textContent = e.message; return; }
-      if (!global.QRCode) { status.textContent = 'Library QR belum termuat. Periksa koneksi internet lalu coba lagi.'; return; }
+      status.textContent = 'Memuat library QR...';
+      if (!(await MuatLib.qr())) { status.textContent = 'Library QR gagal dimuat dari semua server (CDN). Periksa koneksi internet atau apakah jaringan sekolah memblokir cdn.jsdelivr.net / unpkg.com, lalu klik Buat QR lagi.'; return; }
       if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
       var res = await API.call('kartu.qr', { kelasId: _kelasQr === '__semua' ? '' : _kelasQr, termasukNonaktif: document.getElementById('qr-nonaktif').checked });
       if (saya !== sesi) return;

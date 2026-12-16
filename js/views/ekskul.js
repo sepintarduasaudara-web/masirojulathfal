@@ -326,7 +326,7 @@
         if (!document.body.contains(qrImg)) { hentikanTimer(); return; }
         if (!t.success) { UI.toast(t.message, 'error'); hentikanTimer(); return; }
         sisa = t.data.berlakuDetik;
-        if (global.QRCode) {
+        if (await MuatLib.qr()) {
           qrImg.src = await global.QRCode.toDataURL(t.data.qr, { width: 480, margin: 1, errorCorrectionLevel: 'M', color: { dark: '#0B3B24' } });
           var w = document.getElementById('qr-sesi-tunggu'); if (w) w.remove();
         }

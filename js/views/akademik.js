@@ -614,6 +614,8 @@
     document.getElementById('btn-scan-stop').onclick = hentikanScan;
     var detector = null;
     try { if ('BarcodeDetector' in global) detector = new global.BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { detector = null; }
+    // v1.7.1: browser tanpa BarcodeDetector (iPhone, Firefox) memakai jsQR — pastikan termuat
+    if (!detector && !(await MuatLib.jsqr())) UI.toast('Pemindai QR gagal dimuat. Periksa koneksi internet, atau gunakan Chrome Android.', 'error');
     var canvas = document.createElement('canvas');
     var ctx = canvas.getContext('2d', { willReadFrequently: true });
     var sibuk = false;

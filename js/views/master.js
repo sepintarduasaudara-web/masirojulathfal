@@ -984,7 +984,7 @@
     var res = await API.call('kartu.qr', { siswaIds: [siswaId] });
     if (!res || !res.success || !res.data[0]) { UI.closeModal(); UI.toast((res && res.message) || 'Data tidak ditemukan', 'error'); return; }
     var s = res.data[0];
-    if (!global.QRCode) { UI.closeModal(); UI.toast('Library QR sedang dimuat, coba lagi.', 'warning'); return; }
+    if (!(await MuatLib.qr())) { UI.closeModal(); UI.toast('Library QR gagal dimuat dari semua server (CDN). Periksa koneksi internet / blokir jaringan, lalu coba lagi.', 'error'); return; }
     // v1.7: QR & label memakai desain kartu pelajar (warna QR, tulisan, logo, huruf)
     var q = await KartuView.qrSiswa(s);
     var ttlTeks = (s.qr.split('\n').filter(function (x) { return /^TTL:/.test(x); })[0] || 'TTL: -').slice(5);
