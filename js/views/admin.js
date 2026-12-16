@@ -427,6 +427,54 @@
     };
   }
 
+  /** v1.9: hapus semua data contoh (pratinjau → ketik konfirmasi → hapus) */
+  function pasangHapusContoh() {
+    var NAMA_TABEL = { Siswa: 'Siswa', Guru_Staff: 'Guru & staf', Pengguna: 'Akun login', Tagihan: 'Tagihan', Pembayaran: 'Pembayaran', Kas: 'Buku kas', Tabungan: 'Tabungan',
+      Presensi_Siswa: 'Presensi siswa', Presensi_Guru: 'Presensi guru', Izin: 'Izin', Nilai: 'Nilai', Jadwal: 'Jadwal', Kelas: 'Kelas', Mapel: 'Mata pelajaran', Tahun_Akademik: 'Tahun ajaran',
+      Tarif: 'Pos tarif lama', Kegiatan_BOS: 'Kegiatan BOS', Penerimaan_BOS: 'Penerimaan BOS', Pengeluaran_BOS: 'Pengeluaran BOS', Artikel: 'Artikel', Pengumuman: 'Pengumuman',
+      Kalender_Kegiatan: 'Kalender', Galeri_Foto: 'Galeri', Bank_Soal: 'Bank soal', Perpustakaan_Buku: 'Buku perpustakaan', Ekskul: 'Ekstrakurikuler', SPMB: 'Pendaftar PPDB',
+      Ekskul_Anggota: 'Anggota ekskul', Ekskul_Presensi: 'Presensi ekskul', Ekskul_Sesi: 'Sesi ekskul', Jurnal_Ekskul: 'Jurnal ekskul', Jurnal_Mengajar: 'Jurnal mengajar', PotonganTagihan: 'Beasiswa', ReminderLog: 'Log pengingat',
+      Honor_Tarif: 'Satuan honor', Honor_Potongan: 'Potongan honor', Honor_Kegiatan: 'Honor kegiatan', Honor_Tambahan: 'Honor tambahan', Gaji: 'Gaji', Kasbon: 'Kasbon', Pelanggaran: 'Pelanggaran', Konseling: 'Konseling', Perpustakaan_Pinjam: 'Peminjaman buku' };
+    // sebelum kotak centang tampil (pratinjau pertama) = semua kelompok
+    var grupDipilih = function () { return document.querySelector('#hc-grup input') ? Array.prototype.map.call(document.querySelectorAll('#hc-grup input:checked'), function (c) { return c.value; }) : undefined; };
+    function pratinjau() {
+      var hasil = document.getElementById('hc-hasil');
+      hasil.innerHTML = '<p class="text-xs text-slate-500">Menghitung...</p>';
+      return API.call('system.hapusDataContoh', { grup: grupDipilih() }).then(function (res) {
+        if (!res.success) { hasil.innerHTML = '<p class="text-xs text-danger">' + UI.esc(res.message) + '</p>'; return; }
+        var d = res.data;
+        if (!document.querySelector('#hc-grup input')) {
+          document.getElementById('hc-grup').innerHTML = Object.keys(d.grupTersedia).map(function (g) {
+            return '<label class="flex items-start gap-2 p-2.5 rounded-xl bg-light-surface-low dark:bg-dark-surface-2"><input type="checkbox" value="' + g + '" checked class="rounded mt-0.5"><span>' + UI.esc(d.grupTersedia[g]) + '</span></label>';
+          }).join('');
+          document.querySelectorAll('#hc-grup input').forEach(function (c) { c.onchange = pratinjau; });
+        }
+        var baris = Object.keys(d.ringkas).filter(function (t) { return d.ringkas[t]; });
+        hasil.innerHTML = !d.total ? '<p class="text-sm font-semibold text-emerald-700 dark:text-emerald-400">✓ Tidak ada data contoh tersisa pada kelompok yang dipilih.</p>' :
+          '<div class="flex flex-col gap-3"><p class="text-sm"><b>' + d.total + ' baris</b> data contoh akan dihapus:</p>' +
+          '<div class="flex flex-wrap gap-1.5">' + baris.map(function (t) { return '<span class="px-2.5 py-1 rounded-full bg-danger-bg text-danger text-[11px] font-semibold">' + UI.esc(NAMA_TABEL[t] || t) + ': ' + d.ringkas[t] + '</span>'; }).join('') + '</div>' +
+          (d.dilewati.length ? '<p class="text-[11px] text-slate-500">Dipertahankan karena dipakai data asli: ' + d.dilewati.map(UI.esc).join(', ') + '</p>' : '') +
+          '<div class="flex flex-wrap items-center gap-2"><input id="hc-konfirmasi" placeholder="Ketik: HAPUS DATA CONTOH" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs min-w-[240px]">' +
+          '<button type="button" id="hc-hapus" class="btn-pill text-xs bg-danger text-white"><span class="material-symbols-outlined text-base">delete_forever</span>2. Hapus Sekarang</button></div></div>';
+        var bh = document.getElementById('hc-hapus');
+        if (bh) bh.onclick = function () {
+          var kf = document.getElementById('hc-konfirmasi').value.trim();
+          if (kf.toUpperCase() !== 'HAPUS DATA CONTOH') { UI.toast('Ketik HAPUS DATA CONTOH untuk konfirmasi.', 'warning'); return; }
+          UI.withBusy(bh, async function () {
+            var r = await API.call('system.hapusDataContoh', { grup: grupDipilih(), jalankan: true, konfirmasi: kf });
+            UI.toast(r.message, r.success ? 'success' : 'error');
+            if (r.success) {
+              try { var b = await API.call('app.boot', {}, { force: true }); if (b && b.success) App.bootData = b.data; } catch (e) {}
+              pratinjau();
+            }
+          });
+        };
+      });
+    }
+    document.getElementById('hc-pratinjau').onclick = function () { UI.withBusy(this, pratinjau); };
+    pratinjau();
+  }
+
   function renderDatabaseBackup(body) {
     body.innerHTML =
       '<div class="flex flex-col gap-5">' +
@@ -453,8 +501,18 @@
           '</div>' +
         '</div>' +
 
+        ((API.getStoredUser() || {}).role === 'SUPERADMIN' ?
+        '<div class="sirfal-card p-6 flex flex-col gap-4 border border-danger/30" id="hapus-contoh">' +
+          '<div><h3 class="font-title font-bold text-base text-danger">Hapus Semua Data Contoh</h3>' +
+            '<p class="text-xs text-slate-500">Membersihkan data contoh bawaan instalasi (siswa SIS-0001 s.d. SIS-0005, guru GRU-0001 s.d. GRU-0005, saldo kas Rp145 jt, artikel, dll.) sebelum aplikasi dipakai sungguhan. ' +
+            'Data contoh yang sudah Anda ubah menjadi data asli <b>tidak</b> dihapus; kelas, mapel, dan tahun ajaran contoh hanya dihapus bila tidak dipakai. <b>Unduh Backup JSON dulu.</b></p></div>' +
+          '<div id="hc-grup" class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">Memuat...</div>' +
+          '<div class="flex flex-wrap gap-2"><button type="button" id="hc-pratinjau" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">preview</span>1. Pratinjau</button></div>' +
+          '<div id="hc-hasil"></div>' +
+        '</div>' : '') +
         '<div class="sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Audit Log Aktivitas</h3><div id="audit-tbl">Memuat...</div></div>' +
       '</div>';
+    if (document.getElementById('hapus-contoh')) pasangHapusContoh();
 
     API.swr('system.secretsList', {}, function (d) {
       var wrap = document.getElementById('db-secrets-wrap');
