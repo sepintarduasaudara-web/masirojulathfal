@@ -570,12 +570,12 @@
       }).join('') +
       (d.bandingan ? (function () {
         var isi = d.bandingan.filter(function (b) { return b.sheets || b.supabase; });
-        var beda = isi.filter(function (b) { return b.cocok === 'Tidak'; }).length;
+        var beda = isi.filter(function (b) { return b.cocok === 'Tidak' || b.cocok === 'Belum Ada'; }).length;
         return '<details class="text-xs mt-1" open><summary class="cursor-pointer font-semibold">Jumlah data Sheets vs Supabase — ' + isi.length + ' tabel berisi' + (beda ? ', <span class="text-danger">' + beda + ' berbeda</span>' : (isi[0] && isi[0].supabase !== '' ? ', <span class="text-emerald-700">semua cocok</span>' : '')) + '</summary>' +
           UI.responsiveTable(isi, [
             { key: 'tabel', label: 'Tabel', bold: true }, { key: 'sheets', label: 'Google Sheets (ID unik)', mono: true },
             { key: 'supabase', label: 'Supabase', mono: true, render: function (r) { return r.supabase === '' ? '<span class="text-slate-400">—</span>' : UI.esc(r.supabase); } },
-            { key: 'cocok', label: 'Status', render: function (r) { return r.cocok === 'Ya' ? '<span class="text-emerald-700 font-semibold">✓ Cocok</span>' : r.cocok === 'Tidak' ? '<span class="text-danger font-semibold">✗ Berbeda</span>' : r.cocok === 'Log' ? '<span class="text-slate-400">log berjalan</span>' : '<span class="text-slate-400">—</span>'; } }
+            { key: 'cocok', label: 'Status', render: function (r) { return r.cocok === 'Ya' ? '<span class="text-emerald-700 font-semibold">✓ Cocok</span>' : r.cocok === 'Tidak' ? '<span class="text-danger font-semibold">✗ Berbeda</span>' : r.cocok === 'Log' ? '<span class="text-slate-400">log berjalan</span>' : r.cocok === 'Belum Ada' ? '<span class="text-danger font-semibold">✗ Tabel belum dibuat</span>' : '<span class="text-slate-400">—</span>'; } }
           ], { limit: 100 }) + '</details>';
       })() : '') + '</div>';
     }
@@ -592,7 +592,12 @@
       UI.withBusy(btn, async function () {
         var d = await tesKoneksi();
         if (!d) return;
-        if (!d.siapMigrasi) { UI.toast('Perbaiki dulu langkah bertanda ✗ sebelum migrasi.', 'error'); return; }
+        if (!d.siapMigrasi) {
+          UI.toast(d.tabelBelumAda && d.tabelBelumAda.length
+            ? 'Tabel ' + d.tabelBelumAda.join(', ') + ' belum ada di Supabase. Jalankan ulang SETUP_SUPABASE.sql terbaru dulu.'
+            : 'Perbaiki dulu langkah bertanda ✗ sebelum migrasi.', 'error');
+          return;
+        }
         var cermin = document.getElementById('supa-cermin').checked;
         if (!confirm('Salin seluruh data Google Sheets (' + d.tabel.length + ' tabel) ke Supabase?\nData yang sudah ada di Supabase dengan ID sama akan diperbarui.' + (cermin ? '\n\nSAMAKAN PERSIS aktif: baris yang hanya ada di Supabase akan DIHAPUS.' : ''))) return;
         var tabel = d.tabel, per = 6, total = 0, gagal = [], catatan = [];
