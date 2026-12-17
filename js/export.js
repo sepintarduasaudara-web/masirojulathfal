@@ -295,20 +295,91 @@
     var kiri = M + 32, kanan = W - M - 38, hari = new Date(); var iso = hari.getFullYear() + '-' + ('0' + (hari.getMonth() + 1)).slice(-2) + '-' + ('0' + hari.getDate()).slice(-2);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
     doc.text('Mengetahui,', kiri, y, { align: 'center' }); doc.text('Kepala Madrasah', kiri, y + 5, { align: 'center' });
-    doc.text((kop.kota ? kop.kota + ', ' : '') + tglPanjangId(iso), kanan, y, { align: 'center' }); doc.text('Bendahara Madrasah', kanan, y + 5, { align: 'center' });
+    var waka = opts.ttdKanan === 'Waka Kesiswaan';
+    doc.text((kop.kota ? kop.kota + ', ' : '') + tglPanjangId(iso), kanan, y, { align: 'center' }); doc.text(waka ? 'Waka Kesiswaan' : 'Bendahara Madrasah', kanan, y + 5, { align: 'center' });
     doc.setFont('helvetica', 'bold');
     doc.text(kop.kepala || '(.................................)', kiri, y + 30, { align: 'center' });
-    doc.text(kop.bendahara || '(.................................)', kanan, y + 30, { align: 'center' });
+    doc.text((waka ? kop.wakaKesiswaan : kop.bendahara) || '(.................................)', kanan, y + 30, { align: 'center' });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
     if (kop.nipKepala) doc.text('NUPTK/NIP. ' + kop.nipKepala, kiri, y + 35, { align: 'center' });
-    if (kop.nipBendahara) doc.text('NUPTK/NIP. ' + kop.nipBendahara, kanan, y + 35, { align: 'center' });
+    var nipKanan = waka ? kop.nipWakaKesiswaan : kop.nipBendahara;
+    if (nipKanan) doc.text('NUPTK/NIP. ' + nipKanan, kanan, y + 35, { align: 'center' });
     var n = doc.internal.getNumberOfPages();
     for (var i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(120); doc.text('SIM-SIRFAL • ' + String(opts.judul || '') + ' • hal. ' + i + '/' + n, W / 2, H - 7, { align: 'center' }); doc.setTextColor(0); }
     doc.save((opts.namaFile || 'laporan') + '.pdf');
     return true;
   }
 
+  /** v1.10: Surat Panggilan Orang Tua/Wali (A4, ber-kop, TTD Kepala Madrasah & Waka Kesiswaan) */
+  var HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', "Jum'at", 'Sabtu'];
+  async function suratPanggilan(r) {
+    if (!r) return false;
+    if (!global.jspdf || !global.jspdf.jsPDF) { UI.toast('Library PDF sedang dimuat, coba sesaat lagi.', 'warning'); return false; }
+    var kop = await ambilKop();
+    var logo = await logoDataUrl();
+    var doc = new global.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    var W = doc.internal.pageSize.getWidth(), M = 20, X = M + 2;
+    if (logo) { try { doc.addImage(logo, 'PNG', M - 4, 9, 21, 21); } catch (e) {} }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(String(kop.nama || '').toUpperCase(), W / 2 + 6, 16, { align: 'center' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+    doc.text(String(kop.alamat || ''), W / 2 + 6, 22, { align: 'center' });
+    var kontak = [kop.telepon ? 'Telp. ' + kop.telepon : '', kop.email || ''].filter(Boolean).join('  •  ');
+    if (kontak) doc.text(kontak, W / 2 + 6, 26.5, { align: 'center' });
+    doc.setLineWidth(0.8); doc.line(M - 4, 31, W - M + 4, 31); doc.setLineWidth(0.2); doc.line(M - 4, 32.2, W - M + 4, 32.2);
+
+    doc.setFontSize(11);
+    var y = 42;
+    var baris = function (label, isi, yy, x2) { doc.text(label, X, yy); doc.text(':', X + 26, yy); doc.text(String(isi || '-'), X + 29, yy); };
+    baris('Nomor', r.NoSurat, y); doc.text((kop.kota ? kop.kota + ', ' : '') + tglPanjangId(r.TanggalSurat), W - M, y, { align: 'right' });
+    baris('Lampiran', '-', y + 6);
+    doc.setFont('helvetica', 'bold'); baris('Perihal', 'Panggilan Orang Tua/Wali Siswa', y + 12); doc.setFont('helvetica', 'normal');
+    y += 24;
+    doc.text('Kepada Yth.', X, y);
+    var ortu = String(r.NamaOrtu || '').trim();
+    doc.setFont('helvetica', 'bold'); doc.text(/^(bapak|ibu|bpk\.?|pak|bu|sdr\.?)\b/i.test(ortu) ? ortu : 'Bapak/Ibu ' + (ortu || '................................'), X, y + 6); doc.setFont('helvetica', 'normal');
+    doc.text('Orang Tua/Wali dari ' + r.NamaSiswa, X, y + 12);
+    doc.text('di Tempat', X, y + 18);
+    y += 30;
+    doc.setFont('helvetica', 'italic'); doc.text("Assalamu'alaikum Wr. Wb.", X, y); doc.setFont('helvetica', 'normal');
+    y += 8;
+    var lebar = W - M - X;
+    var para = function (teks) { var l = doc.splitTextToSize(teks, lebar); doc.text(l, X, y, { lineHeightFactor: 1.45 }); y += l.length * 5.6 + 2; };
+    para('Dengan hormat, sehubungan dengan adanya permasalahan yang perlu dibicarakan mengenai putra/putri Bapak/Ibu:');
+    var X2 = X + 8;
+    var info = function (label, isi) { doc.text(label, X2, y); doc.text(':', X2 + 30, y); var l = doc.splitTextToSize(String(isi || '-'), lebar - 40); doc.text(l, X2 + 33, y, { lineHeightFactor: 1.45 }); y += Math.max(1, l.length) * 5.6 + 0.8; };
+    info('Nama Siswa', r.NamaSiswa); info('Kelas', r.Kelas);
+    y += 1; para('Permasalahan:');
+    doc.setFillColor(245, 247, 246);
+    var lm = doc.splitTextToSize(String(r.Masalah || '-'), lebar - 8);
+    if (lm.length > 22) lm = lm.slice(0, 22).concat(['(selengkapnya akan disampaikan saat pertemuan)']);
+    var tinggi = lm.length * 5.4 + 5;
+    doc.roundedRect(X, y - 4.5, lebar, tinggi, 2, 2, 'F');
+    doc.text(lm, X + 4, y + 0.5, { lineHeightFactor: 1.4 }); y += tinggi + 3;
+    para('maka dengan ini kami mengharapkan kehadiran Bapak/Ibu di madrasah pada:');
+    var d = new Date(String(r.JadwalTanggal) + 'T00:00:00');
+    info('Hari/Tanggal', (isNaN(d) ? '' : HARI_ID[d.getDay()] + ', ') + tglPanjangId(r.JadwalTanggal));
+    info('Pukul', (r.JadwalJam || '08:00') + ' WIB - selesai'); info('Tempat', r.Tempat); info('Menghadap', r.Menghadap);
+    y += 2;
+    para('Mengingat pentingnya hal tersebut, kami mohon Bapak/Ibu dapat hadir tepat waktu. Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih.');
+    doc.setFont('helvetica', 'italic'); doc.text("Wassalamu'alaikum Wr. Wb.", X, y + 2); doc.setFont('helvetica', 'normal');
+    y += 12;
+    var H = doc.internal.pageSize.getHeight();
+    if (y > H - 45) { doc.addPage(); y = 25; }
+    var kiri = X + 30, kanan = W - M - 32;
+    doc.text('Mengetahui,', kiri, y, { align: 'center' }); doc.text('Kepala Madrasah', kiri, y + 5, { align: 'center' });
+    doc.text('Waka Kesiswaan', kanan, y + 5, { align: 'center' });
+    doc.setFont('helvetica', 'bold');
+    doc.text(kop.kepala || '(.................................)', kiri, y + 30, { align: 'center' });
+    doc.text(kop.wakaKesiswaan || '(.................................)', kanan, y + 30, { align: 'center' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+    if (kop.nipKepala) doc.text('NUPTK/NIP. ' + kop.nipKepala, kiri, y + 35, { align: 'center' });
+    if (kop.nipWakaKesiswaan) doc.text('NUPTK/NIP. ' + kop.nipWakaKesiswaan, kanan, y + 35, { align: 'center' });
+    doc.save('surat-panggilan-' + String(r.NamaSiswa || 'siswa').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.pdf');
+    return true;
+  }
+
   global.Exporter = {
+    suratPanggilan: suratPanggilan,
     formatRp: formatRp,
     exportExcel: exportExcel,
     exportWord: exportWord,

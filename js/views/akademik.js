@@ -481,7 +481,9 @@
 
     var body = document.getElementById('kesiswaan-body');
     if (active === 'presensi_siswa') renderPresensiSiswa(body, isOrtuSiswa);
-    else if (active === 'bk') renderBk(body);
+    else if (active === 'bk') KesiswaanViews.renderBk(body);
+    else if (active === 'izin_ajukan') KesiswaanViews.renderIzinAjukan(body);
+    else if (active === 'izin_approval') KesiswaanViews.renderIzinApproval(body);
     else renderRekapAbsensi(body);
   }
 
@@ -1054,34 +1056,7 @@
     obs.observe(document.getElementById('modal-root'), { childList: true, subtree: true });
   }
 
-  function renderBk(body) {
-    var canBk = Auth.hasRole(['SUPERADMIN', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN']);
-    body.innerHTML =
-      '<div class="flex flex-col gap-5">' +
-        '<div class="sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Catatan Pelanggaran & Level SP 1–3</h3><div id="bk-pel-tbl">Memuat...</div></div>' +
-        (canBk ? '<div class="sirfal-card p-5 border-l-4 border-l-light-primary"><h3 class="font-title font-bold text-base mb-1">Catatan Konseling Rahasia (Akses Terbatas)</h3><p class="text-xs text-slate-500 mb-3">Hanya terlihat oleh Kepala Madrasah dan Waka Kesiswaan.</p><div id="bk-kon-tbl">Memuat...</div></div>' : '') +
-      '</div>';
-
-    API.swr('bk.list', {}, function (data) {
-      var el1 = document.getElementById('bk-pel-tbl');
-      if (el1) el1.innerHTML = UI.responsiveTable((data && data.pelanggaran) || [], [
-        { key: 'Tanggal', label: 'Tanggal', mono: true },
-        { key: 'NamaSiswa', label: 'Nama Siswa', bold: true },
-        { key: 'Kelas', label: 'Kelas' },
-        { key: 'Deskripsi', label: 'Pelanggaran' },
-        { key: 'Poin', label: 'Poin', mono: true },
-        { key: 'LevelSP', label: 'Status SP', render: function (r) { return UI.statusBadge(r.LevelSP); } }
-      ]);
-      var el2 = document.getElementById('bk-kon-tbl');
-      if (el2) el2.innerHTML = UI.responsiveTable((data && data.konseling) || [], [
-        { key: 'Tanggal', label: 'Tanggal', mono: true },
-        { key: 'NamaSiswa', label: 'Nama Siswa', bold: true },
-        { key: 'Topik', label: 'Topik Konseling' },
-        { key: 'TindakLanjut', label: 'Tindak Lanjut' },
-        { key: 'Status', label: 'Status', render: function (r) { return UI.statusBadge(r.Status); } }
-      ]);
-    });
-  }
+  // v1.10: renderBk pindah ke views/kesiswaan.js (KesiswaanViews.renderBk)
 
   function renderRekapAbsensi(body) {
     body.innerHTML =

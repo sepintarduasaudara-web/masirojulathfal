@@ -79,7 +79,10 @@
       submenus: [
         // v1.8: Presensi Siswa hanya untuk akun Guru Piket & Waka Kesiswaan
         { id: 'presensi_siswa', label: 'Presensi Siswa', icon: 'qr_code_scanner', roles: ['GURU_PIKET', 'WAKA_KESISWAAN'] },
-        { id: 'bk', label: 'BK & Pelanggaran', icon: 'psychology', roles: ['KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS', 'GURU', 'SISWA', 'ORTU'] },
+        // v1.10: pengajuan izin/sakit hanya di akun siswa; approval di akun guru
+        { id: 'izin_ajukan', label: 'Pengajuan Izin & Sakit', icon: 'sick', roles: ['SISWA'] },
+        { id: 'izin_approval', label: 'Approval Izin & Sakit', icon: 'fact_check', roles: ['KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS', 'GURU_PIKET', 'GURU'] },
+        { id: 'bk', label: 'BK & Pelanggaran', icon: 'psychology', roles: ['KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS', 'GURU_PIKET', 'GURU', 'SISWA', 'ORTU'] },
         { id: 'rekap_absensi', label: 'Rekapitulasi Absensi', icon: 'summarize', roles: ['KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS'] }
       ]
     },

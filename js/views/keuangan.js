@@ -622,6 +622,8 @@
           '</form>' +
         '</section>' +
         '<section class="sirfal-card p-5"><div class="flex items-center justify-between mb-3"><h3 class="font-title font-bold text-base">Beasiswa & Potongan</h3><button type="button" id="btn-pot-add" class="btn-pill btn-mint text-xs">Tambah Beasiswa</button></div><div id="pot-tbl">Memuat...</div></section>' +
+        '<section class="sirfal-card p-5 flex flex-wrap items-center justify-between gap-3"><div><h3 class="font-title font-bold text-base">Bersihkan Tagihan Siswa yang Sudah Dihapus</h3><p class="text-xs text-slate-500">Menghapus tagihan milik siswa yang sudah tidak ada di Data Siswa (mis. data contoh SIS-0001 s.d. SIS-0005) dan belum dibayar. Yang sudah ada pembayarannya tetap disimpan untuk riwayat & buku kas.</p></div>' +
+          '<button type="button" id="btn-bersih-yatim" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">cleaning_services</span>Bersihkan Sekarang</button></section>' +
         '<section class="sirfal-card p-5 flex flex-wrap items-center justify-between gap-3"><div><h3 class="font-title font-bold text-base">Pengingat Tagihan & Tunggakan WA (H-3 / H-0)</h3><p class="text-xs text-slate-500">Kirim pesan pengingat ke wali murid yang memiliki tagihan jatuh tempo atau menunggak.</p></div>' +
           '<button type="button" id="btn-tg-reminder" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">notifications_active</span>Pratinjau & Kirim</button></section>' +
       '</div>';
@@ -663,6 +665,11 @@
         { key: 'Berlaku', label: 'Berlaku' }, { key: 'Alasan', label: 'Keterangan Beasiswa' }
       ]);
     });
+    document.getElementById('btn-bersih-yatim').onclick = function () {
+      if (!confirm('Hapus semua tagihan yang belum dibayar milik siswa yang sudah dihapus dari Data Siswa?')) return;
+      var b = this;
+      UI.withBusy(b, async function () { var r = await API.call('bayar.bersihkanYatim', {}); UI.toast(r.message, r.success ? 'success' : 'error'); });
+    };
     document.getElementById('btn-tg-reminder').onclick = async function () {
       var prev = await API.call('reminder.preview', {});
       var items = (prev && prev.data) || [];
