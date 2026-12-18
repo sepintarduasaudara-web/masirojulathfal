@@ -1041,7 +1041,7 @@
         '<input id="pk-cari" placeholder="Cari nama / NIS..." class="' + INPUT + '">' +
         '<div id="pk-daftar" class="max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-white/10 p-2 text-xs text-slate-500">Pilih kelas asal untuk menampilkan siswa.</div>' +
         '<div class="flex flex-col gap-1.5 text-xs">' +
-          '<label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="pk-mode" value="koreksi" checked class="mt-0.5"><span><b>Koreksi salah kelas</b> — siswa salah dimasukkan kelas. Presensi, nilai, izin, penilaian & presensi ekskul <b>tahun ajaran aktif</b> ikut dipindah ke kelas yang benar.</span></label>' +
+          '<label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="pk-mode" value="koreksi" checked class="mt-0.5"><span><b>Koreksi salah kelas</b> — siswa salah dimasukkan kelas. Semua presensi, nilai, izin, penilaian & presensi ekskul <b>tahun ajaran aktif</b> ikut dipindah ke kelas tujuan. Bila proses sebelumnya berhenti di tengah, pilih kelas asal = kelas siswa sekarang lalu ulangi — aman diulang.</span></label>' +
           '<label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="pk-mode" value="mutasi" class="mt-0.5"><span><b>Mutasi / pindah rombel</b> — siswa memang pindah kelas mulai sekarang. Riwayat lama tetap tercatat di kelas lama.</span></label>' +
         '</div>' +
         '<div id="pk-hasil"></div>' +
@@ -1059,11 +1059,14 @@
       var semua = document.getElementById('pk-semua');
       if (semua) semua.onchange = function () { daftarEl.querySelectorAll('[data-pk-sis]').forEach(function (c) { c.checked = semua.checked; c.onchange(); }); };
     };
-    API.call('master.list', { entity: 'siswa' }, { force: true }).then(function (r) {
-      siswa = (r.data && (r.data.rows || r.data)) || [];
-      if (!Array.isArray(siswa)) siswa = [];
-      tampil();
-    });
+    var muat = function () {
+      return API.call('master.list', { entity: 'siswa' }, { force: true }).then(function (r) {
+        siswa = (r.data && (r.data.rows || r.data)) || [];
+        if (!Array.isArray(siswa)) siswa = [];
+        tampil();
+      });
+    };
+    muat();
     document.getElementById('pk-asal').onchange = function () { dipilih = {}; btnSimpan.disabled = true; tampil(); };
     document.getElementById('pk-cari').oninput = tampil;
     document.getElementById('pk-tuju').onchange = function () { btnSimpan.disabled = true; };
@@ -1094,8 +1097,13 @@
     btnSimpan.onclick = function () {
       UI.withBusy(this, async function () {
         var pr = kirim(false); if (!pr) return; var r = await pr;
-        UI.toast(r.message, r.success ? 'success' : 'error');
-        if (r.success) { UI.closeModal(); if (selesai) selesai(); }
+        var adaPeringatan = r.success && r.data && r.data.peringatan && r.data.peringatan.length;
+        UI.toast(adaPeringatan ? 'Sebagian data gagal — lihat keterangan di bawah.' : r.message, r.success && !adaPeringatan ? 'success' : adaPeringatan ? 'warning' : 'error');
+        btnSimpan.disabled = true;
+        if (r.success && !adaPeringatan) { UI.closeModal(); if (selesai) selesai(); return; }
+        hasilEl.innerHTML = '<div class="rounded-xl p-3 text-xs ' + (r.success ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200' : 'bg-red-50 text-red-700 dark:bg-red-500/10') + '">' + UI.esc(r.message) + '</div>';
+        // muat ulang agar daftar mengikuti kelas siswa yang sebenarnya sekarang
+        dipilih = {}; await muat(); if (selesai) selesai();
       });
     };
   }
