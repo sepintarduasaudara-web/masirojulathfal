@@ -45,6 +45,7 @@
         { id: 'mapel', label: 'Mata Pelajaran', icon: 'menu_book', roles: '*' },
         { id: 'jadwal', label: 'Jadwal Pelajaran', icon: 'calendar_clock', roles: '*' },
         { id: 'tahun_akademik', label: 'Tahun Akademik', icon: 'event_note', roles: '*' },
+        { id: 'kenaikan', label: 'Lulus & Naik Kelas', icon: 'school', roles: ['SUPERADMIN', 'KEPALA_MADRASAH'] },
         { id: 'reset', label: 'Reset Akun', icon: 'lock_reset', roles: ['SUPERADMIN'] }
       ]
     },
@@ -119,6 +120,7 @@
       submenus: [
         { id: 'pembayaran', label: 'Pembayaran', icon: 'payments', roles: ['BENDAHARA', 'KEPALA_MADRASAH', 'SISWA', 'ORTU'] },
         { id: 'konfirmasi', label: 'Konfirmasi Bayar di Sekolah', icon: 'storefront', roles: ['SISWA', 'ORTU'] },
+        { id: 'kartu_bayar', label: 'Cetak Kartu Pembayaran', icon: 'credit_card', roles: ['BENDAHARA', 'KEPALA_MADRASAH', 'SISWA', 'ORTU'] },
         { id: 'riwayat', label: 'Riwayat', icon: 'history', roles: ['BENDAHARA', 'KEPALA_MADRASAH'] },
         { id: 'kas', label: 'Kas', icon: 'account_balance', roles: ['BENDAHARA', 'KEPALA_MADRASAH'] },
         { id: 'laporan', label: 'Laporan', icon: 'bar_chart', roles: ['BENDAHARA', 'KEPALA_MADRASAH'] },

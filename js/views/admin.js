@@ -10,12 +10,37 @@
    * 1. TABEL PPDB (Dipanggil dari menu Kesiswaan -> PPDB)
    * ========================================================================== */
   function renderPpdbTable(body) {
-    body.innerHTML = '<div class="sirfal-card p-5"><h2 class="font-title font-bold text-lg mb-3">Daftar Pendaftar PPDB (SPMB)</h2><div id="ppdb-admin-tbl">Memuat...</div></div>';
+    var u = API.getStoredUser() || {};
+    var bolehHapus = ['SUPERADMIN', 'KEPALA_MADRASAH'].indexOf(u.role) > -1;
+    var dipilih = {}, semuaRows = [];
+    body.innerHTML = '<div class="sirfal-card p-5 flex flex-col gap-3">' +
+      '<div class="flex flex-wrap items-center justify-between gap-2"><h2 class="font-title font-bold text-lg">Daftar Pendaftar PPDB (SPMB)</h2>' +
+        (bolehHapus ? '<button type="button" id="ppdb-hapus-pilih" class="btn-pill text-xs min-h-[36px] px-3.5 bg-red-50 text-red-700 border border-red-200 hover:bg-red-100" style="display:none"><span class="material-symbols-outlined text-base">delete</span><span>Hapus terpilih</span></button>' : '') +
+      '</div><div id="ppdb-admin-tbl">Memuat...</div></div>';
+    var tombolMassal = document.getElementById('ppdb-hapus-pilih');
+    var segarkanTombol = function () {
+      if (!tombolMassal) return;
+      var n = Object.keys(dipilih).length;
+      tombolMassal.style.display = n ? '' : 'none';
+      tombolMassal.querySelector('span:last-child').textContent = 'Hapus terpilih (' + n + ')';
+    };
+    var hapus = async function (ids) {
+      var nama = semuaRows.filter(function (r) { return ids.indexOf(r.PendaftaranID) > -1; }).map(function (r) { return r.NamaLengkap + ' (' + r.NoPendaftaran + ')'; });
+      if (!nama.length) return;
+      if (!confirm('Hapus ' + nama.length + ' pendaftar berikut?\n\n' + nama.slice(0, 8).join('\n') + (nama.length > 8 ? '\n…' : '') + '\n\nData pendaftaran dihapus permanen; berkas di Drive dipindah ke Sampah.')) return;
+      var res = await API.call('ppdb.hapus', { ids: ids });
+      UI.toast(res.message, res.success ? 'success' : 'error');
+      if (res.success) { ids.forEach(function (id) { delete dipilih[id]; }); load(); }
+    };
+    if (tombolMassal) tombolMassal.onclick = function () { hapus(Object.keys(dipilih)); };
     function load() {
       API.swr('ppdb.list', {}, function (rows) {
         var el = document.getElementById('ppdb-admin-tbl');
         if (!el) return;
-        el.innerHTML = UI.responsiveTable(rows || [], [
+        semuaRows = rows || [];
+        var cols = [];
+        if (bolehHapus) cols.push({ key: '_pilih', label: 'Pilih', labelHtml: '<input type="checkbox" data-ppdb-semua aria-label="Pilih semua">', render: function (r) { return '<input type="checkbox" data-ppdb-cek="' + UI.esc(r.PendaftaranID) + '"' + (dipilih[r.PendaftaranID] ? ' checked' : '') + ' aria-label="Pilih ' + UI.esc(r.NamaLengkap) + '">'; } });
+        cols = cols.concat([
           { key: 'NoPendaftaran', label: 'No. Daftar', mono: true },
           { key: 'NamaLengkap', label: 'Calon Siswa', bold: true },
           { key: 'Gelombang', label: 'Gelombang' },
@@ -23,20 +48,38 @@
           { key: 'AsalSekolah', label: 'Asal Sekolah' },
           { key: 'NoWAOrtu', label: 'WA Ortu', mono: true },
           { key: 'Status', label: 'Status', render: function (r) { return UI.statusBadge(r.Status); } },
-          { key: '_act', label: 'Ubah Status', render: function (r) {
-            return '<select data-ppdb-sel="' + r.PendaftaranID + '" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs py-1 px-2.5">' +
+          { key: '_act', label: bolehHapus ? 'Ubah Status / Hapus' : 'Ubah Status', render: function (r) {
+            return '<span class="inline-flex items-center gap-1.5"><select data-ppdb-sel="' + r.PendaftaranID + '" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs py-1 px-2.5">' +
               ['Draft','Terdaftar','Menunggu Verifikasi','Perlu Perbaikan','Terverifikasi','Lulus','Tidak Lulus','Daftar Ulang'].map(function (st) {
                 return '<option ' + (r.Status === st ? 'selected' : '') + '>' + st + '</option>';
               }).join('') +
-            '</select>';
+            '</select>' + (bolehHapus ? '<button type="button" data-ppdb-hapus="' + UI.esc(r.PendaftaranID) + '" class="w-9 h-9 shrink-0 rounded-full inline-flex items-center justify-center text-red-600 hover:bg-red-50 border border-red-100" title="Hapus pendaftar" aria-label="Hapus ' + UI.esc(r.NamaLengkap) + '"><span class="material-symbols-outlined text-lg">delete</span></button>' : '') + '</span>';
           }}
         ]);
+        el.innerHTML = UI.responsiveTable(semuaRows, cols);
         el.querySelectorAll('[data-ppdb-sel]').forEach(function (sel) {
           sel.onchange = async function () {
             var res = await API.call('ppdb.updateStatus', { PendaftaranID: sel.getAttribute('data-ppdb-sel'), Status: sel.value });
             UI.toast(res.message, res.success ? 'success' : 'error'); load();
           };
         });
+        el.querySelectorAll('[data-ppdb-hapus]').forEach(function (b) { b.onclick = function () { hapus([b.getAttribute('data-ppdb-hapus')]); }; });
+        el.querySelectorAll('[data-ppdb-cek]').forEach(function (c) {
+          c.onchange = function () {
+            var id = c.getAttribute('data-ppdb-cek');
+            if (c.checked) dipilih[id] = 1; else delete dipilih[id];
+            el.querySelectorAll('[data-ppdb-cek="' + id + '"]').forEach(function (x) { x.checked = c.checked; }); // tabel & kartu HP
+            segarkanTombol();
+          };
+        });
+        el.querySelectorAll('[data-ppdb-semua]').forEach(function (s) {
+          s.onchange = function () {
+            semuaRows.forEach(function (r) { if (s.checked) dipilih[r.PendaftaranID] = 1; else delete dipilih[r.PendaftaranID]; });
+            el.querySelectorAll('[data-ppdb-cek]').forEach(function (x) { x.checked = s.checked; });
+            segarkanTombol();
+          };
+        });
+        segarkanTombol();
       });
     }
     load();

@@ -1,5 +1,5 @@
 // Naikkan versi ini SETIAP kali file frontend diubah agar HP pengguna mengambil versi baru
-const CACHE_NAME = 'sim-sirfal-shell-v1.12.5';
+const CACHE_NAME = 'sim-sirfal-shell-v1.13.0';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -29,7 +29,12 @@ const SHELL_ASSETS = [
   './js/views/admin.js',
   './img/logo.png',
   './img/favicon.png',
-  './img/icon-192.png'
+  './img/icon-192.png',
+  './img/icon-512.png',
+  './img/icon-maskable-192.png',
+  './img/icon-maskable-512.png',
+  './img/apple-touch-icon.png',
+  './manifest.json'
 ];
 
 self.addEventListener('install', (e) => {
@@ -52,6 +57,11 @@ self.addEventListener('fetch', (e) => {
     }
     return res;
   };
+  // Buka aplikasi (navigasi) saat offline → tampilkan halaman aplikasi dari cache
+  if (e.request.mode === 'navigate' && url.origin === self.location.origin) {
+    e.respondWith(fetch(e.request).then(simpan).catch(() => caches.match(e.request).then((c) => c || caches.match('./index.html'))));
+    return;
+  }
   if (url.origin === self.location.origin) {
     // File aplikasi: utamakan versi terbaru dari jaringan, pakai cache hanya saat offline
     e.respondWith(fetch(e.request).then(simpan).catch(() => caches.match(e.request)));

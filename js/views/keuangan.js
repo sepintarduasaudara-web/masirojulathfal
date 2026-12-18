@@ -47,6 +47,7 @@
     var body = document.getElementById('keuangan-body');
     if (active === 'pembayaran') { if (isOrtuSiswa) renderTagihanOrtu(body); else renderPembayaranAdmin(body, canManage); }
     else if (active === 'konfirmasi') renderKonfirmasiSiswa(body);
+    else if (active === 'kartu_bayar') renderKartuBayar(body, isOrtuSiswa);
     else if (active === 'riwayat') renderRiwayat(body);
     else if (active === 'kas') renderKas(body);
     else if (active === 'honor') HonorView.renderHonor(body);
@@ -65,6 +66,7 @@
   var _subSemester = 'UL_GANJIL';
   var _jenisCache = null;
   var BLN_PENDEK = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  function labelBulanPanjang(per) { var n = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'], m = Number(String(per).slice(5, 7)); return (n[m - 1] || per) + ' ' + String(per).slice(0, 4); }
   function labelBulan(per) { var m = Number(String(per).slice(5, 7)); return BLN_PENDEK[m - 1] + ' ' + String(per).slice(2, 4); }
   function labelSasaran(j, akhir) {
     if (j.sasaran === 'Akhir') return 'Kelas akhir' + (akhir ? ' (tingkat ' + akhir + ')' : '');
@@ -240,6 +242,188 @@
   }
 
   /* ---------- Tab jenis (cicilan boleh) ---------- */
+  /* ---------- v1.13 Tombol WhatsApp wali per siswa (status pembayaran) ---------- */
+  var _namaMadrasah = 'MAS Sirojul Athfal';
+  try { Exporter.ambilKop().then(function (k) { if (k && k.nama) _namaMadrasah = k.nama; }); } catch (e) {}
+  var IKON_WA = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="#fff"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.9-4.45 9.9-9.91A9.86 9.86 0 0 0 12.04 2zm0 18.15h-.01a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24a8.2 8.2 0 0 1 5.83 2.42 8.18 8.18 0 0 1 2.41 5.83c0 4.54-3.7 8.23-8.24 8.23zm4.52-6.17c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.13-.16.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.01-.38.11-.51.11-.11.25-.29.37-.43.13-.15.17-.25.25-.42.08-.16.04-.31-.02-.43-.06-.13-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.22.25-.86.85-.86 2.07 0 1.22.89 2.4 1.01 2.56.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.08.15-1.18-.07-.1-.23-.16-.48-.28z"/></svg>';
+  function nomorWa(no) {
+    var d = String(no || '').replace(/\D/g, '');
+    if (!d) return '';
+    if (d.indexOf('62') === 0) return d;
+    if (d.charAt(0) === '0') return '62' + d.slice(1);
+    if (d.charAt(0) === '8') return '62' + d;
+    return d;
+  }
+  /** r: baris siswa; jenis: label jenis bayar; rincian: daftar teks tunggakan (mis. ['Juli 2026', ...]) */
+  function tombolWa(r, jenis, rincian) {
+    var no = nomorWa(r.NoWAWali);
+    if (!no) return '<span class="inline-flex w-10 h-10 rounded-full items-center justify-center bg-slate-200 dark:bg-white/10 opacity-60 cursor-not-allowed" title="Nomor WA wali belum diisi di Data Siswa">' + IKON_WA + '</span>';
+    var sapaan = !r.NamaWali ? 'Bapak/Ibu Wali' : (/^(bapak|ibu|bpk|bu|pak|ust|ustadz|ustadzah|h\.|hj\.)\b/i.test(String(r.NamaWali).trim()) ? r.NamaWali : 'Bapak/Ibu ' + r.NamaWali);
+    var pesan = r.Sisa > 0
+      ? "Assalamu'alaikum " + sapaan + ",\n\nKami dari " + _namaMadrasah + " menginformasikan status pembayaran " + jenis + " ananda *" + r.NamaLengkap + "* (kelas " + (r.NamaKelas || '-') + "):\n" +
+        (rincian && rincian.length ? '• Belum dibayar: ' + rincian.join(', ') + '\n' : '') + '• Sisa tagihan: *' + rp(r.Sisa) + '*\n\nMohon dapat diselesaikan. Bila sudah membayar, abaikan pesan ini. Terima kasih.'
+      : "Assalamu'alaikum " + sapaan + ",\n\nKami dari " + _namaMadrasah + " menginformasikan bahwa pembayaran " + jenis + " ananda *" + r.NamaLengkap + "* (kelas " + (r.NamaKelas || '-') + ") sudah *LUNAS*. Terima kasih atas kerja samanya.";
+    return '<a href="https://wa.me/' + no + '?text=' + encodeURIComponent(pesan) + '" target="_blank" rel="noopener" class="inline-flex w-10 h-10 rounded-full items-center justify-center shadow-md hover:scale-105 transition" style="background:#25D366" title="WhatsApp wali ' + esc(r.NamaLengkap) + ' (' + esc(r.NoWAWali) + ')" aria-label="Kirim WhatsApp ke wali ' + esc(r.NamaLengkap) + '">' + IKON_WA + '</a>';
+  }
+
+
+  /* ==========================================================================
+   * v1.13 CETAK KARTU PEMBAYARAN — per siswa (kartu) & per kelas (rekap), PDF/Excel
+   * ========================================================================== */
+  var _kb = { mode: 'siswa', kelas: '', q: '', st: '', tampil: 24 };
+  var KODE_ST = { 'Lunas': 'L', 'Gratis': 'G', 'Belum Lunas': 'S', 'Menunggu Verifikasi': 'M', 'Belum Bayar': 'B', 'Terlambat': 'T' };
+  function warnaSt(st) {
+    return st === 'Lunas' || st === 'Gratis' ? ['#dcfce7', '#15803d'] : st === 'Menunggu Verifikasi' ? ['#e0f2fe', '#0369a1'] : st === 'Belum Lunas' ? ['#fef3c7', '#b45309'] : ['#fee2e2', '#b91c1c'];
+  }
+  function chipSt(st) { var w = warnaSt(st); return '<span class="inline-block px-2 py-0.5 rounded-full text-[10.5px] font-bold whitespace-nowrap" style="background:' + w[0] + ';color:' + w[1] + '">' + esc(st) + '</span>'; }
+  function labelItem(i) { return i.periode ? labelBulanPanjang(i.periode) : ''; }
+  function renderKartuBayar(body, sendiri) {
+    var kelas = (App.bootData && App.bootData.kelas) || [];
+    body.innerHTML = '<div class="flex flex-col gap-4">' +
+      '<section class="sirfal-card p-5 flex flex-col gap-3">' +
+        '<div class="flex flex-wrap items-center justify-between gap-3"><div class="flex items-center gap-3"><span class="w-11 h-11 rounded-2xl bg-light-primary text-white flex items-center justify-center"><span class="material-symbols-outlined">credit_card</span></span><div><h2 class="font-title font-bold text-lg leading-tight">Kartu Pembayaran Siswa</h2><p id="kb-info" class="text-xs text-slate-500">Memuat...</p></div></div>' +
+          (sendiri ? '' : '<div class="inline-flex p-1 rounded-full bg-light-surface-low dark:bg-white/5">' + [['siswa', 'badge', 'Per Siswa'], ['kelas', 'table_chart', 'Per Kelas']].map(function (m) { return '<button type="button" data-kb-mode="' + m[0] + '" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold ' + (_kb.mode === m[0] ? 'bg-white dark:bg-dark-surface shadow text-light-primary' : 'text-slate-500') + '"><span class="material-symbols-outlined text-base">' + m[1] + '</span>' + m[2] + '</button>'; }).join('') + '</div>') +
+        '</div>' +
+        (sendiri ? '' : '<div class="flex flex-wrap items-center gap-2">' +
+          '<select id="kb-kelas" class="' + INPUT + '"><option value="">Semua kelas</option>' + kelas.map(function (k) { return '<option value="' + esc(k.KelasID) + '"' + (_kb.kelas === k.KelasID ? ' selected' : '') + '>' + esc(k.NamaKelas) + '</option>'; }).join('') + '</select>' +
+          '<input id="kb-q" type="search" value="' + esc(_kb.q) + '" placeholder="Cari nama / NIS..." class="' + INPUT + ' min-w-[170px]">' +
+          '<select id="kb-st" class="' + INPUT + '"><option value="">Semua status</option><option value="Lunas"' + (_kb.st === 'Lunas' ? ' selected' : '') + '>Lunas semua</option><option value="nunggak"' + (_kb.st === 'nunggak' ? ' selected' : '') + '>Masih ada tunggakan</option></select>' +
+        '</div>') +
+        '<div class="flex flex-wrap gap-2"><button type="button" id="kb-pdf" class="btn-pill btn-primary text-xs min-h-[38px] px-4"><span class="material-symbols-outlined text-base">picture_as_pdf</span><span id="kb-pdf-l">PDF Kartu</span></button>' +
+          '<button type="button" id="kb-xlsx" class="btn-pill btn-mint text-xs min-h-[38px] px-4"><span class="material-symbols-outlined text-base">table_view</span>Excel</button></div>' +
+      '</section>' +
+      '<div id="kb-kartu" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>' +
+      '<div id="kb-isi"><div class="h-40 rounded-3xl bg-light-surface-low dark:bg-white/5 animate-pulse"></div></div></div>';
+    if (sendiri) _kb.mode = 'siswa';
+    var data = null;
+    var saring = function () {
+      var q = _kb.q.toLowerCase();
+      return data.siswa.filter(function (x) { return (!_kb.kelas || x.KelasID === _kb.kelas) && (!q || (x.NamaLengkap + ' ' + x.NIS).toLowerCase().indexOf(q) > -1) && (!_kb.st || (_kb.st === 'Lunas' ? x.Status === 'Lunas' : x.Status !== 'Lunas')); });
+    };
+    var kolomRekap = function () {
+      // kolom rekap: SPP per bulan + jenis non-bulanan
+      var k = [];
+      data.jenis.forEach(function (j) {
+        if (j.bulanan) {
+          var per = {}; data.siswa.forEach(function (x) { x.item.forEach(function (i) { if (i.kunci === j.kunci && i.periode) per[i.periode] = 1; }); });
+          Object.keys(per).sort().forEach(function (pp) { k.push({ kunci: j.kunci, periode: pp, label: (j.kunci === 'SPP' ? '' : j.label + ' ') + labelBulan(pp) }); });
+        } else k.push({ kunci: j.kunci, periode: '', label: j.label });
+      });
+      return k;
+    };
+    var cariItem = function (x, c) { return x.item.filter(function (i) { return i.kunci === c.kunci && (i.periode || '') === c.periode; })[0]; };
+    function gambar() {
+      var t = data.ringkasan, list = saring();
+      document.getElementById('kb-info').textContent = 'Tahun ajaran ' + data.tahunAjaran + ' • ' + data.jenis.map(function (j) { return j.label; }).join(', ');
+      var tf = list.reduce(function (a, x) { a.j += x.total.Jumlah; a.b += x.total.Terbayar; a.s += x.total.Sisa; a.l += x.Status === 'Lunas' ? 1 : 0; return a; }, { j: 0, b: 0, s: 0, l: 0 });
+      document.getElementById('kb-kartu').innerHTML = kartuAngka('Total tagihan', rp(tf.j), '#0E7490', 'receipt_long') + kartuAngka('Sudah dibayar', rp(tf.b), '#14532D', 'savings') + kartuAngka('Sisa tunggakan', rp(tf.s), '#B91C1C', 'pending_actions') + kartuAngka('Lunas / menunggak', tf.l + ' / ' + (list.length - tf.l) + ' siswa', '#7C3AED', 'groups');
+      document.getElementById('kb-pdf-l').textContent = _kb.mode === 'kelas' ? 'PDF Rekap per Kelas' : 'PDF Kartu (' + list.length + ' siswa)';
+      void t;
+      var isi = document.getElementById('kb-isi');
+      if (!list.length) { isi.innerHTML = '<div class="sirfal-card p-10 text-center text-sm text-slate-400">Tidak ada data pembayaran pada filter ini.</div>'; return; }
+      if (_kb.mode === 'kelas') {
+        var kol = kolomRekap();
+        var perKelas = {}; list.forEach(function (x) { (perKelas[x.NamaKelas || '-'] = perKelas[x.NamaKelas || '-'] || []).push(x); });
+        isi.innerHTML = '<p class="text-[11px] text-slate-500 mb-2">' + Object.keys(KODE_ST).map(function (s) { var w = warnaSt(s); return '<span class="inline-flex items-center gap-1 mr-3"><b class="inline-flex w-5 h-5 rounded items-center justify-center text-[10px]" style="background:' + w[0] + ';color:' + w[1] + '">' + KODE_ST[s] + '</b>' + s + '</span>'; }).join('') + '</p>' +
+          Object.keys(perKelas).sort(function (a, b) { return a.localeCompare(b, 'id', { numeric: true }); }).map(function (nk) {
+            var rows = perKelas[nk];
+            return '<section class="sirfal-card p-0 overflow-hidden mb-4"><div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-light-surface-low dark:bg-white/5"><h3 class="font-title font-bold">Kelas ' + esc(nk) + '</h3><span class="text-xs text-slate-500">' + rows.length + ' siswa • tunggakan ' + rp(rows.reduce(function (a, x) { return a + x.total.Sisa; }, 0)) + '</span></div>' +
+              '<div class="overflow-x-auto"><table class="w-full text-xs" style="min-width:' + (360 + kol.length * 58) + 'px"><thead class="text-slate-500"><tr><th class="px-2 py-2 text-left sticky left-0 bg-white dark:bg-dark-surface">Nama</th>' + kol.map(function (c) { return '<th class="px-1 py-2 text-center whitespace-nowrap">' + esc(c.label) + '</th>'; }).join('') + '<th class="px-2 text-right">Sisa</th><th class="px-2">Status</th><th class="px-2">WA</th></tr></thead><tbody>' +
+              rows.map(function (x) {
+                return '<tr class="border-t border-slate-100 dark:border-white/5"><td class="px-2 py-1.5 sticky left-0 bg-white dark:bg-dark-surface"><b>' + esc(x.NamaLengkap) + '</b><br><span class="text-[10px] text-slate-400">' + esc(x.NIS) + '</span></td>' +
+                  kol.map(function (c) { var i = cariItem(x, c); if (!i) return '<td class="text-center text-slate-300">–</td>'; var w = warnaSt(i.Status); return '<td class="text-center px-1"><span title="' + esc(i.jenis + ' ' + labelItem(i) + ': ' + i.Status + (i.Sisa ? ' (sisa ' + rp(i.Sisa) + ')' : '')) + '" class="inline-flex w-6 h-6 rounded-md items-center justify-center font-bold text-[10.5px]" style="background:' + w[0] + ';color:' + w[1] + '">' + (KODE_ST[i.Status] || '?') + '</span></td>'; }).join('') +
+                  '<td class="px-2 text-right font-mono ' + (x.total.Sisa ? 'text-danger font-bold' : '') + '">' + rp(x.total.Sisa) + '</td><td class="px-2 text-center">' + chipSt(x.Status) + '</td><td class="px-2 py-1 text-center">' + tombolWa({ NoWAWali: x.NoWAWali, NamaWali: x.NamaWali, NamaLengkap: x.NamaLengkap, NamaKelas: x.NamaKelas, Sisa: x.total.Sisa }, 'sekolah', x.item.filter(function (i) { return i.Sisa > 0; }).map(function (i) { return i.jenis + (i.periode ? ' ' + labelBulanPanjang(i.periode) : ''); })) + '</td></tr>';
+              }).join('') + '</tbody></table></div></section>';
+          }).join('');
+        return;
+      }
+      var tampil = list.slice(0, _kb.tampil);
+      isi.innerHTML = '<div class="grid grid-cols-1 2xl:grid-cols-2 gap-4">' + tampil.map(function (x) {
+        var w = warnaSt(x.Status);
+        return '<article class="sirfal-card p-0 overflow-hidden flex flex-col">' +
+          '<header class="px-4 py-3 flex items-center justify-between gap-3 text-white" style="background:linear-gradient(120deg,#14532D,#166534)"><div class="min-w-0"><p class="text-[10px] uppercase tracking-widest opacity-80">Kartu Pembayaran • ' + esc(data.tahunAjaran) + '</p><p class="font-title font-bold truncate">' + esc(x.NamaLengkap) + '</p><p class="text-[11px] opacity-90">NIS ' + esc(x.NIS || '-') + ' • Kelas ' + esc(x.NamaKelas || '-') + '</p></div>' +
+            '<span class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold" style="background:' + w[0] + ';color:' + w[1] + '">' + esc(x.Status) + '</span></header>' +
+          '<div class="overflow-x-auto"><table class="w-full text-xs min-w-[560px]"><thead class="text-slate-500 bg-light-surface-low dark:bg-white/5"><tr><th class="text-left px-3 py-2">Jenis</th><th class="text-left px-2">Bulan</th><th class="text-right px-2">Nominal</th><th class="text-right px-2">Dibayar</th><th class="text-right px-2">Sisa</th><th class="px-2">Status</th></tr></thead><tbody>' +
+            x.item.map(function (i) { return '<tr class="border-t border-slate-100 dark:border-white/5"><td class="px-3 py-1.5 font-semibold">' + esc(i.jenis) + '</td><td class="px-2 whitespace-nowrap">' + esc(labelItem(i) || '-') + '</td><td class="px-2 text-right font-mono whitespace-nowrap">' + rp(i.Jumlah) + '</td><td class="px-2 text-right font-mono whitespace-nowrap">' + rp(i.Terbayar) + '</td><td class="px-2 text-right font-mono whitespace-nowrap ' + (i.Sisa ? 'text-danger font-bold' : '') + '">' + rp(i.Sisa) + '</td><td class="px-2 text-center">' + chipSt(i.Status) + '</td></tr>'; }).join('') +
+          '</tbody><tfoot class="font-bold bg-mint-surface/40"><tr><td class="px-3 py-2" colspan="2">Total</td><td class="px-2 text-right font-mono whitespace-nowrap">' + rp(x.total.Jumlah) + '</td><td class="px-2 text-right font-mono whitespace-nowrap">' + rp(x.total.Terbayar) + '</td><td class="px-2 text-right font-mono whitespace-nowrap ' + (x.total.Sisa ? 'text-danger' : '') + '">' + rp(x.total.Sisa) + '</td><td></td></tr></tfoot></table></div>' +
+          '<footer class="mt-auto px-4 py-3 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-white/5">' + (sendiri ? '' : tombolWa({ NoWAWali: x.NoWAWali, NamaWali: x.NamaWali, NamaLengkap: x.NamaLengkap, NamaKelas: x.NamaKelas, Sisa: x.total.Sisa }, 'sekolah', x.item.filter(function (i) { return i.Sisa > 0; }).map(function (i) { return i.jenis + (i.periode ? ' ' + labelBulanPanjang(i.periode) : ''); }))) +
+            '<button type="button" data-kb-satu="' + esc(x.SiswaID) + '" class="btn-pill btn-outline text-xs min-h-[38px] px-3.5"><span class="material-symbols-outlined text-base">picture_as_pdf</span>Cetak kartu</button></footer>' +
+        '</article>';
+      }).join('') + '</div>' + (list.length > tampil.length ? '<div class="flex justify-center mt-4"><button type="button" id="kb-lagi" class="btn-pill btn-outline text-sm">Tampilkan ' + Math.min(24, list.length - tampil.length) + ' lagi (' + (list.length - tampil.length) + ' tersisa)</button></div>' : '');
+      isi.querySelectorAll('[data-kb-satu]').forEach(function (b) { b.onclick = function () { var id = b.getAttribute('data-kb-satu'); UI.withBusy(b, function () { return pdfKartu(data.siswa.filter(function (x) { return x.SiswaID === id; }), data); }); }; });
+      var lg = document.getElementById('kb-lagi'); if (lg) lg.onclick = function () { _kb.tampil += 24; gambar(); };
+    }
+    body.querySelectorAll('[data-kb-mode]').forEach(function (b) { b.onclick = function () { _kb.mode = b.getAttribute('data-kb-mode'); renderKartuBayar(body, sendiri); }; });
+    var ikat = function (id, k) { var e = document.getElementById(id); if (e) e.oninput = e.onchange = function () { _kb[k] = e.value; _kb.tampil = 24; if (data) gambar(); }; };
+    ikat('kb-kelas', 'kelas'); ikat('kb-q', 'q'); ikat('kb-st', 'st');
+    document.getElementById('kb-pdf').onclick = function () {
+      if (!data) return; var list = saring(); if (!list.length) { UI.toast('Tidak ada data.', 'warning'); return; }
+      var btn = this; UI.withBusy(btn, function () { return _kb.mode === 'kelas' ? pdfRekapKelas(list, data, kolomRekap(), cariItem) : pdfKartu(list, data); });
+    };
+    document.getElementById('kb-xlsx').onclick = function () {
+      if (!data) return; var list = saring(); if (!list.length) { UI.toast('Tidak ada data.', 'warning'); return; }
+      if (_kb.mode === 'kelas') {
+        var kol = kolomRekap();
+        Exporter.exportExcel('rekap-kartu-pembayaran-' + data.tahunAjaran.replace('/', '-'), 'Rekap', list.map(function (x, n) {
+          var o = { No: n + 1, NIS: x.NIS, Nama: x.NamaLengkap, Kelas: x.NamaKelas };
+          kol.forEach(function (c, ci) { var i = cariItem(x, c); o['k' + ci] = i ? (i.Status === 'Lunas' || i.Status === 'Gratis' ? i.Status : i.Status + (i.Sisa ? ' (' + rp(i.Sisa) + ')' : '')) : '-'; });
+          o.Tagihan = x.total.Jumlah; o.Dibayar = x.total.Terbayar; o.Sisa = x.total.Sisa; o.Status = x.Status; return o;
+        }), [{ key: 'No', label: 'No' }, { key: 'NIS', label: 'NIS' }, { key: 'Nama', label: 'Nama Siswa' }, { key: 'Kelas', label: 'Kelas' }].concat(kol.map(function (c, ci) { return { key: 'k' + ci, label: c.label }; })).concat([{ key: 'Tagihan', label: 'Total Tagihan' }, { key: 'Dibayar', label: 'Dibayar' }, { key: 'Sisa', label: 'Sisa' }, { key: 'Status', label: 'Status' }]));
+      } else {
+        var baris = []; list.forEach(function (x) { x.item.forEach(function (i) { baris.push({ NIS: x.NIS, Nama: x.NamaLengkap, Kelas: x.NamaKelas, Jenis: i.jenis, Bulan: labelItem(i), Nominal: i.Jumlah, Dibayar: i.Terbayar, Sisa: i.Sisa, Status: i.Status }); }); });
+        Exporter.exportExcel('kartu-pembayaran-' + data.tahunAjaran.replace('/', '-'), 'Rincian', baris.map(function (b, n) { return Object.assign({ No: n + 1 }, b); }), ['No', 'NIS', 'Nama', 'Kelas', 'Jenis', 'Bulan', 'Nominal', 'Dibayar', 'Sisa', 'Status'].map(function (k) { return { key: k, label: k === 'Nama' ? 'Nama Siswa' : k }; }));
+      }
+    };
+    API.call('bayar.kartu', {}, { force: true }).then(function (r) {
+      if (!r.success) { document.getElementById('kb-isi').innerHTML = '<div class="sirfal-card p-6 text-sm text-danger">' + esc(r.message) + '</div>'; return; }
+      data = r.data; gambar();
+    });
+  }
+  function hexRgb(h) { return [parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16), parseInt(h.substr(5, 2), 16)]; }
+  /** PDF kartu: satu halaman per siswa (rincian semua pembayaran + kolom paraf + TTD) */
+  async function pdfKartu(list, data) {
+    var kop = await Exporter.ambilKop(), doc = null;
+    for (var n = 0; n < list.length; n++) {
+      var x = list[n];
+      doc = await Exporter.pdfResmi({ judul: 'Kartu Pembayaran Siswa', sub: 'Tahun Ajaran ' + data.tahunAjaran, kembalikanDoc: true, lanjutDoc: doc || undefined, kop: kop,
+        info: [['Nama Siswa', ': ' + x.NamaLengkap, 'Kelas', ': ' + (x.NamaKelas || '-')], ['NIS', ': ' + (x.NIS || '-'), 'Status', ': ' + x.Status.toUpperCase()]],
+        kolom: [{ key: 'no', label: 'No', w: 9, align: 'center' }, { key: 'jenis', label: 'Jenis Pembayaran', w: 36 }, { key: 'bulan', label: 'Bulan', w: 30 }, { key: 'nom', label: 'Nominal', w: 25, align: 'right' }, { key: 'byr', label: 'Dibayar', w: 25, align: 'right' }, { key: 'sisa', label: 'Sisa', w: 23, align: 'right' }, { key: 'st', label: 'Status', align: 'center' }, { key: 'paraf', label: 'Paraf', w: 16 }],
+        rows: x.item.map(function (i, k) { return { no: k + 1, jenis: i.jenis, bulan: labelItem(i) || '-', nom: rp(i.Jumlah), byr: rp(i.Terbayar), sisa: rp(i.Sisa), st: i.Status, paraf: '' }; }),
+        foot: { jenis: 'TOTAL', nom: rp(x.total.Jumlah), byr: rp(x.total.Terbayar), sisa: rp(x.total.Sisa) },
+        tabel: { theme: 'grid', styles: { fontSize: 8.5, cellPadding: 1.5, lineColor: [203, 213, 225], lineWidth: 0.15 }, didParseCell: function (d) { if (d.section === 'body' && d.column.index === 6) { var w = warnaSt(String(d.cell.raw)); d.cell.styles.fillColor = hexRgb(w[0]); d.cell.styles.textColor = hexRgb(w[1]); d.cell.styles.fontStyle = 'bold'; } } },
+        ttd: { kiri: { atas: 'Mengetahui,', jabatan: 'Kepala Madrasah' }, kanan: { jabatan: 'Bendahara Madrasah', nama: kop.bendahara, nip: kop.nipBendahara } } });
+      if (!doc) return;
+    }
+    var nm = list.length === 1 ? 'kartu-pembayaran-' + String(list[0].NamaLengkap).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) : 'kartu-pembayaran-' + (list.length) + '-siswa';
+    Exporter.simpanPdf(doc, 'Kartu Pembayaran', nm);
+  }
+  /** PDF rekap per kelas: satu bagian per kelas (landscape), kode status berwarna + TTD */
+  async function pdfRekapKelas(list, data, kol, cariItem) {
+    var kop = await Exporter.ambilKop(), doc = null, perKelas = {};
+    list.forEach(function (x) { (perKelas[x.KelasID || x.NamaKelas] = perKelas[x.KelasID || x.NamaKelas] || []).push(x); });
+    var urut = Object.keys(perKelas).sort(function (a, b) { return String(perKelas[a][0].NamaKelas).localeCompare(String(perKelas[b][0].NamaKelas), 'id', { numeric: true }); });
+    for (var g = 0; g < urut.length; g++) {
+      var rows = perKelas[urut[g]], nk = rows[0].NamaKelas;
+      var kolom = [{ key: 'no', label: 'No', w: 8, align: 'center' }, { key: 'nama', label: 'Nama Siswa', w: 42 }].concat(kol.map(function (c, ci) { return { key: 'k' + ci, label: c.label, align: 'center' }; })).concat([{ key: 'sisa', label: 'Sisa', w: 22, align: 'right' }, { key: 'st', label: 'Status', w: 20, align: 'center' }]);
+      var tot = rows.reduce(function (a, x) { return a + x.total.Sisa; }, 0);
+      doc = await Exporter.pdfResmi({ judul: 'Rekap Status Pembayaran', sub: 'Kelas ' + nk + ' • Tahun Ajaran ' + data.tahunAjaran + ' • L=Lunas, S=Sebagian, B=Belum bayar, T=Terlambat, M=Menunggu verifikasi, G=Gratis', landscape: true, kembalikanDoc: true, lanjutDoc: doc || undefined, kop: kop,
+        kolom: kolom,
+        rows: rows.map(function (x, n) { var o = { no: n + 1, nama: x.NamaLengkap, sisa: rp(x.total.Sisa), st: x.Status }; kol.forEach(function (c, ci) { var i = cariItem(x, c); o['k' + ci] = i ? (KODE_ST[i.Status] || '?') : '-'; }); return o; }),
+        foot: { nama: 'TOTAL TUNGGAKAN', sisa: rp(tot) },
+        tabel: { theme: 'grid', styles: { fontSize: kol.length > 14 ? 6.8 : 7.5, cellPadding: 1.2, lineColor: [203, 213, 225], lineWidth: 0.15, halign: 'center' }, headStyles: { fillColor: [20, 83, 45], textColor: 255, fontSize: kol.length > 14 ? 6.3 : 7, halign: 'center', valign: 'middle' },
+          didParseCell: function (d) {
+            if (d.section !== 'body') return;
+            var nmK = d.column.index - 2;
+            if (nmK >= 0 && nmK < kol.length) { var kodeKe = {}; Object.keys(KODE_ST).forEach(function (s) { kodeKe[KODE_ST[s]] = s; }); var st = kodeKe[String(d.cell.raw)]; if (st) { var w = warnaSt(st); d.cell.styles.fillColor = hexRgb(w[0]); d.cell.styles.textColor = hexRgb(w[1]); d.cell.styles.fontStyle = 'bold'; } }
+            if (d.column.index === 1) d.cell.styles.halign = 'left';
+            if (d.column.index === kol.length + 3) { var w2 = warnaSt(String(d.cell.raw)); d.cell.styles.textColor = hexRgb(w2[1]); d.cell.styles.fontStyle = 'bold'; }
+          } },
+        ttd: { kiri: { atas: 'Mengetahui,', jabatan: 'Kepala Madrasah' }, kanan: { jabatan: 'Bendahara Madrasah', nama: kop.bendahara, nip: kop.nipBendahara } } });
+      if (!doc) return;
+    }
+    Exporter.simpanPdf(doc, 'Rekap Pembayaran', 'rekap-pembayaran-per-kelas-' + data.tahunAjaran.replace('/', '-'));
+  }
+
   function renderTabJenis(el, canManage, d, kunci) {
     var kelas = (App.bootData && App.bootData.kelas) || [];
     el.innerHTML =
@@ -284,6 +468,7 @@
         { key: 'Terbayar', label: 'Dibayar', mono: true, render: function (r) { return rp(r.Terbayar); } },
         { key: 'Sisa', label: 'Sisa', mono: true, render: function (r) { return r.Sisa ? '<b class="text-danger">' + rp(r.Sisa) + '</b>' : rp(0); } },
         { key: 'Status', label: 'Status', render: function (r) { return badgeStatus(r.Status); } },
+        { key: '_wa', label: 'WhatsApp', render: function (r) { return tombolWa(r, j.label, []); } },
         { key: '_a', label: 'Aksi', render: function (r) {
           var b = '<span class="inline-flex flex-wrap gap-1">';
           if (canManage && r.TagihanID && r.Sisa > 0 && r.Status !== 'Menunggu Verifikasi') b += '<button type="button" data-bayar="' + esc(r.SiswaID) + '" class="px-2.5 py-1 rounded-full bg-light-primary text-white dark:bg-dark-primary dark:text-slate-900 text-[11px] font-semibold">Bayar</button>';
@@ -438,6 +623,7 @@
       var cols = [{ key: 'NIS', label: 'NIS', mono: true }, { key: 'NamaLengkap', label: 'Nama Siswa', bold: true }, { key: 'NamaKelas', label: 'Kelas' }]
         .concat(bln.map(function (p) { return { key: 'b' + p, label: labelBulan(p), render: function (r) { return sel(r.bulan[p]); } }; }))
         .concat([{ key: 'Sisa', label: 'Tunggakan', mono: true, render: function (r) { return r.Sisa ? '<b class="text-danger">' + rp(r.Sisa) + '</b>' : rp(0); } },
+          { key: '_wa', label: 'WhatsApp', render: function (r) { return tombolWa(r, 'SPP', Object.keys(r.bulan || {}).sort().filter(function (p) { var x = r.bulan[p]; return x && x.Status !== 'Lunas' && x.Status !== 'Gratis'; }).map(labelBulanPanjang)); } },
           { key: '_a', label: 'Aksi', render: function (r) {
             var b = '<span class="inline-flex gap-1">';
             if (canManage && Object.keys(r.bulan).some(function (p) { var x = r.bulan[p]; return x.Status === 'Belum Bayar' || x.Status === 'Terlambat'; })) b += '<button type="button" data-spp="' + esc(r.SiswaID) + '" class="px-2.5 py-1 rounded-full bg-light-primary text-white dark:bg-dark-primary dark:text-slate-900 text-[11px] font-semibold">Bayar</button>';

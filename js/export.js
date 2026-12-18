@@ -258,7 +258,8 @@
     if (!global.jspdf || !global.jspdf.jsPDF) { UI.toast('Library PDF sedang dimuat, coba sesaat lagi.', 'warning'); return false; }
     var kop = opts.kop || await ambilKop();
     var logo = await logoDataUrl();
-    var doc = new global.jspdf.jsPDF({ orientation: opts.landscape ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
+    var doc = opts.lanjutDoc || new global.jspdf.jsPDF({ orientation: opts.landscape ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
+    if (opts.lanjutDoc) doc.addPage('a4', opts.landscape ? 'landscape' : 'portrait');
     var W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 14;
     // Kop surat
     if (logo) { try { doc.addImage(logo, 'PNG', M, 9, 21, 21); } catch (e) {} }
@@ -275,15 +276,20 @@
     var colStyles = {};
     kol.forEach(function (k, i) { colStyles[i] = {}; if (k.align) colStyles[i].halign = k.align; if (k.w) colStyles[i].cellWidth = k.w; });
     var foot = opts.foot ? [kol.map(function (k, i) { var v = opts.foot[k.key]; return v === undefined ? (i === 0 ? '' : '') : String(v); })] : undefined;
-    doc.autoTable({
-      startY: y + 5, head: [kol.map(function (k) { return k.label; })],
+    if (opts.info && opts.info.length) {
+      // baris identitas di atas tabel (mis. Kelas, Guru, Periode)
+      doc.autoTable({ startY: y + 3, body: opts.info, theme: 'plain', styles: { fontSize: 9, cellPadding: 0.6 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 34 }, 2: { fontStyle: 'bold', cellWidth: 34 } }, margin: { left: M, right: M } });
+      y = doc.lastAutoTable.finalY - 3;
+    }
+    doc.autoTable(Object.assign({
+      startY: y + 5, head: opts.head || [kol.map(function (k) { return k.label; })],
       body: (opts.rows || []).map(function (r) { return kol.map(function (k) { var v = r[k.key]; return v === undefined || v === null ? '' : String(v); }); }),
       foot: foot, showFoot: 'lastPage',
       styles: { fontSize: opts.landscape ? 8 : 8.5, cellPadding: 1.7, overflow: 'linebreak' },
       headStyles: { fillColor: [20, 83, 45], textColor: 255, halign: 'center' },
       footStyles: { fillColor: [220, 252, 231], textColor: [20, 83, 45], fontStyle: 'bold' },
       columnStyles: colStyles, margin: { left: M, right: M, bottom: 18 }
-    });
+    }, opts.tabel || {}));
     y = doc.lastAutoTable.finalY + 6;
     if (opts.ringkasan && opts.ringkasan.length) {
       if (y > H - 60) { doc.addPage(); y = 20; }
@@ -293,6 +299,7 @@
     // Tanda tangan
     if (y > H - 50) { doc.addPage(); y = 25; }
     var kiri = M + 32, kanan = W - M - 38, hari = new Date(); var iso = hari.getFullYear() + '-' + ('0' + (hari.getMonth() + 1)).slice(-2) + '-' + ('0' + hari.getDate()).slice(-2);
+    if (opts.ttd) { blokTtd(doc, opts.ttd, kop, y, kiri, kanan, iso); return selesaiPdf(doc, opts, W, H); }
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
     doc.text('Mengetahui,', kiri, y, { align: 'center' }); doc.text('Kepala Madrasah', kiri, y + 5, { align: 'center' });
     var waka = opts.ttdKanan === 'Waka Kesiswaan', osis = opts.ttdKanan === 'Pembina OSIS';
@@ -304,10 +311,41 @@
     if (kop.nipKepala) doc.text('NUPTK/NIP. ' + kop.nipKepala, kiri, y + 35, { align: 'center' });
     var nipKanan = waka ? kop.nipWakaKesiswaan : osis ? kop.nipPembinaOsis : kop.nipBendahara;
     if (nipKanan) doc.text('NUPTK/NIP. ' + nipKanan, kanan, y + 35, { align: 'center' });
-    var n = doc.internal.getNumberOfPages();
-    for (var i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(120); doc.text('SIM-SIRFAL • ' + String(opts.judul || '') + ' • hal. ' + i + '/' + n, W / 2, H - 7, { align: 'center' }); doc.setTextColor(0); }
-    doc.save((opts.namaFile || 'laporan') + '.pdf');
+    return selesaiPdf(doc, opts, W, H);
+  }
+  function selesaiPdf(doc, opts, W, H) {
+    if (opts.kembalikanDoc) return doc;   // dokumen masih dilanjutkan → nomor halaman & simpan oleh simpanPdf()
+    return simpanPdf(doc, opts.judul, opts.namaFile);
+  }
+  /** Beri nomor halaman lalu simpan (untuk dokumen gabungan beberapa bagian) */
+  function simpanPdf(doc, judul, namaFile) {
+    var W, H, n = doc.internal.getNumberOfPages();
+    for (var i = 1; i <= n; i++) { doc.setPage(i); W = doc.internal.pageSize.getWidth(); H = doc.internal.pageSize.getHeight(); doc.setFontSize(7.5); doc.setTextColor(120); doc.text('SIM-SIRFAL • ' + String(judul || '') + ' • hal. ' + i + '/' + n, W / 2, H - 7, { align: 'center' }); doc.setTextColor(0); }
+    doc.save((namaFile || 'laporan') + '.pdf');
     return true;
+  }
+  /**
+   * v1.13 Blok tanda tangan fleksibel.
+   * ttd = { kiri: { atas:'Mengetahui,', jabatan:'Kepala Madrasah', nama, nip }, kanan: { jabatan:'Wali Kelas', nama, nip } }
+   * Nama kosong → garis titik-titik. Kota & tanggal otomatis di atas kolom kanan.
+   */
+  function blokTtd(doc, ttd, kop, y, kiri, kanan, iso) {
+    var L = Object.assign({ atas: 'Mengetahui,', jabatan: 'Kepala Madrasah', nama: kop.kepala, nip: kop.nipKepala }, ttd.kiri || {});
+    var R = Object.assign({ atas: (kop.kota ? kop.kota + ', ' : '') + tglPanjangId(ttd.tanggal || iso), jabatan: '', nama: '', nip: '' }, ttd.kanan || {});
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    [[L, kiri], [R, kanan]].forEach(function (x) {
+      var t = x[0], cx = x[1];
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+      if (t.atas) doc.text(String(t.atas), cx, y, { align: 'center' });
+      doc.text(String(t.jabatan || ''), cx, y + 5, { align: 'center' });
+      doc.setFont('helvetica', 'bold');
+      var nama = t.nama || '(.................................)';
+      doc.text(String(nama), cx, y + 30, { align: 'center' });
+      var lebar = Math.min(doc.getTextWidth(String(nama)) + 4, 70); doc.setLineWidth(0.2); doc.line(cx - lebar / 2, y + 31, cx + lebar / 2, y + 31);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+      if (t.nip) doc.text('NUPTK/NIP. ' + t.nip, cx, y + 35, { align: 'center' });
+    });
+    doc.setFontSize(10);
   }
 
   /** v1.10: Surat Panggilan Orang Tua/Wali (A4, ber-kop, TTD Kepala Madrasah & Waka Kesiswaan) */
@@ -572,6 +610,10 @@
     printKwitansiPdf: printKwitansiPdf,
     printKartuSiswaPdf: printKartuSiswaPdf,
     pdfResmi: pdfResmi,
+    simpanPdf: simpanPdf,
+    blokTtd: blokTtd,
+    logoDataUrl: logoDataUrl,
+    tglPanjangId: tglPanjangId,
     ambilKop: ambilKop
   };
 })(window);

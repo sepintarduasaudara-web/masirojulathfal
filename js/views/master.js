@@ -52,6 +52,8 @@
     }, function () { UI.closeModal(); openFormModal(activeDef, existing, onSaved); });
   }
   var _modeSiswa = 'data';   // data | desain | qr | cetak
+  var _modeJadwal = 'tampil'; // v1.13: tampil (jadwal profesional) | data (kelola)
+  var _jadwalKelasMaster = '';
   var _filterKelas = '';
   var _filterStatus = '';
 
@@ -185,6 +187,11 @@
 
   function render(container, subTab) {
     var bolehTab = Auth.subTabs('master').map(function (t) { return t.id; });
+    if (subTab === 'kenaikan' && bolehTab.indexOf('kenaikan') > -1) {
+      container.innerHTML = '<div class="flex flex-col gap-5 view-enter"><div id="kenaikan-body"></div></div>';
+      renderKenaikan(document.getElementById('kenaikan-body'));
+      return;
+    }
     var tabs = TABS.filter(function (t) { return bolehTab.indexOf(t.id) > -1; });
     if (!tabs.length) { container.innerHTML = '<p class="text-sm text-slate-500">Master Data tidak tersedia untuk peran ini.</p>'; return; }
     var activeId = tabs.some(function (t) { return t.id === subTab; }) ? subTab : tabs[0].id;
@@ -200,6 +207,32 @@
       return;
     }
 
+    if (activeId === 'jadwal') {
+      var segJadwal = '<div class="flex flex-wrap gap-5 border-b border-slate-200 dark:border-white/10">' +
+        [['tampil', 'Tampilan Jadwal', 'calendar_view_week'], ['data', 'Kelola Data Jadwal', 'table_rows']].map(function (m) {
+          return '<button type="button" data-mode-jadwal="' + m[0] + '" class="-mb-px pb-2.5 pt-1 border-b-2 text-sm font-semibold flex items-center gap-1.5 ' + (_modeJadwal === m[0] ? 'border-light-primary text-light-primary' : 'border-transparent text-slate-500 hover:text-slate-800') + '"><span class="material-symbols-outlined text-lg">' + m[2] + '</span>' + m[1] + '</button>';
+        }).join('') + '</div>';
+      if (_modeJadwal === 'tampil') {
+        var kls = (App.bootData && App.bootData.kelas) || [];
+        container.innerHTML = '<div class="flex flex-col gap-5 view-enter">' + segJadwal +
+          '<div class="sirfal-card p-5 flex flex-col gap-4"><div class="flex flex-wrap items-center justify-between gap-3">' +
+            '<div class="flex items-center gap-3"><span class="w-11 h-11 rounded-2xl bg-light-primary text-white flex items-center justify-center"><span class="material-symbols-outlined">calendar_month</span></span><div><h2 class="font-title font-bold text-lg leading-tight">Jadwal Pelajaran</h2><p id="mjdw-info" class="text-xs text-slate-500">Memuat...</p></div></div>' +
+            '<select id="mjdw-kelas" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs"><option value="">Semua kelas</option>' + kls.map(function (k) { return '<option value="' + UI.esc(k.KelasID) + '"' + (_jadwalKelasMaster === k.KelasID ? ' selected' : '') + '>Kelas ' + UI.esc(k.NamaKelas) + '</option>'; }).join('') + '</select>' +
+          '</div><div id="mjdw-isi" class="flex flex-col gap-4"><div class="h-40 rounded-2xl bg-light-surface-low dark:bg-white/5 animate-pulse"></div></div></div></div>';
+        container.querySelectorAll('[data-mode-jadwal]').forEach(function (b) { b.onclick = function () { _modeJadwal = b.getAttribute('data-mode-jadwal'); render(container, 'jadwal'); }; });
+        var muatJ = function () {
+          API.swr('jadwal.saya', _jadwalKelasMaster ? { kelasId: _jadwalKelasMaster } : { mode: 'semua' }, function (d) {
+            var isi = document.getElementById('mjdw-isi'); if (!isi) return;
+            var rows = (d && d.rows) || [];
+            var inf = document.getElementById('mjdw-info'); if (inf) inf.textContent = (_jadwalKelasMaster ? 'Kelas ' + ((kls.filter(function (k) { return k.KelasID === _jadwalKelasMaster; })[0] || {}).NamaKelas || '') : 'Semua kelas') + ' • ' + rows.length + ' jam pelajaran per minggu';
+            if (global.JadwalTampil) JadwalTampil.render(isi, rows, _jadwalKelasMaster ? 'Jadwal kelas terpilih' : 'Semua jadwal', { kelasDipilih: _jadwalKelasMaster });
+          });
+        };
+        document.getElementById('mjdw-kelas').onchange = function () { _jadwalKelasMaster = this.value; muatJ(); };
+        muatJ();
+        return;
+      }
+    }
     var modeSiswa = activeId === 'siswa' ? _modeSiswa : 'data';
     var segSiswa = activeId === 'siswa'
       ? '<div class="flex flex-wrap gap-5 border-b border-slate-200 dark:border-white/10">' +
@@ -221,7 +254,7 @@
 
     var kelas = (App.bootData && App.bootData.kelas) || [];
     container.innerHTML =
-      '<div class="flex flex-col gap-5 view-enter">' +
+      '<div class="flex flex-col gap-5 view-enter">' + (activeId === 'jadwal' ? segJadwal : '') +
         '<div class="flex flex-wrap items-center justify-between gap-3">' + tabBar +
           (canEdit ?
             '<div class="flex flex-wrap gap-2">' +
@@ -255,6 +288,7 @@
       '</div>';
 
     if (activeId === 'siswa') bindModeSiswa(container);
+    if (activeId === 'jadwal') container.querySelectorAll('[data-mode-jadwal]').forEach(function (b) { b.onclick = function () { _modeJadwal = b.getAttribute('data-mode-jadwal'); render(container, 'jadwal'); }; });
     var bq = document.getElementById('m-qr-semua');
     if (bq) bq.onclick = function () { _modeSiswa = 'qr'; render(container, 'siswa'); };
     var bpk = document.getElementById('m-pindah-kelas');
@@ -1104,6 +1138,170 @@
         hasilEl.innerHTML = '<div class="rounded-xl p-3 text-xs ' + (r.success ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200' : 'bg-red-50 text-red-700 dark:bg-red-500/10') + '">' + UI.esc(r.message) + '</div>';
         // muat ulang agar daftar mengikuti kelas siswa yang sebenarnya sekarang
         dipilih = {}; await muat(); if (selesai) selesai();
+      });
+    };
+  }
+
+
+  /* ==========================================================================
+   * v1.13 LULUS & NAIK KELAS
+   * ========================================================================== */
+  var _kn = { tab: 'proses', aturan: null, kecuali: {}, cari: '', tahun: '' };
+  function renderKenaikan(el) {
+    el.innerHTML = '<div class="h-40 rounded-3xl bg-light-surface-low dark:bg-white/5 animate-pulse"></div>';
+    API.call('kenaikan.data', {}, { force: true }).then(function (r) {
+      if (!r.success) { el.innerHTML = '<p class="text-sm text-danger">' + UI.esc(r.message) + '</p>'; return; }
+      var d = r.data;
+      if (!_kn.aturan) { _kn.aturan = {}; d.kelas.forEach(function (k) { _kn.aturan[k.KelasID] = k.saran; }); }
+      if (!_kn.tahun) _kn.tahun = d.tahunAjaran || '';
+      gambarKenaikan(el, d);
+    });
+  }
+  function gambarKenaikan(el, d) {
+    var tab = function (id, ikon, label) { return '<button type="button" data-kn-tab="' + id + '" class="-mb-px pb-2.5 pt-1 border-b-2 text-sm font-semibold flex items-center gap-1.5 ' + (_kn.tab === id ? 'border-light-primary text-light-primary' : 'border-transparent text-slate-500 hover:text-slate-800') + '"><span class="material-symbols-outlined text-lg">' + ikon + '</span>' + label + '</button>'; };
+    el.innerHTML = '<div class="flex flex-col gap-5">' +
+      '<div class="flex flex-wrap gap-5 border-b border-slate-200 dark:border-white/10">' + tab('proses', 'upgrade', 'Proses Naik Kelas & Kelulusan') + tab('alumni', 'school', 'Data Lulusan (' + d.alumni.length + ')') + '</div>' +
+      '<div id="kn-isi"></div></div>';
+    el.querySelectorAll('[data-kn-tab]').forEach(function (b) { b.onclick = function () { _kn.tab = b.getAttribute('data-kn-tab'); gambarKenaikan(el, d); }; });
+    var isi = document.getElementById('kn-isi');
+    if (_kn.tab === 'alumni') return gambarAlumni(isi, el, d);
+    gambarProses(isi, el, d);
+  }
+  function opsiTujuan(d, pilih, kecuali) {
+    return '<option value=""' + (!pilih ? ' selected' : '') + '>— Tidak diproses —</option>' +
+      '<option value="LULUS"' + (pilih === 'LULUS' ? ' selected' : '') + '>🎓 Lulus</option>' +
+      '<optgroup label="Naik / pindah ke kelas">' + d.kelas.slice().sort(function (a, b) { return a.Tingkat - b.Tingkat || String(a.NamaKelas).localeCompare(String(b.NamaKelas), 'id', { numeric: true }); })
+        .map(function (k) { return '<option value="' + UI.esc(k.KelasID) + '"' + (pilih === k.KelasID ? ' selected' : '') + '>' + (k.KelasID === kecuali ? 'Tinggal di ' : 'Naik ke ') + UI.esc(k.NamaKelas) + '</option>'; }).join('') + '</optgroup>';
+  }
+  function itemKenaikan(d) {
+    var items = [];
+    d.kelas.forEach(function (k) {
+      var tujuan = _kn.aturan[k.KelasID];
+      k.siswa.forEach(function (s) {
+        var x = _kn.kecuali[s.SiswaID], t = x !== undefined ? x : tujuan;
+        if (!t) return;
+        if (t === 'LULUS') items.push({ SiswaID: s.SiswaID, aksi: 'lulus' });
+        else if (t === k.KelasID || t === 'TINGGAL') items.push({ SiswaID: s.SiswaID, aksi: 'tinggal' });
+        else items.push({ SiswaID: s.SiswaID, aksi: 'naik', kelasTujuan: t });
+      });
+    });
+    return items;
+  }
+  function gambarProses(isi, el, d) {
+    var namaKelas = {}; d.kelas.forEach(function (k) { namaKelas[k.KelasID] = k.NamaKelas; });
+    var jmlSiswa = d.kelas.reduce(function (a, k) { return a + k.siswa.length; }, 0);
+    isi.innerHTML =
+      '<div class="flex flex-col gap-4">' +
+        '<div class="sirfal-card p-5 flex flex-col gap-3">' +
+          '<div class="flex flex-wrap items-start justify-between gap-3"><div class="flex items-center gap-3"><span class="w-11 h-11 rounded-2xl bg-light-primary text-white flex items-center justify-center"><span class="material-symbols-outlined">upgrade</span></span><div><h2 class="font-title font-bold text-lg leading-tight">Kenaikan Kelas & Kelulusan</h2><p class="text-xs text-slate-500">Tahun ajaran aktif: <b>' + UI.esc(d.tahunAjaran || '-') + '</b> • ' + jmlSiswa + ' siswa aktif di ' + d.kelas.length + ' kelas</p></div></div>' +
+            '<label class="flex flex-col gap-1 text-xs"><span class="font-semibold">Tahun pelajaran kelulusan</span><input id="kn-tahun" value="' + UI.esc(_kn.tahun) + '" placeholder="mis. 2026/2027" class="' + INPUT + ' w-48"></label></div>' +
+          '<ol class="text-xs text-slate-600 dark:text-slate-300 list-decimal pl-5 flex flex-col gap-0.5">' +
+            '<li>Tujuan setiap kelas sudah disarankan otomatis (tingkat berikutnya dengan huruf rombel yang sama; tingkat tertinggi = <b>Lulus</b>). Ubah bila perlu.</li>' +
+            '<li>Siswa yang <b>tinggal kelas</b> atau berbeda tujuan: klik <b>Atur per siswa</b>.</li>' +
+            '<li>Klik <b>Pratinjau</b>, lalu <b>Proses</b>. Semua kelas diproses sekaligus berdasarkan data sebelum diproses, jadi urutan kelas tidak berpengaruh.</li>' +
+            '<li>Riwayat presensi, nilai & jurnal tahun lalu tetap tercatat di kelas lama. Siswa lulus menjadi alumni (status Lulus) dan Buku Induk bagian 6 terisi otomatis.</li>' +
+          '</ol>' +
+        '</div>' +
+        '<div class="sirfal-card p-0 overflow-hidden"><div class="overflow-x-auto"><table class="w-full text-sm min-w-[680px]"><thead class="bg-light-surface-low dark:bg-white/5 text-xs text-slate-500"><tr><th class="text-left px-4 py-3">Kelas sekarang</th><th class="text-left px-3">Wali kelas</th><th class="px-3">Siswa aktif</th><th class="text-left px-3">Tujuan</th><th class="px-3">Per siswa</th></tr></thead><tbody>' +
+          d.kelas.map(function (k) {
+            var exc = k.siswa.filter(function (s) { return _kn.kecuali[s.SiswaID] !== undefined; }).length;
+            return '<tr class="border-t border-slate-100 dark:border-white/5"><td class="px-4 py-2.5"><span class="font-semibold">' + UI.esc(k.NamaKelas) + '</span> <span class="text-[11px] text-slate-400">tingkat ' + (k.Tingkat || '?') + '</span></td>' +
+              '<td class="px-3 text-xs text-slate-600">' + UI.esc(k.NamaWaliKelas || '-') + '</td><td class="px-3 text-center font-mono">' + k.siswa.length + '</td>' +
+              '<td class="px-3 py-2"><select data-kn-aturan="' + UI.esc(k.KelasID) + '" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs py-1.5 min-w-[170px] ' + (_kn.aturan[k.KelasID] === 'LULUS' ? 'text-emerald-700 font-semibold' : '') + '">' + opsiTujuan(d, _kn.aturan[k.KelasID], k.KelasID) + '</select></td>' +
+              '<td class="px-3 text-center"><button type="button" data-kn-atur="' + UI.esc(k.KelasID) + '" class="btn-pill btn-outline text-xs min-h-[32px] px-3"' + (k.siswa.length ? '' : ' disabled') + '>Atur per siswa' + (exc ? ' <span class="ml-1 px-1.5 rounded-full bg-amber-100 text-amber-800">' + exc + '</span>' : '') + '</button></td></tr>';
+          }).join('') +
+        '</tbody></table></div></div>' +
+        '<div id="kn-ringkas"></div>' +
+        '<div class="flex flex-wrap justify-end gap-2"><button type="button" id="kn-pratinjau" class="btn-pill btn-outline text-sm">Pratinjau</button><button type="button" id="kn-proses" class="btn-pill btn-primary text-sm" disabled><span class="material-symbols-outlined text-base">task_alt</span>Proses Kenaikan & Kelulusan</button></div>' +
+      '</div>';
+    var tombolProses = document.getElementById('kn-proses');
+    var kunci = function () { tombolProses.disabled = true; document.getElementById('kn-ringkas').innerHTML = ''; };
+    document.getElementById('kn-tahun').oninput = function () { _kn.tahun = this.value; };
+    isi.querySelectorAll('[data-kn-aturan]').forEach(function (sel) { sel.onchange = function () { _kn.aturan[sel.getAttribute('data-kn-aturan')] = sel.value; gambarProses(isi, el, d); }; });
+    isi.querySelectorAll('[data-kn-atur]').forEach(function (b) { b.onclick = function () { aturPerSiswa(d, b.getAttribute('data-kn-atur'), function () { gambarProses(isi, el, d); }); }; });
+    document.getElementById('kn-pratinjau').onclick = function () {
+      UI.withBusy(this, async function () {
+        var items = itemKenaikan(d);
+        if (!items.length) { UI.toast('Belum ada kelas yang diberi tujuan.', 'warning'); return; }
+        var r = await API.call('kenaikan.proses', { items: items, pratinjau: true, tahunLulus: _kn.tahun });
+        if (!r.success) { UI.toast(r.message, 'error'); return; }
+        var x = r.data;
+        document.getElementById('kn-ringkas').innerHTML = '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">' +
+          [['upgrade', x.naik, 'Naik kelas', 'bg-emerald-50 text-emerald-700'], ['school', x.lulus, 'Lulus', 'bg-blue-50 text-blue-700'], ['replay', x.tinggal, 'Tinggal kelas', 'bg-amber-50 text-amber-700'], ['groups', x.naik + x.lulus + x.tinggal, 'Total diproses', 'bg-slate-100 text-slate-700']].map(function (c) {
+            return '<div class="flex items-center gap-3 p-3 rounded-2xl bg-white dark:bg-dark-surface-2 border border-slate-200/70 dark:border-white/10"><span class="w-10 h-10 rounded-xl flex items-center justify-center ' + c[3] + '"><span class="material-symbols-outlined">' + c[0] + '</span></span><div><p class="font-title font-bold text-lg leading-none">' + c[1] + '</p><p class="text-[11px] text-slate-500 mt-1">' + c[2] + '</p></div></div>';
+          }).join('') + '</div>' +
+          (x.perTujuan.length ? '<p class="text-xs text-slate-500 mt-2">Kelas tujuan: ' + x.perTujuan.map(function (t) { return UI.esc(t.kelas) + ' (' + t.jumlah + ')'; }).join(', ') + '</p>' : '');
+        tombolProses.disabled = false;
+      });
+    };
+    tombolProses.onclick = function () {
+      var btn = this;
+      var items = itemKenaikan(d), lulus = items.filter(function (i) { return i.aksi === 'lulus'; }).length, naik = items.filter(function (i) { return i.aksi === 'naik'; }).length;
+      var ketik = prompt('Proses ' + naik + ' siswa naik kelas dan ' + lulus + ' siswa lulus' + (lulus ? ' (tahun ' + (_kn.tahun || '-') + ')' : '') + '?\n\nKetik PROSES untuk melanjutkan:');
+      if (String(ketik || '').trim().toUpperCase() !== 'PROSES') { UI.toast('Dibatalkan.', 'info'); return; }
+      UI.withBusy(btn, async function () {
+        var r = await API.call('kenaikan.proses', { items: items, tahunLulus: _kn.tahun });
+        UI.toast(r.message, r.success ? (r.data && r.data.peringatan && r.data.peringatan.length ? 'warning' : 'success') : 'error');
+        if (r.success) { _kn.aturan = null; _kn.kecuali = {}; renderKenaikan(el); }
+      });
+    };
+    void kunci;
+  }
+  function aturPerSiswa(d, kelasId, selesai) {
+    var k = d.kelas.filter(function (x) { return x.KelasID === kelasId; })[0];
+    var bawaan = _kn.aturan[kelasId];
+    var label = function (t) { return !t ? 'tidak diproses' : t === 'LULUS' ? 'Lulus' : t === kelasId ? 'Tinggal kelas' : 'naik ke ' + ((d.kelas.filter(function (x) { return x.KelasID === t; })[0] || {}).NamaKelas || '?'); };
+    UI.openModal('Atur per siswa — Kelas ' + k.NamaKelas,
+      '<div class="flex flex-col gap-3 text-sm"><p class="text-xs text-slate-500">Bawaan kelas ini: <b>' + UI.esc(label(bawaan)) + '</b>. Ubah hanya siswa yang berbeda (mis. tinggal kelas).</p>' +
+      '<div class="max-h-[55vh] overflow-y-auto flex flex-col divide-y divide-slate-100 dark:divide-white/5">' +
+        k.siswa.map(function (s, i) {
+          var nilai = _kn.kecuali[s.SiswaID] !== undefined ? _kn.kecuali[s.SiswaID] : '__ikut';
+          return '<div class="flex flex-wrap items-center justify-between gap-2 py-2"><span class="text-sm">' + (i + 1) + '. <b>' + UI.esc(s.NamaLengkap) + '</b> <span class="text-xs text-slate-400">' + UI.esc(s.NIS || '') + '</span></span>' +
+            '<select data-kn-sis="' + UI.esc(s.SiswaID) + '" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs py-1 min-w-[170px]"><option value="__ikut"' + (nilai === '__ikut' ? ' selected' : '') + '>Ikuti kelas (' + UI.esc(label(bawaan)) + ')</option>' +
+            '<option value="TINGGAL"' + (nilai === 'TINGGAL' ? ' selected' : '') + '>Tinggal kelas</option>' +
+            opsiTujuan(d, nilai === '__ikut' || nilai === 'TINGGAL' ? '__x' : nilai, kelasId).replace('<option value="" selected>', '<option value="">').replace('— Tidak diproses —', 'Tidak diproses') + '</select></div>';
+        }).join('') +
+      '</div><div class="flex justify-end gap-2"><button type="button" id="kn-sis-simpan" class="btn-pill btn-primary text-sm">Simpan</button></div></div>');
+    document.getElementById('kn-sis-simpan').onclick = function () {
+      document.querySelectorAll('[data-kn-sis]').forEach(function (sel) {
+        var id = sel.getAttribute('data-kn-sis');
+        if (sel.value === '__ikut') delete _kn.kecuali[id]; else _kn.kecuali[id] = sel.value;
+      });
+      UI.closeModal(); selesai();
+    };
+  }
+  function gambarAlumni(isi, el, d) {
+    var tahunList = {}; d.alumni.forEach(function (a) { tahunList[a.TahunLulus || '-'] = 1; });
+    var tahunPilih = _kn.tahunAlumni || '', dipilih = {};
+    var filter = function () { var q = (_kn.cari || '').toLowerCase(); return d.alumni.filter(function (a) { return (!tahunPilih || (a.TahunLulus || '-') === tahunPilih) && (!q || (a.NamaLengkap + ' ' + a.NIS + ' ' + a.NISN).toLowerCase().indexOf(q) > -1); }); };
+    isi.innerHTML = '<div class="sirfal-card p-5 flex flex-col gap-3">' +
+      '<div class="flex flex-wrap items-center justify-between gap-2"><div class="flex flex-wrap gap-2">' +
+        '<input id="kn-cari" value="' + UI.esc(_kn.cari || '') + '" placeholder="Cari nama / NIS / NISN..." class="' + INPUT + ' w-60">' +
+        '<select id="kn-thn" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs"><option value="">Semua tahun lulus</option>' + Object.keys(tahunList).sort().reverse().map(function (t) { return '<option' + (t === tahunPilih ? ' selected' : '') + '>' + UI.esc(t) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="flex flex-wrap gap-2"><button type="button" id="kn-aktifkan" class="btn-pill btn-outline text-xs" style="display:none">Batalkan lulus (aktifkan)</button><button type="button" id="kn-xlsx" class="btn-pill btn-mint text-xs">Excel</button><button type="button" id="kn-pdf" class="btn-pill btn-outline text-xs">PDF</button></div></div>' +
+      '<div id="kn-tbl"></div></div>';
+    var tbl = function () {
+      var rows = filter();
+      document.getElementById('kn-tbl').innerHTML = rows.length ? UI.responsiveTable(rows, [
+        { key: '_c', label: 'Pilih', render: function (r) { return '<input type="checkbox" data-kn-al="' + UI.esc(r.SiswaID) + '"' + (dipilih[r.SiswaID] ? ' checked' : '') + '>'; } },
+        { key: 'NIS', label: 'NIS', mono: true }, { key: 'NISN', label: 'NISN', mono: true }, { key: 'NamaLengkap', label: 'Nama', bold: true }, { key: 'JenisKelamin', label: 'L/P' },
+        { key: 'NamaKelas', label: 'Kelas terakhir' }, { key: 'TahunLulus', label: 'Tahun lulus' }, { key: 'Melanjutkan', label: 'Melanjutkan ke' }
+      ], { limit: 50 }) : '<p class="text-sm text-slate-500 py-6 text-center">Belum ada data lulusan.</p>';
+      document.querySelectorAll('[data-kn-al]').forEach(function (c) { c.onchange = function () { var id = c.getAttribute('data-kn-al'); if (c.checked) dipilih[id] = 1; else delete dipilih[id]; document.querySelectorAll('[data-kn-al="' + id + '"]').forEach(function (x) { x.checked = c.checked; }); document.getElementById('kn-aktifkan').style.display = Object.keys(dipilih).length ? '' : 'none'; }; });
+    };
+    tbl();
+    document.getElementById('kn-cari').oninput = function () { _kn.cari = this.value; tbl(); };
+    document.getElementById('kn-thn').onchange = function () { tahunPilih = _kn.tahunAlumni = this.value; tbl(); };
+    var kolom = [{ key: 'NIS', label: 'NIS' }, { key: 'NISN', label: 'NISN' }, { key: 'NamaLengkap', label: 'Nama Lengkap' }, { key: 'JenisKelamin', label: 'L/P' }, { key: 'NamaKelas', label: 'Kelas Terakhir' }, { key: 'TahunLulus', label: 'Tahun Lulus' }, { key: 'Melanjutkan', label: 'Melanjutkan ke' }];
+    document.getElementById('kn-xlsx').onclick = function () { Exporter.exportExcel('data-lulusan' + (tahunPilih ? '-' + tahunPilih.replace(/\W+/g, '-') : ''), 'Lulusan', filter(), kolom); };
+    document.getElementById('kn-pdf').onclick = function () { Exporter.pdfResmi({ judul: 'Data Lulusan', sub: tahunPilih ? 'Tahun pelajaran ' + tahunPilih : 'Semua tahun', kolom: [{ key: 'no', label: 'No', w: 9, align: 'center' }].concat(kolom), rows: filter().map(function (r, i) { return Object.assign({ no: i + 1 }, r); }), namaFile: 'data-lulusan', ttd: { kanan: { jabatan: 'Waka Kurikulum' } } }); };
+    document.getElementById('kn-aktifkan').onclick = function () {
+      var ids = Object.keys(dipilih);
+      if (!ids.length || !confirm('Batalkan status lulus ' + ids.length + ' siswa? Siswa kembali Aktif di kelas terakhirnya.')) return;
+      UI.withBusy(this, async function () {
+        var r = await API.call('kenaikan.proses', { items: ids.map(function (id) { return { SiswaID: id, aksi: 'aktifkan' }; }) });
+        UI.toast(r.message, r.success ? 'success' : 'error');
+        if (r.success) renderKenaikan(el);
       });
     };
   }
