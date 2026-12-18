@@ -498,11 +498,19 @@
             '<div><h3 class="font-title font-bold text-base">Migrasi ke Supabase & Backup JSON</h3><p class="text-xs text-slate-500">Urutan: <b>1.</b> jalankan <code>supabase/SETUP_SUPABASE.sql</code> di Supabase → <b>2.</b> isi SUPABASE_URL & SUPABASE_SERVICE_KEY di atas (engine tetap <b>Google Sheets</b>) → <b>3.</b> Tes Koneksi → <b>4.</b> Migrasi → <b>5.</b> baru ganti engine ke Supabase.</p></div>' +
             '<div class="flex flex-wrap gap-2">' +
               '<button type="button" id="btn-supa-test" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">network_check</span>Tes Koneksi Supabase</button>' +
+              '<button type="button" id="btn-supa-pratinjau" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">compare_arrows</span>Pratinjau Perbedaan</button>' +
               '<button type="button" id="btn-supa-migrate" class="btn-pill btn-mint text-xs">Migrasi Sheets → Supabase</button>' +
+              '<button type="button" id="btn-supa-tarik" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">cloud_download</span>Tarik Supabase → Sheets</button>' +
               '<button type="button" id="btn-backup-json" class="btn-pill btn-primary text-xs">Unduh Backup JSON</button>' +
             '</div>' +
           '</div>' +
-          '<label class="flex items-start gap-2 text-xs cursor-pointer"><input type="checkbox" id="supa-cermin" class="rounded mt-0.5"><span><b>Samakan persis</b> — hapus juga baris yang hanya ada di Supabase (misalnya data yang sempat dibuat saat engine = Supabase). Google Sheets dijadikan acuan.</span></label>' +
+          '<div class="flex flex-col gap-1.5 text-xs" id="supa-mode">' +
+            '<span class="font-semibold">Mode migrasi</span>' +
+            '<label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="supa-mode" value="aman" checked class="mt-0.5"><span><b>Aman (disarankan)</b> — hanya menambahkan data Sheets yang belum ada di Supabase. Data di Supabase tidak pernah diubah atau dihapus.</span></label>' +
+            '<label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="supa-mode" value="timpa" class="mt-0.5"><span><b>Timpa</b> — data Sheets menimpa data Supabase yang ID-nya sama. Hanya saat engine Google Sheets; cadangan Supabase otomatis disimpan ke Drive.</span></label>' +
+            '<label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="supa-mode" value="cermin" class="mt-0.5"><span><b class="text-danger">Samakan persis</b> — Timpa + <b>hapus</b> data yang hanya ada di Supabase. Jangan dipakai bila aplikasi sudah sempat berjalan dengan engine Supabase.</span></label>' +
+          '</div>' +
+          '<div class="text-[11px] p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200"><b>Penting:</b> setelah engine = Supabase, data baru (guru, jadwal, galeri, nilai, dll.) hanya tersimpan di Supabase — Google Sheets tidak ikut berubah. Sebelum mengganti engine kembali ke Google Sheets, klik <b>Tarik Supabase → Sheets</b> dulu.</div>' +
           '<div id="supa-hasil"></div>' +
         '</div>' +
 
@@ -540,7 +548,10 @@
         var fd = new FormData(e.target);
         var secrets = {};
         keys.forEach(function (s) { var v = fd.get('sec_' + s.key); if (v) secrets[s.key] = v; });
+        if (d.dbMode === 'supabase' && fd.get('dbMode') === 'sheets' &&
+          !confirm('Ganti engine dari Supabase ke Google Sheets?\n\nData yang dibuat selama engine Supabase (guru, jadwal, galeri, dll.) BELUM ada di Google Sheets dan akan tampak hilang.\nKlik Batal, lalu jalankan "Tarik Supabase → Sheets" dulu. Klik OK hanya bila sudah menarik data.')) return;
         var res = await API.call('system.secretsSave', { secrets: secrets, dbMode: fd.get('dbMode') });
+        if (res.success) d.dbMode = fd.get('dbMode');
         UI.toast(res.message, res.success ? 'success' : 'error');
       };
     });
@@ -598,13 +609,25 @@
             : 'Perbaiki dulu langkah bertanda ✗ sebelum migrasi.', 'error');
           return;
         }
-        var cermin = document.getElementById('supa-cermin').checked;
-        if (!confirm('Salin seluruh data Google Sheets (' + d.tabel.length + ' tabel) ke Supabase?\nData yang sudah ada di Supabase dengan ID sama akan diperbarui.' + (cermin ? '\n\nSAMAKAN PERSIS aktif: baris yang hanya ada di Supabase akan DIHAPUS.' : ''))) return;
+        var mode = (document.querySelector('input[name="supa-mode"]:checked') || {}).value || 'aman', konfirmasi = '';
+        if (mode === 'aman') {
+          if (!confirm('Migrasi AMAN ' + d.tabel.length + ' tabel: hanya menambahkan data Sheets yang belum ada di Supabase.\nData yang sudah ada di Supabase tidak diubah atau dihapus. Lanjut?')) return;
+        } else {
+          if (d.dbMode === 'supabase') { UI.toast('Engine sedang Supabase — mode Timpa/Samakan persis dikunci agar data terbaru tidak hilang. Gunakan Tarik Supabase → Sheets atau mode Aman.', 'error'); return; }
+          var pv = await API.call('supabase.pratinjau', {}, { force: true });
+          if (!pv.success) { UI.toast(pv.message, 'error'); return; }
+          tampilPratinjau(pv.data);
+          var risiko = pv.data.rows.filter(function (x) { return x.hanyaSupabase && !x.log; });
+          konfirmasi = prompt((mode === 'cermin' ? 'SAMAKAN PERSIS' : 'TIMPA') + ': data Google Sheets akan menimpa' + (mode === 'cermin' ? ' dan MENGHAPUS' : '') + ' data di Supabase.' +
+            (risiko.length ? '\n\n⚠ ' + pv.data.hanyaSupabase + ' baris hanya ada di Supabase (' + risiko.slice(0, 5).map(function (x) { return x.tabel + ' ' + x.hanyaSupabase; }).join(', ') + ')' + (mode === 'cermin' ? ' AKAN DIHAPUS.' : '.') + ' Sebaiknya klik "Tarik Supabase → Sheets" dulu.' : '') +
+            '\n\nCadangan Supabase disimpan otomatis ke folder Exports Drive.\nKetik TIMPA untuk melanjutkan:');
+          if (String(konfirmasi || '').trim().toUpperCase() !== 'TIMPA') { UI.toast('Dibatalkan — data tidak diubah.', 'info'); return; }
+        }
         var tabel = d.tabel, per = 6, total = 0, gagal = [], catatan = [];
         for (var i = 0; i < tabel.length; i += per) {
           var bagian = tabel.slice(i, i + per);
           UI.toast('Migrasi ' + Math.min(i + per, tabel.length) + ' / ' + tabel.length + ' tabel...', 'info');
-          var r = await API.call('supabase.migrate', { tables: bagian, cermin: document.getElementById('supa-cermin').checked });
+          var r = await API.call('supabase.migrate', { tables: bagian, mode: mode, konfirmasi: konfirmasi });
           if (!r.success) { gagal.push(bagian.join(', ') + ': ' + r.message); break; }
           total += (r.data || []).reduce(function (a, x) { return a + x.migrated; }, 0);
           if (/Catatan: /.test(r.message || '')) catatan.push(r.message.split('Catatan: ')[1]);
@@ -613,7 +636,49 @@
         UI.toast('Migrasi selesai: ' + total + ' baris dari ' + tabel.length + ' tabel.', 'success');
         await tesKoneksi();
         if (catatan.length) supaHasil.insertAdjacentHTML('afterbegin', '<div class="text-xs p-3 rounded-xl bg-amber-50 text-amber-800 mb-2"><b>Catatan migrasi (sudah ditangani otomatis):</b><br>' + catatan.map(UI.esc).join('<br>') + '</div>');
-        supaHasil.insertAdjacentHTML('afterbegin', '<p class="text-sm font-semibold text-emerald-700 mb-2">✓ Migrasi selesai (' + total + ' baris). Cocokkan jumlah data di bawah, lalu ganti Engine Database ke Supabase PostgreSQL dan Simpan.</p>');
+        supaHasil.insertAdjacentHTML('afterbegin', '<p class="text-sm font-semibold text-emerald-700 mb-2">✓ Migrasi selesai (' + total + ' baris ' + (mode === 'aman' ? 'baru' : 'dikirim') + '). Cocokkan jumlah data di bawah, lalu ganti Engine Database ke Supabase PostgreSQL dan Simpan.</p>');
+      });
+    };
+    function tampilPratinjau(d) {
+      var isi = d.rows.filter(function (x) { return x.sheets || x.supabase || x.galat; });
+      var html = '<div class="flex flex-col gap-2 text-xs"><p class="font-semibold ' + (d.hanyaSupabase ? 'text-danger' : 'text-emerald-700') + '">' +
+        (d.hanyaSupabase ? '⚠ ' + d.hanyaSupabase + ' baris hanya ada di Supabase — data ini belum ada di Google Sheets. Klik "Tarik Supabase → Sheets" agar tersimpan di keduanya.' : '✓ Tidak ada data yang hanya ada di Supabase.') + '</p>' +
+        UI.responsiveTable(isi, [
+          { key: 'tabel', label: 'Tabel', bold: true }, { key: 'sheets', label: 'Sheets', mono: true }, { key: 'supabase', label: 'Supabase', mono: true },
+          { key: 'hanyaSheets', label: 'Hanya di Sheets', mono: true, render: function (r) { return r.hanyaSheets ? '<span class="text-amber-700 font-semibold">' + r.hanyaSheets + '</span>' : '0'; } },
+          { key: 'hanyaSupabase', label: 'Hanya di Supabase', mono: true, render: function (r) { return r.galat ? '<span class="text-danger">' + UI.esc(r.galat) + '</span>' : r.hanyaSupabase ? '<span class="' + (r.log ? 'text-slate-400' : 'text-danger font-bold') + '">' + r.hanyaSupabase + (r.log ? ' (log)' : '') + '</span>' + (r.contohHanyaSupabase && r.contohHanyaSupabase.length && !r.log ? '<br><span class="text-[10px] text-slate-500">' + UI.esc(r.contohHanyaSupabase.join(', ')) + '</span>' : '') : '0'; } }
+        ], { limit: 100 }) + '</div>';
+      supaHasil.innerHTML = html;
+    }
+    document.getElementById('btn-supa-pratinjau').onclick = function () {
+      UI.withBusy(this, async function () {
+        var pv = await API.call('supabase.pratinjau', {}, { force: true });
+        if (!pv.success) { UI.toast(pv.message, 'error'); return; }
+        tampilPratinjau(pv.data); UI.toast(pv.message, pv.data.hanyaSupabase ? 'warning' : 'success');
+      });
+    };
+    document.getElementById('btn-supa-tarik').onclick = function () {
+      var btn = this;
+      UI.withBusy(btn, async function () {
+        var timpa = confirm('Tarik data Supabase → Google Sheets (pemulihan).\n\nOK = tambahkan baris yang belum ada DAN perbarui baris Sheets dengan data Supabase (Supabase jadi acuan — disarankan bila aplikasi sempat berjalan dengan engine Supabase).\nBatal = pilih mode lain.');
+        var mode = 'perbarui';
+        if (!timpa) {
+          if (!confirm('Hanya TAMBAHKAN baris yang belum ada di Sheets (baris yang sudah ada tidak diubah)?')) return;
+          mode = 'tambah';
+        }
+        var t = await API.call('supabase.test', {}, { force: true });
+        if (!t.success || !t.data.siapMigrasi) { UI.toast(t.success ? 'Perbaiki dulu koneksi Supabase (lihat Tes Koneksi).' : t.message, 'error'); return; }
+        var tabel = t.data.tabel;
+        var per = 6, tambah = 0, ubah = 0;
+        for (var i = 0; i < tabel.length; i += per) {
+          UI.toast('Tarik ' + Math.min(i + per, tabel.length) + ' / ' + tabel.length + ' tabel...', 'info');
+          var r = await API.call('supabase.tarik', { tables: tabel.slice(i, i + per), mode: mode });
+          if (!r.success) { supaHasil.insertAdjacentHTML('afterbegin', '<p class="text-xs text-danger mb-2">Tarik berhenti — ' + UI.esc(r.message) + '</p>'); UI.toast('Tarik data gagal.', 'error'); return; }
+          (r.data || []).forEach(function (x) { tambah += x.ditambah; ubah += x.diperbarui; });
+        }
+        await tesKoneksi();
+        supaHasil.insertAdjacentHTML('afterbegin', '<p class="text-sm font-semibold text-emerald-700 mb-2">✓ Tarik selesai: ' + tambah + ' baris ditambahkan ke Google Sheets' + (mode === 'perbarui' ? ', ' + ubah + ' baris diperbarui' : '') + '. Data kini ada di Sheets dan Supabase.</p>');
+        UI.toast('Tarik Supabase → Sheets selesai.', 'success');
       });
     };
     document.getElementById('btn-backup-json').onclick = async function () {
