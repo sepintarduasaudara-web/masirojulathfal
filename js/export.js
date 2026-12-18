@@ -483,7 +483,7 @@
       y = kopHal('5. PERKEMBANGAN SISWA & REKAP NILAI RAPOR', v(s.NamaLengkap) + '   •   NIS ' + v(s.NIS) + '   •   NISN ' + v(s.NISN));
       var sem = [1, 2, 3, 4, 5, 6];
       var infoSem = {}; per.semester.forEach(function (x) { infoSem[x.ke] = x; });
-      var head1 = [{ content: 'No', rowSpan: 2 }, { content: 'Mata Pelajaran', rowSpan: 2 }, { content: 'KKM', rowSpan: 2 }].concat(sem.map(function (k) { return { content: 'Smt ' + k + (infoSem[k] ? '\n' + infoSem[k].tahun : ''), colSpan: 2 }; }));
+      var head1 = [{ content: 'No', rowSpan: 2 }, { content: 'Mata Pelajaran', rowSpan: 2 }, { content: 'KKM', rowSpan: 2 }].concat(sem.map(function (k) { return { content: 'Smt ' + k + (infoSem[k] && infoSem[k].tahun ? '\n' + infoSem[k].tahun : ''), colSpan: 2 }; }));
       var head2 = []; sem.forEach(function () { head2.push('Nilai'); head2.push('Pred'); });
       var bodyN = [], no = 0, kelLalu = '';
       per.mapel.forEach(function (m) {
@@ -493,7 +493,7 @@
         sem.forEach(function (k) { var n = m.nilai[k]; r.push(n ? String(Math.round(n.akhir * 10) / 10) : ''); r.push(n ? v(n.predikat) : ''); });
         bodyN.push(r);
       });
-      if (!per.mapel.length) bodyN.push([{ content: 'Belum ada nilai rapor yang tercatat.', colSpan: 15, styles: { halign: 'center', textColor: [120, 120, 120] } }]);
+      if (!per.mapel.length) bodyN.push([{ content: 'Belum ada mata pelajaran (isi di submenu Mata Pelajaran).', colSpan: 15, styles: { halign: 'center', textColor: [120, 120, 120] } }]);
       var cs = { 0: { cellWidth: 8, halign: 'center' }, 1: { cellWidth: 62 }, 2: { cellWidth: 11, halign: 'center' } };
       for (var c = 3; c < 15; c++) cs[c] = { halign: 'center', cellWidth: c % 2 ? 16 : 13 };
       doc.autoTable({ startY: y, head: [head1, head2], body: bodyN, theme: 'grid', margin: { left: M, right: M },
@@ -503,9 +503,9 @@
 
       // Ketidakhadiran, ekstrakurikuler, sikap & prestasi per semester
       var semAda = per.semester;
-      var bodyAbs = [['Sakit'].concat(sem.map(function (k) { return infoSem[k] ? String(infoSem[k].absen.sakit) : ''; })),
-        ['Izin'].concat(sem.map(function (k) { return infoSem[k] ? String(infoSem[k].absen.izin) : ''; })),
-        ['Tanpa keterangan (alpa)'].concat(sem.map(function (k) { return infoSem[k] ? String(infoSem[k].absen.alfa) : ''; }))];
+      var bodyAbs = [['Sakit'].concat(sem.map(function (k) { return infoSem[k] ? String(infoSem[k].absen.sakit === undefined ? '' : infoSem[k].absen.sakit) : ''; })),
+        ['Izin'].concat(sem.map(function (k) { return infoSem[k] ? String(infoSem[k].absen.izin === undefined ? '' : infoSem[k].absen.izin) : ''; })),
+        ['Tanpa keterangan (alpa)'].concat(sem.map(function (k) { return infoSem[k] ? String(infoSem[k].absen.alfa === undefined ? '' : infoSem[k].absen.alfa) : ''; }))];
       var ekNama = {}; semAda.forEach(function (x) { x.ekskul.forEach(function (e) { ekNama[e.nama] = 1; }); });
       var bodyEk = Object.keys(ekNama).map(function (n) { return [n].concat(sem.map(function (k) { var e = infoSem[k] && infoSem[k].ekskul.filter(function (z) { return z.nama === n; })[0]; return e ? (e.predikat || '') + (e.kehadiran && e.kehadiran !== '-' ? (e.predikat ? ' • ' : '') + 'hadir ' + e.kehadiran : '') : ''; })); });
       if (!bodyEk.length) bodyEk = [['Tidak mengikuti ekstrakurikuler', '', '', '', '', '', '']];
@@ -524,7 +524,7 @@
       tabelSem('Catatan Sikap, Perilaku & Prestasi', [
         ['Sikap / perilaku'].concat(sem.map(function (k) { return infoSem[k] ? infoSem[k].sikap || '' : ''; })),
         ['Prestasi'].concat(sem.map(function (k) { return infoSem[k] ? infoSem[k].prestasi || '' : ''; })),
-        ['Poin pelanggaran'].concat(sem.map(function (k) { return infoSem[k] ? String(infoSem[k].poinPelanggaran || 0) : ''; })),
+        ['Poin pelanggaran'].concat(sem.map(function (k) { return infoSem[k] ? (infoSem[k].poinPelanggaran === '' ? '' : String(infoSem[k].poinPelanggaran || 0)) : ''; })),
         ['Catatan wali kelas'].concat(sem.map(function (k) { return infoSem[k] ? infoSem[k].catatanWali || '' : ''; }))
       ]);
 
