@@ -242,6 +242,7 @@
               (activeId === 'siswa' || activeId === 'guru' ? '<select id="m-f-status" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs"><option value="">Aktif & Nonaktif</option><option value="Aktif" ' + (_filterStatus === 'Aktif' ? 'selected' : '') + '>Aktif</option><option value="Nonaktif" ' + (_filterStatus === 'Nonaktif' ? 'selected' : '') + '>Nonaktif</option></select>' : '') +
             '</div>' +
             '<div class="flex gap-2">' +
+              (activeId === 'siswa' && ['SUPERADMIN', 'KEPALA_MADRASAH'].indexOf((API.getStoredUser() || {}).role) > -1 ? '<button type="button" id="m-pindah-kelas" class="btn-pill btn-outline text-xs min-h-[40px] px-4"><span class="material-symbols-outlined text-base">move_up</span><span>Pindah / Koreksi Kelas</span></button>' : '') +
               (activeId === 'siswa' ? '<button type="button" id="m-qr-semua" class="btn-pill btn-outline text-xs min-h-[40px] px-4"><span class="material-symbols-outlined text-base">qr_code_2</span><span>QR Semua Siswa</span></button>' : '') +
               '<button type="button" id="m-exp-xlsx" class="btn-pill btn-mint text-xs min-h-[40px] px-4">Ekspor Excel</button>' +
               '<button type="button" id="m-exp-pdf" class="btn-pill btn-outline text-xs min-h-[40px] px-4">PDF</button>' +
@@ -256,6 +257,8 @@
     if (activeId === 'siswa') bindModeSiswa(container);
     var bq = document.getElementById('m-qr-semua');
     if (bq) bq.onclick = function () { _modeSiswa = 'qr'; render(container, 'siswa'); };
+    var bpk = document.getElementById('m-pindah-kelas');
+    if (bpk) bpk.onclick = function () { modalPindahKelas(kelas, function () { render(container, 'siswa'); }); };
     // v1.6: pencarian ditunda sejenak agar tetap ringan pada ratusan data
     var tundaCari = null;
     document.getElementById('master-search').oninput = function (e) {
@@ -744,7 +747,9 @@
       matriks.push(baris);
     }
     while (matriks.length && matriks[matriks.length - 1].every(function (x) { return x === '' || x === null; })) matriks.pop();
-    return { nama: nama, matriks: matriks, awal: rg.s.r + 1 };
+  
+
+  return { nama: nama, matriks: matriks, awal: rg.s.r + 1 };
   }
 
   function handleImportExcel(activeDef, file, onDone) {
@@ -1022,6 +1027,77 @@
       '</div>');
     document.getElementById('sd-xlsx').onclick = function () { Exporter.exportExcel('sandi-akun-baru', 'Sandi Baru', list, kolom); };
     document.getElementById('sd-pdf').onclick = function () { Exporter.exportTablePdf('sandi-akun-baru', 'Daftar Sandi Akun Baru', 'RAHASIA — bagikan secara pribadi', list, kolom); };
+  }
+
+  /* v1.12.4 Pindah / Koreksi Kelas siswa — semua data terkait ikut disamakan */
+  function modalPindahKelas(kelas, selesai) {
+    var opsi = function (pilih) { return kelas.map(function (k) { return '<option value="' + UI.esc(k.KelasID) + '"' + (k.KelasID === pilih ? ' selected' : '') + '>' + UI.esc(k.NamaKelas) + '</option>'; }).join(''); };
+    UI.openModal('Pindah / Koreksi Kelas Siswa',
+      '<div class="flex flex-col gap-3 text-sm">' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+          '<label class="flex flex-col gap-1"><span class="text-xs font-semibold">Kelas asal</span><select id="pk-asal" class="' + INPUT + '"><option value="">— pilih —</option>' + opsi(_filterKelas) + '</select></label>' +
+          '<label class="flex flex-col gap-1"><span class="text-xs font-semibold">Kelas tujuan (yang benar)</span><select id="pk-tuju" class="' + INPUT + '"><option value="">— pilih —</option>' + opsi('') + '</select></label>' +
+        '</div>' +
+        '<input id="pk-cari" placeholder="Cari nama / NIS..." class="' + INPUT + '">' +
+        '<div id="pk-daftar" class="max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-white/10 p-2 text-xs text-slate-500">Pilih kelas asal untuk menampilkan siswa.</div>' +
+        '<div class="flex flex-col gap-1.5 text-xs">' +
+          '<label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="pk-mode" value="koreksi" checked class="mt-0.5"><span><b>Koreksi salah kelas</b> — siswa salah dimasukkan kelas. Presensi, nilai, izin, penilaian & presensi ekskul <b>tahun ajaran aktif</b> ikut dipindah ke kelas yang benar.</span></label>' +
+          '<label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="pk-mode" value="mutasi" class="mt-0.5"><span><b>Mutasi / pindah rombel</b> — siswa memang pindah kelas mulai sekarang. Riwayat lama tetap tercatat di kelas lama.</span></label>' +
+        '</div>' +
+        '<div id="pk-hasil"></div>' +
+        '<div class="flex flex-wrap justify-end gap-2"><button type="button" id="pk-pratinjau" class="btn-pill btn-outline text-sm">Pratinjau</button><button type="button" id="pk-simpan" class="btn-pill btn-primary text-sm" disabled>Pindahkan</button></div>' +
+      '</div>');
+    var siswa = [], dipilih = {};
+    var daftarEl = document.getElementById('pk-daftar'), hasilEl = document.getElementById('pk-hasil'), btnSimpan = document.getElementById('pk-simpan');
+    var tampil = function () {
+      var asal = document.getElementById('pk-asal').value, q = document.getElementById('pk-cari').value.toLowerCase().trim();
+      if (!asal) { daftarEl.innerHTML = 'Pilih kelas asal untuk menampilkan siswa.'; return; }
+      var list = siswa.filter(function (s) { return s.KelasID === asal && (!q || String(s.NamaLengkap).toLowerCase().indexOf(q) > -1 || String(s.NIS).indexOf(q) > -1); });
+      daftarEl.innerHTML = list.length ? '<label class="flex items-center gap-2 py-1 font-semibold text-slate-700 dark:text-slate-200"><input type="checkbox" id="pk-semua"> Pilih semua (' + list.length + ')</label>' +
+        list.map(function (s) { return '<label class="flex items-center gap-2 py-1 text-slate-700 dark:text-slate-200"><input type="checkbox" data-pk-sis="' + UI.esc(s.SiswaID) + '"' + (dipilih[s.SiswaID] ? ' checked' : '') + '> ' + UI.esc(s.NamaLengkap) + ' <span class="text-slate-400">' + UI.esc(s.NIS || '') + '</span></label>'; }).join('') : 'Tidak ada siswa di kelas ini.';
+      daftarEl.querySelectorAll('[data-pk-sis]').forEach(function (c) { c.onchange = function () { if (c.checked) dipilih[c.getAttribute('data-pk-sis')] = 1; else delete dipilih[c.getAttribute('data-pk-sis')]; btnSimpan.disabled = true; }; });
+      var semua = document.getElementById('pk-semua');
+      if (semua) semua.onchange = function () { daftarEl.querySelectorAll('[data-pk-sis]').forEach(function (c) { c.checked = semua.checked; c.onchange(); }); };
+    };
+    API.call('master.list', { entity: 'siswa' }, { force: true }).then(function (r) {
+      siswa = (r.data && (r.data.rows || r.data)) || [];
+      if (!Array.isArray(siswa)) siswa = [];
+      tampil();
+    });
+    document.getElementById('pk-asal').onchange = function () { dipilih = {}; btnSimpan.disabled = true; tampil(); };
+    document.getElementById('pk-cari').oninput = tampil;
+    document.getElementById('pk-tuju').onchange = function () { btnSimpan.disabled = true; };
+    document.querySelectorAll('input[name="pk-mode"]').forEach(function (x) { x.onchange = function () { btnSimpan.disabled = true; }; });
+    var kirim = function (pratinjau) {
+      var ids = Object.keys(dipilih), tuju = document.getElementById('pk-tuju').value;
+      var mode = (document.querySelector('input[name="pk-mode"]:checked') || {}).value || 'koreksi';
+      if (!ids.length) { UI.toast('Centang siswa yang akan dipindah.', 'warning'); return null; }
+      if (!tuju) { UI.toast('Pilih kelas tujuan.', 'warning'); return null; }
+      if (tuju === document.getElementById('pk-asal').value && mode === 'mutasi') { UI.toast('Kelas tujuan sama dengan kelas asal.', 'warning'); return null; }
+      return API.call('siswa.pindahKelas', { siswaIds: ids, kelasId: tuju, mode: mode, pratinjau: pratinjau });
+    };
+    var ringkas = function (d, mode) {
+      var bar = [['Data siswa', d.siswa], ['Buku induk', d.bukuInduk], ['Anggota ekskul', d.ekskul]];
+      if (mode === 'koreksi') bar = bar.concat([['Presensi', d.presensi], ['Nilai', d.nilai], ['Izin', d.izin], ['Penilaian', d.penilaian], ['Presensi ekskul', d.presensiEkskul]]);
+      return '<div class="rounded-xl bg-light-surface-low dark:bg-white/5 p-3 text-xs flex flex-col gap-1">' +
+        '<p class="font-semibold">' + d.daftar.length + ' siswa: ' + UI.esc(d.daftar.slice(0, 4).map(function (x) { return x.NamaLengkap + ' (' + x.dari + ' → ' + x.ke + ')'; }).join(', ')) + (d.daftar.length > 4 ? ', …' : '') + '</p>' +
+        '<p class="text-slate-500">' + bar.map(function (b) { return b[0] + ': <b>' + b[1] + '</b>'; }).join(' · ') + (mode === 'koreksi' && d.tahunAjaran ? ' — riwayat tahun ajaran ' + UI.esc(d.tahunAjaran) : '') + '</p></div>';
+    };
+    document.getElementById('pk-pratinjau').onclick = function () {
+      UI.withBusy(this, async function () {
+        var pr = kirim(true); if (!pr) return; var r = await pr;
+        if (!r.success) { UI.toast(r.message, 'error'); return; }
+        hasilEl.innerHTML = ringkas(r.data, (document.querySelector('input[name="pk-mode"]:checked') || {}).value);
+        btnSimpan.disabled = !r.data.daftar.length;
+      });
+    };
+    btnSimpan.onclick = function () {
+      UI.withBusy(this, async function () {
+        var pr = kirim(false); if (!pr) return; var r = await pr;
+        UI.toast(r.message, r.success ? 'success' : 'error');
+        if (r.success) { UI.closeModal(); if (selesai) selesai(); }
+      });
+    };
   }
 
   global.MasterView = { render: render };
