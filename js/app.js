@@ -491,6 +491,7 @@
         case 'kesiswaan':  AkademikViews.renderKesiswaan(main, subId); break;
         case 'keuangan':   KeuanganView.render(main, subId); break;
         case 'osis':       OsisView.render(main, subId); break;
+        case 'bukuinduk':  BukuIndukView.render(main, subId); break;
         case 'penilaian':  PenilaianView.render(main, subId); break;
         case 'informasi':  AdminViews.renderInformasi(main, subId); break;
         case 'sistem':     AdminViews.renderSistem(main, subId); break;

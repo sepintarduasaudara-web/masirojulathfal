@@ -378,7 +378,192 @@
     return true;
   }
 
+  /* ======================================================================
+   * v1.12 BUKU INDUK SISWA — PDF A4 (identitas & keterangan: tegak,
+   * rekap nilai semester 1–6: mendatar). Satu atau banyak siswa per berkas.
+   * ====================================================================== */
+  async function bukuInduk(list, skema, namaFile) {
+    if (!global.jspdf || !global.jspdf.jsPDF) { UI.toast('Library PDF sedang dimuat, coba sesaat lagi.', 'warning'); return false; }
+    var kop = await ambilKop(), logo = await logoDataUrl();
+    var doc = new global.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    var M = 14, pertama = true;
+    var hijau = [20, 83, 45];
+    var v = function (x) { var s = x === undefined || x === null ? '' : String(x).trim(); return s || '-'; };
+    var tgl = function (x) { return x ? tglPanjangId(String(x).slice(0, 10)) : '-'; };
+    var kopHal = function (judul, sub) {
+      var W = doc.internal.pageSize.getWidth();
+      if (logo) { try { doc.addImage(logo, 'PNG', M, 8, 18, 18); } catch (e) {} }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(13.5); doc.text(String(kop.nama || '').toUpperCase(), W / 2, 14, { align: 'center' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text(String(kop.alamat || ''), W / 2, 19, { align: 'center' });
+      var kontak = [kop.telepon ? 'Telp. ' + kop.telepon : '', kop.email || ''].filter(Boolean).join('  •  ');
+      if (kontak) doc.text(kontak, W / 2, 23, { align: 'center' });
+      doc.setLineWidth(0.7); doc.line(M, 27, W - M, 27); doc.setLineWidth(0.2); doc.line(M, 28, W - M, 28);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(judul, W / 2, 35, { align: 'center' });
+      if (sub) { doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(sub, W / 2, 40, { align: 'center' }); }
+      return sub ? 44 : 39;
+    };
+    var judulBagian = function (teks, y) {
+      var W = doc.internal.pageSize.getWidth();
+      if (y > doc.internal.pageSize.getHeight() - 30) { doc.addPage('a4', W > doc.internal.pageSize.getHeight() ? 'landscape' : 'portrait'); W = doc.internal.pageSize.getWidth(); y = 16; }
+      doc.setFillColor(hijau[0], hijau[1], hijau[2]); doc.rect(M, y, W - 2 * M, 6.5, 'F');
+      doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.text(teks, M + 2, y + 4.5);
+      doc.setTextColor(0, 0, 0);
+      return y + 7.5;
+    };
+    var tabelKV = function (rows, y, opt) {
+      doc.autoTable({ startY: y, body: rows, theme: 'grid', margin: { left: M, right: (opt && opt.kanan) || M },
+        styles: { fontSize: 8, cellPadding: 1, lineColor: [210, 214, 220], lineWidth: 0.15, valign: 'top' },
+        columnStyles: { 0: { cellWidth: 7, halign: 'center', textColor: [100, 116, 139] }, 1: { cellWidth: 58, fontStyle: 'bold' } } });
+      return doc.lastAutoTable.finalY + 2.5;
+    };
+    var opsiAktif = function (f, isi) { if (!f.jika) return true; var x = String(isi[f.jika.k] || ''); return Array.isArray(f.jika.v) ? f.jika.v.indexOf(x) > -1 : x === f.jika.v; };
+    var cari = function (id) { return skema.filter(function (b) { return b.id === id; })[0]; };
+
+    list.forEach(function (p) {
+      var s = p.siswa, d = p.data || {}, id = d.identitas || {}, per = p.perkembangan || { semester: [], mapel: [] };
+      if (!pertama) doc.addPage('a4', 'portrait');
+      pertama = false;
+      var W = doc.internal.pageSize.getWidth();
+      var y = kopHal('BUKU INDUK SISWA', 'Nomor Induk: ' + v(s.NIS) + '   •   NISN: ' + v(s.NISN) + '   •   Kelas: ' + v(s.NamaKelas));
+      // Pas foto 3×4
+      var fx = W - M - 30, fy = y + 9;
+      doc.setDrawColor(150); doc.setLineWidth(0.3); doc.rect(fx, fy, 30, 40);
+      if (p.foto) { try { doc.addImage(p.foto, p.foto.indexOf('image/png') > -1 ? 'PNG' : 'JPEG', fx + 0.5, fy + 0.5, 29, 39); } catch (e) {} }
+      else { doc.setFontSize(8); doc.setTextColor(150); doc.text('Pas Foto', fx + 15, fy + 19, { align: 'center' }); doc.text('3 × 4', fx + 15, fy + 23, { align: 'center' }); doc.setTextColor(0); }
+
+      y = judulBagian('1. IDENTITAS SISWA', y);
+      var alamat = [id.alamatJalan, (id.rt || id.rw) ? 'RT ' + v(id.rt) + ' / RW ' + v(id.rw) : '', id.desa ? 'Desa/Kel. ' + id.desa : '', id.kecamatan ? 'Kec. ' + id.kecamatan : '', id.kabupaten, id.kodePos].filter(Boolean).join(', ');
+      var saudara = [id.saudaraKandung ? id.saudaraKandung + ' kandung' : '', id.saudaraTiri ? id.saudaraTiri + ' tiri' : '', id.saudaraAngkat ? id.saudaraAngkat + ' angkat' : ''].filter(Boolean).join(', ');
+      var a = [
+        ['1', 'Nama lengkap', v(s.NamaLengkap)], ['2', 'NIS / NISN', v(s.NIS) + ' / ' + v(s.NISN)], ['3', 'NIK', v(id.nik)],
+        ['4', 'Jenis kelamin', s.JenisKelamin === 'L' ? 'Laki-laki' : s.JenisKelamin === 'P' ? 'Perempuan' : v(s.JenisKelamin)],
+        ['5', 'Tempat, tanggal lahir', v(s.TempatLahir) + ', ' + tgl(s.TanggalLahir)], ['6', 'Agama / kewarganegaraan', v(id.agama) + ' / ' + v(id.kewarganegaraan)],
+        ['7', 'Status dalam keluarga', v(id.statusKeluarga)], ['8', 'Anak ke- / jumlah saudara', v(id.anakKe) + (saudara ? ' / ' + saudara : '')],
+        ['9', 'Bahasa sehari-hari', v(id.bahasa)], ['10', 'Alamat tempat tinggal', v(alamat)], ['11', 'Nomor telepon / HP', v(id.telepon)],
+        ['12', 'Tinggal dengan', v(id.tinggalDengan)], ['13', 'Jarak ke madrasah', id.jarak ? id.jarak + ' km' : '-']
+      ];
+      y = tabelKV(a, y, { kanan: M + 34 });
+      y = Math.max(y, fy + 44);
+
+      // Orang tua: Ayah | Ibu
+      y = judulBagian('2. KETERANGAN ORANG TUA (AYAH & IBU)', y);
+      var ay = d.ayah || {}, ib = d.ibu || {};
+      var fOrtu = (cari('ayah') || { field: [] }).field;
+      var bodyOrtu = fOrtu.filter(function (f) { return f.k !== 'tahunMeninggal' && f.k !== 'tanggalLahir'; }).map(function (f, i) {
+        var label = f.k === 'tempatLahir' ? 'Tempat, tanggal lahir' : f.l;
+        var nilai = function (o) {
+          if (f.k === 'tempatLahir') return v(o.tempatLahir) + ', ' + tgl(o.tanggalLahir);
+          if (f.k === 'status') return v(o.status) + (o.status === 'Meninggal Dunia' && o.tahunMeninggal ? ' (tahun ' + o.tahunMeninggal + ')' : '');
+          return v(o[f.k]);
+        };
+        return [String(i + 1), label, nilai(ay), nilai(ib)];
+      });
+      doc.autoTable({ startY: y, head: [['No', 'Keterangan', 'Ayah', 'Ibu']], body: bodyOrtu, theme: 'grid', margin: { left: M, right: M },
+        headStyles: { fillColor: [236, 253, 245], textColor: [20, 83, 45], fontStyle: 'bold', fontSize: 8 },
+        styles: { fontSize: 8, cellPadding: 1, lineColor: [210, 214, 220], lineWidth: 0.15, valign: 'top' },
+        columnStyles: { 0: { cellWidth: 7, halign: 'center', textColor: [100, 116, 139] }, 1: { cellWidth: 44, fontStyle: 'bold' } } });
+      y = doc.lastAutoTable.finalY + 2.5;
+
+      var kes = d.kesehatan || {};
+      y = judulBagian('3. KESEHATAN & JASMANI', y);
+      y = tabelKV([['1', 'Golongan darah', v(kes.golDarah)], ['2', 'Penyakit yang pernah diderita', v(kes.penyakit)], ['3', 'Kelainan jasmani', v(kes.kelainan)],
+        ['4', 'Tinggi / berat badan', (kes.tinggi ? kes.tinggi + ' cm' : '-') + ' / ' + (kes.berat ? kes.berat + ' kg' : '-') + (kes.tanggalUkur ? ' (diukur ' + tgl(kes.tanggalUkur) + ')' : '')]], y);
+
+      var pd = d.pendidikan || {};
+      y = judulBagian('4. PENDIDIKAN SEBELUMNYA', y);
+      var bPd = [['1', 'Diterima di madrasah ini', 'Kelas ' + v(pd.diterimaKelas) + (pd.program ? ' — ' + pd.program : '') + ', tanggal ' + tgl(pd.tanggalDiterima)],
+        ['2', 'Sekolah / madrasah asal', v(pd.asalSekolah)], ['3', 'Tanggal & nomor ijazah / STTB', tgl(pd.tanggalIjazah) + ' — No. ' + v(pd.noIjazah)], ['4', 'Lama belajar', v(pd.lamaBelajar)]];
+      if (pd.pindahan === 'Ya') { bPd.push(['5', 'Pindahan dari', v(pd.pindahDari)]); bPd.push(['6', 'Alasan pindah', v(pd.alasanPindah)]); }
+      else bPd.push(['5', 'Siswa pindahan', 'Tidak']);
+      y = tabelKV(bPd, y);
+
+      // ===== Halaman perkembangan (mendatar) =====
+      doc.addPage('a4', 'landscape');
+      W = doc.internal.pageSize.getWidth();
+      y = kopHal('5. PERKEMBANGAN SISWA & REKAP NILAI RAPOR', v(s.NamaLengkap) + '   •   NIS ' + v(s.NIS) + '   •   NISN ' + v(s.NISN));
+      var sem = [1, 2, 3, 4, 5, 6];
+      var infoSem = {}; per.semester.forEach(function (x) { infoSem[x.ke] = x; });
+      var head1 = [{ content: 'No', rowSpan: 2 }, { content: 'Mata Pelajaran', rowSpan: 2 }, { content: 'KKM', rowSpan: 2 }].concat(sem.map(function (k) { return { content: 'Smt ' + k + (infoSem[k] ? '\n' + infoSem[k].tahun : ''), colSpan: 2 }; }));
+      var head2 = []; sem.forEach(function () { head2.push('Nilai'); head2.push('Pred'); });
+      var bodyN = [], no = 0, kelLalu = '';
+      per.mapel.forEach(function (m) {
+        if (m.kelompok !== kelLalu) { kelLalu = m.kelompok; bodyN.push([{ content: m.kelompok, colSpan: 15, styles: { fontStyle: 'bold', fillColor: [241, 245, 249] } }]); }
+        no++;
+        var r = [String(no), m.nama, m.kkm ? String(m.kkm) : '-'];
+        sem.forEach(function (k) { var n = m.nilai[k]; r.push(n ? String(Math.round(n.akhir * 10) / 10) : ''); r.push(n ? v(n.predikat) : ''); });
+        bodyN.push(r);
+      });
+      if (!per.mapel.length) bodyN.push([{ content: 'Belum ada nilai rapor yang tercatat.', colSpan: 15, styles: { halign: 'center', textColor: [120, 120, 120] } }]);
+      var cs = { 0: { cellWidth: 8, halign: 'center' }, 1: { cellWidth: 62 }, 2: { cellWidth: 11, halign: 'center' } };
+      for (var c = 3; c < 15; c++) cs[c] = { halign: 'center', cellWidth: c % 2 ? 16 : 13 };
+      doc.autoTable({ startY: y, head: [head1, head2], body: bodyN, theme: 'grid', margin: { left: M, right: M },
+        headStyles: { fillColor: hijau, textColor: 255, fontSize: 7.5, halign: 'center', valign: 'middle' },
+        styles: { fontSize: 8, cellPadding: 1.2, lineColor: [210, 214, 220], lineWidth: 0.15 }, columnStyles: cs });
+      y = doc.lastAutoTable.finalY + 4;
+
+      // Ketidakhadiran, ekstrakurikuler, sikap & prestasi per semester
+      var semAda = per.semester;
+      var bodyAbs = [['Sakit'].concat(sem.map(function (k) { return infoSem[k] ? String(infoSem[k].absen.sakit) : ''; })),
+        ['Izin'].concat(sem.map(function (k) { return infoSem[k] ? String(infoSem[k].absen.izin) : ''; })),
+        ['Tanpa keterangan (alpa)'].concat(sem.map(function (k) { return infoSem[k] ? String(infoSem[k].absen.alfa) : ''; }))];
+      var ekNama = {}; semAda.forEach(function (x) { x.ekskul.forEach(function (e) { ekNama[e.nama] = 1; }); });
+      var bodyEk = Object.keys(ekNama).map(function (n) { return [n].concat(sem.map(function (k) { var e = infoSem[k] && infoSem[k].ekskul.filter(function (z) { return z.nama === n; })[0]; return e ? (e.predikat || '') + (e.kehadiran && e.kehadiran !== '-' ? (e.predikat ? ' • ' : '') + 'hadir ' + e.kehadiran : '') : ''; })); });
+      if (!bodyEk.length) bodyEk = [['Tidak mengikuti ekstrakurikuler', '', '', '', '', '', '']];
+      var headSem = [['Uraian'].concat(sem.map(function (k) { return 'Smt ' + k; }))];
+      var csSem = { 0: { cellWidth: 62, fontStyle: 'bold' } }; for (var j = 1; j <= 6; j++) csSem[j] = { halign: 'center' };
+      var tabelSem = function (judul, body) {
+        if (y > doc.internal.pageSize.getHeight() - 30) { doc.addPage('a4', 'landscape'); y = 16; }
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.text(judul, M, y); y += 1.5;
+        doc.autoTable({ startY: y, head: headSem, body: body, theme: 'grid', margin: { left: M, right: M },
+          headStyles: { fillColor: [236, 253, 245], textColor: [20, 83, 45], fontSize: 8, halign: 'center' },
+          styles: { fontSize: 8, cellPadding: 1.2, lineColor: [210, 214, 220], lineWidth: 0.15, valign: 'top' }, columnStyles: csSem });
+        y = doc.lastAutoTable.finalY + 4;
+      };
+      tabelSem('Catatan Ketidakhadiran (hari)', bodyAbs);
+      tabelSem('Kegiatan Ekstrakurikuler', bodyEk);
+      tabelSem('Catatan Sikap, Perilaku & Prestasi', [
+        ['Sikap / perilaku'].concat(sem.map(function (k) { return infoSem[k] ? infoSem[k].sikap || '' : ''; })),
+        ['Prestasi'].concat(sem.map(function (k) { return infoSem[k] ? infoSem[k].prestasi || '' : ''; })),
+        ['Poin pelanggaran'].concat(sem.map(function (k) { return infoSem[k] ? String(infoSem[k].poinPelanggaran || 0) : ''; })),
+        ['Catatan wali kelas'].concat(sem.map(function (k) { return infoSem[k] ? infoSem[k].catatanWali || '' : ''; }))
+      ]);
+
+      var ak = d.akhir || {};
+      y = judulBagian('6. KETERANGAN AKHIR (KELULUSAN / MUTASI)', y);
+      var bAk = [['1', 'Keadaan', v(ak.jenis || 'Masih Bersekolah')]];
+      if (ak.jenis === 'Lulus') bAk = bAk.concat([['2', 'Tahun pelajaran kelulusan', v(ak.tahunLulus)], ['3', 'Tanggal & nomor seri ijazah', tgl(ak.tanggalIjazahLulus) + ' — No. ' + v(ak.noSeriIjazah)],
+        ['4', 'Tanggal & nomor SKL / transkrip', tgl(ak.tanggalSKL) + ' — No. ' + v(ak.noSKL)], ['5', 'Melanjutkan ke', v(ak.melanjutkan)]]);
+      else if (ak.jenis && ak.jenis !== 'Masih Bersekolah') bAk = bAk.concat([['2', 'Tanggal meninggalkan madrasah', tgl(ak.tanggalKeluar)], ['3', 'Alasan', v(ak.alasanKeluar)]].concat(ak.pindahKe ? [['4', 'Pindah ke', v(ak.pindahKe)]] : []));
+      y = tabelKV(bAk, y);
+
+      // Tanda tangan
+      var H = doc.internal.pageSize.getHeight();
+      W = doc.internal.pageSize.getWidth();
+      y += 4;
+      if (y > H - 42) { doc.addPage('a4', 'landscape'); W = doc.internal.pageSize.getWidth(); y = 20; }
+      var kanan = W - M - 45;
+      var now = new Date(), iso = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
+      doc.text((kop.kota ? kop.kota + ', ' : '') + tglPanjangId(iso), kanan, y + 2, { align: 'center' });
+      doc.text('Kepala Madrasah', kanan, y + 7, { align: 'center' });
+      doc.setFont('helvetica', 'bold'); doc.text(kop.kepala || '(.................................)', kanan, y + 30, { align: 'center' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+      if (kop.nipKepala) doc.text('NUPTK/NIP. ' + kop.nipKepala, kanan, y + 35, { align: 'center' });
+      if (p.verifikasi) { doc.setFontSize(8); doc.setTextColor(20, 83, 45); doc.text('Terverifikasi oleh ' + p.verifikasi.oleh + ' — ' + String(p.verifikasi.pada || '').slice(0, 10), M, y + 35); doc.setTextColor(0); }
+    });
+    // Nomor halaman
+    var n = doc.internal.getNumberOfPages();
+    for (var i = 1; i <= n; i++) {
+      doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(120);
+      doc.text('Buku Induk Siswa — ' + String(kop.nama || '') + ' • Hal. ' + i + ' / ' + n, doc.internal.pageSize.getWidth() / 2, doc.internal.pageSize.getHeight() - 6, { align: 'center' });
+      doc.setTextColor(0);
+    }
+    doc.save((namaFile || 'buku-induk') + '.pdf');
+    return true;
+  }
+
   global.Exporter = {
+    bukuInduk: bukuInduk,
     suratPanggilan: suratPanggilan,
     formatRp: formatRp,
     exportExcel: exportExcel,

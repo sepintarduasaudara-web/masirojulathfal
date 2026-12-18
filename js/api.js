@@ -61,7 +61,7 @@
 
   // v1.4: daftar baca diperluas. Aksi baca yang dulu dianggap "tulis" ikut menghapus seluruh
   // cache layar setiap kali dibuka, sehingga semua halaman terasa lambat.
-  var AKSI_BACA_TAMBAHAN = /^(berkas\.lihat|kartu\.(setting|data|ids|qr)|akun\.superList|jadwal\.saya|honor\.(setting|rekap|potonganList|kegiatanList|tambahanList)|loket\.siswa|izin\.siswaList|osis\.data|presensi\.rekapHadir|bayar\.konfirmasi(Data|List)|penilaian\.(data|rekap)|kas\.data|keuangan\.(riwayat|bku|kop)|bayar\.(jenisList|jenisData|list)|profil\.get|presensi\.(guruInfo|lokasi)|cbt\.soal|soal\.(opsi|paketList|list)|ekskul\.(data|sesiList|sesiToken|presensiSesi|rekap)|finance\.(\w+List|laporan)|bos\.data|system\.(rolesList|secretsList|auditList|backupJson)|migrasi\.scan)$/;
+  var AKSI_BACA_TAMBAHAN = /^(berkas\.lihat|kartu\.(setting|data|ids|qr)|akun\.superList|jadwal\.saya|honor\.(setting|rekap|potonganList|kegiatanList|tambahanList)|loket\.siswa|izin\.siswaList|osis\.data|bukuInduk\.(get|list)|presensi\.rekapHadir|bayar\.konfirmasi(Data|List)|penilaian\.(data|rekap)|kas\.data|keuangan\.(riwayat|bku|kop)|bayar\.(jenisList|jenisData|list)|profil\.get|presensi\.(guruInfo|lokasi)|cbt\.soal|soal\.(opsi|paketList|list)|ekskul\.(data|sesiList|sesiToken|presensiSesi|rekap)|finance\.(\w+List|laporan)|bos\.data|system\.(rolesList|secretsList|auditList|backupJson)|migrasi\.scan)$/;
   // Dibaca langsung tanpa disimpan di cache (data besar / berubah tiap detik)
   var AKSI_TANPA_CACHE = /^(profil\.get|berkas\.lihat|ekskul\.sesiToken|kartu\.(data|ids|qr)|presensi\.(guruInfo|lokasi)|system\.backupJson|migrasi\.scan|cbt\.soal)$/;
   function isReadAction(action) {

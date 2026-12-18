@@ -87,6 +87,15 @@
         { id: 'rekap_absensi', label: 'Rekapitulasi Kehadiran', icon: 'summarize', roles: ['KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU_PIKET', 'GURU', 'SISWA', 'ORTU'] }
       ]
     },
+    // v1.12: Buku Induk Siswa
+    {
+      id: 'bukuinduk', label: 'Buku Induk', icon: 'menu_book', roles: ['SISWA', 'ORTU', 'WAKA_KURIKULUM', 'KEPALA_MADRASAH'],
+      submenus: [
+        { id: 'saya', label: 'Buku Induk Saya', icon: 'badge', roles: ['SISWA', 'ORTU'] },
+        { id: 'daftar', label: 'Daftar & Edit Siswa', icon: 'list_alt', roles: ['WAKA_KURIKULUM', 'KEPALA_MADRASAH'] },
+        { id: 'rekap', label: 'Rekapitulasi', icon: 'donut_large', roles: ['WAKA_KURIKULUM', 'KEPALA_MADRASAH'] }
+      ]
+    },
     // v1.11: OSIS (Pembina OSIS mengelola; Kepala Madrasah & Waka Kesiswaan melihat)
     {
       id: 'osis', label: 'OSIS', icon: 'diversity_3', roles: ['PEMBINA_OSIS', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN'],
