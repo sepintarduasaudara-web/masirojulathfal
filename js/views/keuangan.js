@@ -46,6 +46,7 @@
     container.innerHTML = '<div class="flex flex-col gap-5 view-enter"><div id="keuangan-body"></div></div>';
     var body = document.getElementById('keuangan-body');
     if (active === 'pembayaran') { if (isOrtuSiswa) renderTagihanOrtu(body); else renderPembayaranAdmin(body, canManage); }
+    else if (active === 'konfirmasi') renderKonfirmasiSiswa(body);
     else if (active === 'riwayat') renderRiwayat(body);
     else if (active === 'kas') renderKas(body);
     else if (active === 'honor') HonorView.renderHonor(body);
@@ -75,6 +76,118 @@
     return '<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ' + w + '">' + esc(st) + '</span>';
   }
 
+  var _jumlahKonfirmasi = 0;
+  var BULAN_K = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  function tglK(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? Number(p[2]) + ' ' + BULAN_K[Number(p[1]) - 1] + ' ' + p[0] : (iso || '-'); }
+  function badgeKonf(r) {
+    var w = { Menunggu: 'bg-warning-bg text-amber-900', Selesai: 'bg-mint-surface text-on-mint-surface', 'Tidak Datang': 'bg-danger-bg text-danger', Dibatalkan: 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300' };
+    return '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold ' + (w[r.Status] || '') + '">' + esc(r.Status) + '</span>';
+  }
+
+  /* ---------- v1.11 Konfirmasi akan membayar di sekolah (akun siswa/ortu) ---------- */
+  function renderKonfirmasiSiswa(body) {
+    body.innerHTML = '<div class="sirfal-card p-6 text-sm text-slate-500">Memuat tagihan...</div>';
+    API.call('bayar.konfirmasiData', {}).then(function (res) {
+      if (!res || !res.success) { body.innerHTML = '<div class="sirfal-card p-6 text-sm text-danger">' + esc((res && res.message) || 'Gagal memuat.') + '</div>'; return; }
+      var d = res.data || { tagihan: [], riwayat: [] };
+      var ulang = function () { renderKonfirmasiSiswa(body); };
+      var besok = (function () { var x = new Date(); x.setDate(x.getDate() + 1); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); })();
+      var hariIni = (function () { var x = new Date(); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); })();
+      var bisa = d.tagihan.filter(function (t) { return !t.sudahDikonfirmasi; });
+      body.innerHTML =
+        '<div class="grid grid-cols-1 xl:grid-cols-12 gap-5">' +
+          '<form id="kf-form" class="xl:col-span-7 sirfal-card p-5 flex flex-col gap-4">' +
+            '<div><h2 class="font-title font-bold text-lg">Konfirmasi Bayar di Sekolah</h2><p class="text-xs text-slate-500">Beri tahu bendahara bahwa kamu akan membayar <b>tunai langsung di sekolah</b>. Centang tagihan (semua jenis pembayaran), pilih tanggal datang, lalu kirim.</p></div>' +
+            '<div class="flex flex-col gap-2">' + (d.tagihan.map(function (t) {
+              return '<label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-slate-200 dark:border-white/10 ' + (t.sudahDikonfirmasi ? 'opacity-60' : 'cursor-pointer hover:bg-light-surface-low dark:hover:bg-dark-surface-2') + '">' +
+                '<div class="flex items-center gap-3">' + (t.sudahDikonfirmasi ? '<span class="material-symbols-outlined text-amber-600">schedule</span>' : '<input type="checkbox" class="kf-chk rounded text-light-primary" value="' + esc(t.TagihanID) + '" data-sisa="' + t.Sisa + '">') +
+                  '<div><p class="font-semibold text-sm">' + esc(t.NamaTagihan) + '</p><p class="text-[11px] text-slate-500">' + esc(t.Kategori || '') + (t.Terbayar ? ' • sudah dicicil ' + Exporter.formatRp(t.Terbayar) : '') + (t.JatuhTempo ? ' • jatuh tempo ' + tglK(t.JatuhTempo) : '') + (t.sudahDikonfirmasi ? ' • <b class="text-amber-700">dikonfirmasi ' + tglK(t.sudahDikonfirmasi) + '</b>' : '') + '</p></div></div>' +
+                '<div class="text-right"><p class="font-bold text-sm tabular-nums">' + Exporter.formatRp(t.Sisa) + '</p>' + UI.statusBadge(t.Status) + '</div>' +
+              '</label>';
+            }).join('') || '<p class="text-sm text-slate-500 py-6 text-center">Tidak ada tagihan yang perlu dibayar. 🎉</p>') + '</div>' +
+            (bisa.length ? '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+              '<label class="flex flex-col gap-1"><span class="text-xs font-semibold text-slate-600 dark:text-slate-300">Rencana tanggal datang *</span><input required type="date" name="tgl" min="' + hariIni + '" value="' + besok + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></label>' +
+              '<label class="flex flex-col gap-1"><span class="text-xs font-semibold text-slate-600 dark:text-slate-300">Catatan untuk bendahara</span><input name="catatan" maxlength="300" placeholder="Contoh: dibayar oleh ayah saat jam pulang" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></label>' +
+            '</div>' +
+            '<div class="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-200/70 dark:border-white/10"><p class="text-sm">Total dibawa: <b id="kf-total" class="font-mono">Rp 0</b></p><button type="submit" id="kf-kirim" class="btn-pill btn-primary text-sm" disabled><span class="material-symbols-outlined text-base">send</span>Kirim Konfirmasi</button></div>' : '') +
+          '</form>' +
+          '<div class="xl:col-span-5 sirfal-card p-5 flex flex-col gap-3"><h3 class="font-title font-bold text-base">Riwayat Konfirmasi</h3>' + (d.riwayat.map(function (r) {
+            return '<div class="p-3.5 rounded-2xl bg-light-surface-low/70 dark:bg-dark-surface-2 flex flex-col gap-1 text-xs">' +
+              '<div class="flex items-center justify-between gap-2"><b class="text-sm">' + tglK(r.RencanaTanggal) + '</b>' + badgeKonf(r) + '</div>' +
+              '<p class="text-slate-600 dark:text-slate-300">' + esc(String(r.Rincian || '').replace(/ \((\d+)\)/g, function (m, n) { return ' (' + Exporter.formatRp(Number(n)) + ')'; })) + '</p>' +
+              '<p>Total: <b>' + Exporter.formatRp(r.Total) + '</b>' + (r.Catatan ? ' • ' + esc(r.Catatan) : '') + '</p>' +
+              (r.Status === 'Menunggu' ? '<button type="button" data-kf-batal="' + esc(r.KonfirmasiID) + '" class="self-start text-danger font-semibold underline">Batalkan</button>' : (r.DiprosesOleh ? '<p class="text-[11px] text-slate-400">Diproses ' + esc(r.DiprosesOleh) + '</p>' : '')) +
+            '</div>';
+          }).join('') || '<p class="text-sm text-slate-500">Belum ada konfirmasi.</p>') + '</div>' +
+        '</div>';
+      var f = document.getElementById('kf-form');
+      var hitung = function () {
+        var cs = Array.from(f.querySelectorAll('.kf-chk:checked'));
+        var tot = cs.reduce(function (a, c) { return a + Number(c.getAttribute('data-sisa')); }, 0);
+        var el = document.getElementById('kf-total'); if (el) el.textContent = Exporter.formatRp(tot);
+        var b = document.getElementById('kf-kirim'); if (b) { b.disabled = !cs.length; b.innerHTML = '<span class="material-symbols-outlined text-base">send</span>Kirim Konfirmasi' + (cs.length ? ' (' + cs.length + ')' : ''); }
+      };
+      f.querySelectorAll('.kf-chk').forEach(function (c) { c.onchange = hitung; });
+      f.onsubmit = function (e) {
+        e.preventDefault();
+        var ids = Array.from(f.querySelectorAll('.kf-chk:checked')).map(function (c) { return c.value; });
+        UI.withBusy(document.getElementById('kf-kirim'), async function () {
+          var r = await API.call('bayar.konfirmasiKirim', { tagihanIds: ids, rencanaTanggal: f.tgl.value, catatan: f.catatan.value });
+          UI.toast(r.message, r.success ? 'success' : 'error'); if (r.success) ulang();
+        });
+      };
+      body.querySelectorAll('[data-kf-batal]').forEach(function (b) {
+        b.onclick = async function () {
+          if (!confirm('Batalkan konfirmasi ini?')) return;
+          var r = await API.call('bayar.konfirmasiBatal', { KonfirmasiID: b.getAttribute('data-kf-batal') });
+          UI.toast(r.message, r.success ? 'success' : 'error'); if (r.success) ulang();
+        };
+      });
+    });
+  }
+
+  /* ---------- v1.11 Daftar konfirmasi siswa (bendahara) ---------- */
+  function renderKonfirmasiAdmin(el, canManage, ulangInduk) {
+    el.innerHTML = '<p class="text-sm text-slate-500">Memuat konfirmasi siswa...</p>';
+    var filt = 'Menunggu';
+    API.call('bayar.konfirmasiList', {}).then(function (res) {
+      if (!res || !res.success) { el.innerHTML = '<p class="text-sm text-danger">' + esc((res && res.message) || 'Gagal memuat.') + '</p>'; return; }
+      var d = res.data;
+      _jumlahKonfirmasi = d.ringkas.menunggu;
+      var gambar = function () {
+        var rows = d.rows.filter(function (r) { return filt === 'Semua' || r.Status === filt; });
+        el.innerHTML =
+          '<div class="flex flex-col gap-4">' +
+            '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' +
+              '<div class="sirfal-card p-4"><p class="text-xs text-slate-500">Menunggu kedatangan</p><p class="font-title font-bold text-2xl text-amber-700">' + d.ringkas.menunggu + '</p></div>' +
+              '<div class="sirfal-card p-4"><p class="text-xs text-slate-500">Rencana datang hari ini</p><p class="font-title font-bold text-2xl text-light-primary">' + d.ringkas.hariIni + '</p></div>' +
+              '<div class="sirfal-card p-4"><p class="text-xs text-slate-500">Perkiraan uang masuk</p><p class="font-title font-bold text-xl">' + Exporter.formatRp(d.ringkas.totalMenunggu) + '</p></div>' +
+            '</div>' +
+            '<div class="flex flex-wrap items-center justify-between gap-2"><div class="inline-flex rounded-full bg-light-surface-low dark:bg-dark-surface-2 p-1 text-xs font-semibold" id="kfa-f">' + ['Menunggu', 'Selesai', 'Tidak Datang', 'Dibatalkan', 'Semua'].map(function (s) { return '<button type="button" data-f="' + s + '" class="px-3 py-1.5 rounded-full ' + (s === filt ? 'bg-white dark:bg-dark-surface shadow text-slate-900 dark:text-white' : 'text-slate-500') + '">' + s + '</button>'; }).join('') + '</div>' +
+              '<p class="text-[11px] text-slate-500">Catat pembayarannya seperti biasa di tab jenis pembayaran; lalu tandai konfirmasi Selesai.</p></div>' +
+            UI.responsiveTable(rows, [
+              { key: 'RencanaTanggal', label: 'Rencana Datang', mono: true, render: function (r) { return tglK(r.RencanaTanggal); } },
+              { key: 'NamaSiswa', label: 'Siswa', bold: true, render: function (r) { return esc(r.NamaSiswa) + '<br><span class="text-[11px] font-normal text-slate-500">' + esc(r.Kelas) + '</span>'; } },
+              { key: 'Rincian', label: 'Tagihan', render: function (r) { return '<span class="text-xs">' + esc(String(r.Rincian || '').replace(/ \((\d+)\)/g, '')) + '</span>' + (r.Catatan ? '<br><span class="text-[11px] text-slate-500">' + esc(r.Catatan) + '</span>' : ''); } },
+              { key: 'Total', label: 'Total', mono: true, render: function (r) { return Exporter.formatRp(r.Total) + (r.semuaLunas ? '<br><span class="text-[11px] text-emerald-700 font-semibold">sudah lunas</span>' : ''); } },
+              { key: 'Status', label: 'Status', render: function (r) { return badgeKonf(r); } },
+              { key: 'aksi', label: '', render: function (r) { return canManage && r.Status === 'Menunggu' ? '<div class="flex flex-wrap justify-end gap-1"><button type="button" data-kfp="Selesai" data-id="' + esc(r.KonfirmasiID) + '" class="btn-pill btn-emerald text-[11px]">Selesai</button><button type="button" data-kfp="Tidak Datang" data-id="' + esc(r.KonfirmasiID) + '" class="btn-pill btn-outline text-[11px]">Tidak Datang</button></div>' : ''; } }
+            ], { limit: 300 }) +
+          '</div>';
+        el.querySelectorAll('#kfa-f [data-f]').forEach(function (b) { b.onclick = function () { filt = b.getAttribute('data-f'); gambar(); }; });
+        el.querySelectorAll('[data-kfp]').forEach(function (b) {
+          b.onclick = function () {
+            UI.withBusy(b, async function () {
+              var r = await API.call('bayar.konfirmasiProses', { KonfirmasiID: b.getAttribute('data-id'), Status: b.getAttribute('data-kfp') });
+              UI.toast(r.message, r.success ? 'success' : 'error'); if (r.success) renderKonfirmasiAdmin(el, canManage, ulangInduk);
+            });
+          };
+        });
+      };
+      gambar();
+    });
+  }
+
   function renderPembayaranAdmin(body, canManage) {
     body.innerHTML = '<div class="sirfal-card p-6 text-sm text-slate-500">Memuat jenis pembayaran...</div>';
     API.call('bayar.jenisList', {}).then(function (res) {
@@ -93,6 +206,7 @@
     });
     tabs.push(['cari', 'Cari & Edit']);
     tabs.push(['verif', 'Verifikasi Transfer']);
+    tabs.push(['konfirmasi', 'Konfirmasi Siswa' + (_jumlahKonfirmasi ? ' (' + _jumlahKonfirmasi + ')' : '')]);
     tabs.push(['tabungan', 'Tabungan']);
     if (canManage) tabs.push(['atur', 'Pengaturan']);
     if (!tabs.some(function (t) { return t[0] === _tabBayar; })) _tabBayar = aktif.length ? tabs[0][0] : (canManage ? 'atur' : 'cari');
@@ -111,6 +225,7 @@
     if (_tabBayar === 'atur') renderPengaturanBayar(isi, d, ulang);
     else if (_tabBayar === 'cari') renderCariPembayaran(isi, canManage, d);
     else if (_tabBayar === 'verif') renderVerifikasi(isi, canManage);
+    else if (_tabBayar === 'konfirmasi') renderKonfirmasiAdmin(isi, canManage, ulang);
     else if (_tabBayar === 'tabungan') renderTabungan(isi, canManage);
     else if (_tabBayar === 'SPP') renderTabSpp(isi, canManage, d);
     else if (_tabBayar === 'SEMESTER') {

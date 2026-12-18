@@ -441,9 +441,42 @@
     loadBootAndRender(groupId, subId, false);
   }
 
-  function loadBootAndRender(groupId, subId, force) {
+  /* v1.11 MENU INSTAN: gambar ulang diam-diam bila data di latar berubah (tidak saat pengguna mengetik) */
+  var _ketik = false, _gambarUlang = 0, _rerenderTimer = null;
+  function pasangPercepatan() {
+    if (global.__sirfalCepat) return;
+    global.__sirfalCepat = true;
+    var pre = function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[href^="#app/"]') : null;
+      if (a) API.prefetchRoute(a.getAttribute('href'));
+    };
+    document.addEventListener('mouseover', pre, { passive: true });
+    document.addEventListener('touchstart', pre, { passive: true });
+    document.addEventListener('input', function (e) { if (e.target && e.target.closest && e.target.closest('#app-main-content')) _ketik = true; }, true);
+    global.addEventListener('sirfal:data-baru', function (e) {
+      if (!e.detail || e.detail.route !== global.location.hash) return;
+      if (_ketik || _gambarUlang >= 2 || document.getElementById('sirfal-modal-backdrop')) return;
+      var ae = document.activeElement;
+      if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.closest('#app-main-content')) return;
+      clearTimeout(_rerenderTimer);
+      _rerenderTimer = setTimeout(function () {
+        var p = parseHash();
+        if (p.route !== 'app' || _ketik) return;
+        _gambarUlang++;
+        var y = global.scrollY;
+        loadBootAndRender(p.group, p.sub, false, true);
+        setTimeout(function () { global.scrollTo(0, y); }, 60);
+      }, 350);
+    });
+    setTimeout(function () { API.prefetchSemua(12); }, 2500);
+  }
+
+  function loadBootAndRender(groupId, subId, force, diamDiam) {
     var main = document.getElementById('app-main-content');
     if (!main) return;
+    pasangPercepatan();
+    _ketik = false;
+    if (!diamDiam) _gambarUlang = 0;
 
     var paintModule = function (boot) {
       _bootData = boot;
@@ -457,6 +490,8 @@
         case 'ppdb':       AdminViews.renderPpdbUtama(main); break;
         case 'kesiswaan':  AkademikViews.renderKesiswaan(main, subId); break;
         case 'keuangan':   KeuanganView.render(main, subId); break;
+        case 'osis':       OsisView.render(main, subId); break;
+        case 'penilaian':  PenilaianView.render(main, subId); break;
         case 'informasi':  AdminViews.renderInformasi(main, subId); break;
         case 'sistem':     AdminViews.renderSistem(main, subId); break;
         case 'profil':     ProfilView.render(main); break;
@@ -525,6 +560,38 @@
     currentRoute: function () { return _currentRoute; },
     bootData: null
   };
+
+  /* v1.11: tombol mata (tampil/sembunyikan) otomatis untuk setiap kolom kata sandi */
+  function pasangMataSandi(akar) {
+    (akar || document).querySelectorAll('input[type="password"]:not([data-mata])').forEach(function (inp) {
+      inp.setAttribute('data-mata', '1');
+      var bungkus = document.createElement('div');
+      bungkus.className = 'relative ' + (inp.classList.contains('w-full') || inp.closest('label,.flex-col') ? 'w-full' : '');
+      inp.parentNode.insertBefore(bungkus, inp);
+      bungkus.appendChild(inp);
+      inp.classList.add('w-full'); inp.style.paddingRight = '2.75rem';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-mata-sandi absolute inset-y-0 right-0 px-3 flex items-center text-slate-500 hover:text-light-primary dark:text-slate-400';
+      btn.setAttribute('aria-label', 'Tampilkan kata sandi'); btn.title = 'Tampilkan kata sandi';
+      btn.innerHTML = '<span class="material-symbols-outlined text-[20px]">visibility</span>';
+      btn.onclick = function () {
+        var lihat = inp.type === 'password';
+        inp.type = lihat ? 'text' : 'password';
+        btn.firstChild.textContent = lihat ? 'visibility_off' : 'visibility';
+        btn.title = lihat ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi';
+        btn.setAttribute('aria-label', btn.title);
+        inp.focus();
+      };
+      bungkus.appendChild(btn);
+    });
+  }
+  global.UI.pasangMataSandi = pasangMataSandi;
+  try {
+    new MutationObserver(function (m) {
+      for (var i = 0; i < m.length; i++) if (m[i].addedNodes.length) { pasangMataSandi(document); break; }
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
 
   initTheme();
   global.addEventListener('hashchange', routeNow);

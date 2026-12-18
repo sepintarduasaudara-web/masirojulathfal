@@ -295,14 +295,14 @@
     var kiri = M + 32, kanan = W - M - 38, hari = new Date(); var iso = hari.getFullYear() + '-' + ('0' + (hari.getMonth() + 1)).slice(-2) + '-' + ('0' + hari.getDate()).slice(-2);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
     doc.text('Mengetahui,', kiri, y, { align: 'center' }); doc.text('Kepala Madrasah', kiri, y + 5, { align: 'center' });
-    var waka = opts.ttdKanan === 'Waka Kesiswaan';
-    doc.text((kop.kota ? kop.kota + ', ' : '') + tglPanjangId(iso), kanan, y, { align: 'center' }); doc.text(waka ? 'Waka Kesiswaan' : 'Bendahara Madrasah', kanan, y + 5, { align: 'center' });
+    var waka = opts.ttdKanan === 'Waka Kesiswaan', osis = opts.ttdKanan === 'Pembina OSIS';
+    doc.text((kop.kota ? kop.kota + ', ' : '') + tglPanjangId(iso), kanan, y, { align: 'center' }); doc.text(waka ? 'Waka Kesiswaan' : osis ? 'Pembina OSIS' : 'Bendahara Madrasah', kanan, y + 5, { align: 'center' });
     doc.setFont('helvetica', 'bold');
     doc.text(kop.kepala || '(.................................)', kiri, y + 30, { align: 'center' });
-    doc.text((waka ? kop.wakaKesiswaan : kop.bendahara) || '(.................................)', kanan, y + 30, { align: 'center' });
+    doc.text((waka ? kop.wakaKesiswaan : osis ? kop.pembinaOsis : kop.bendahara) || '(.................................)', kanan, y + 30, { align: 'center' });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
     if (kop.nipKepala) doc.text('NUPTK/NIP. ' + kop.nipKepala, kiri, y + 35, { align: 'center' });
-    var nipKanan = waka ? kop.nipWakaKesiswaan : kop.nipBendahara;
+    var nipKanan = waka ? kop.nipWakaKesiswaan : osis ? kop.nipPembinaOsis : kop.nipBendahara;
     if (nipKanan) doc.text('NUPTK/NIP. ' + nipKanan, kanan, y + 35, { align: 'center' });
     var n = doc.internal.getNumberOfPages();
     for (var i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(120); doc.text('SIM-SIRFAL • ' + String(opts.judul || '') + ' • hal. ' + i + '/' + n, W / 2, H - 7, { align: 'center' }); doc.setTextColor(0); }

@@ -57,7 +57,8 @@
         { id: 'cbt', label: 'CBT & Ujian Online', icon: 'quiz', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA'] },
         { id: 'nilai', label: 'Nilai & Raport', icon: 'grade', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA', 'ORTU'] },
         { id: 'bank_soal', label: 'Bank Soal', icon: 'library_books', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU'] },
-        { id: 'perpustakaan', label: 'Perpustakaan', icon: 'local_library', roles: ['WAKA_KURIKULUM', 'GURU', 'SISWA'] }
+        // v1.11: Perpustakaan diganti Sumber Materi Pembelajaran (link PDF/Word/Excel/YouTube), tampil di semua akun
+        { id: 'materi', label: 'Sumber Materi Pembelajaran', icon: 'video_library', roles: '*' }
       ]
     },
     {
@@ -83,13 +84,32 @@
         { id: 'izin_ajukan', label: 'Pengajuan Izin & Sakit', icon: 'sick', roles: ['SISWA'] },
         { id: 'izin_approval', label: 'Approval Izin & Sakit', icon: 'fact_check', roles: ['KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS', 'GURU_PIKET', 'GURU'] },
         { id: 'bk', label: 'BK & Pelanggaran', icon: 'psychology', roles: ['KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS', 'GURU_PIKET', 'GURU', 'SISWA', 'ORTU'] },
-        { id: 'rekap_absensi', label: 'Rekapitulasi Absensi', icon: 'summarize', roles: ['KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS'] }
+        { id: 'rekap_absensi', label: 'Rekapitulasi Kehadiran', icon: 'summarize', roles: ['KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU_PIKET', 'GURU', 'SISWA', 'ORTU'] }
+      ]
+    },
+    // v1.11: OSIS (Pembina OSIS mengelola; Kepala Madrasah & Waka Kesiswaan melihat)
+    {
+      id: 'osis', label: 'OSIS', icon: 'diversity_3', roles: ['PEMBINA_OSIS', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN'],
+      submenus: [
+        { id: 'pengurus', label: 'Susunan Pengurus OSIS', icon: 'account_tree', roles: '*' },
+        { id: 'kalender', label: 'Kalender Program Kerja', icon: 'calendar_month', roles: '*' }
+      ]
+    },
+    // v1.11: Penilaian kepribadian bintang 1–5
+    {
+      id: 'penilaian', label: 'Penilaian Kepribadian', icon: 'star_rate', roles: GURU.concat(['SISWA', 'ORTU']),
+      submenus: [
+        { id: 'siswa', label: 'Penilaian Siswa', icon: 'face', roles: GURU.concat(['SISWA', 'ORTU']) },
+        { id: 'guru', label: 'Penilaian Guru', icon: 'co_present', roles: GURU.concat(['SISWA']) },
+        { id: 'sekolah', label: 'Penilaian Sekolah', icon: 'apartment', roles: GURU.concat(['SISWA']) },
+        { id: 'rekap', label: 'Grafik & Rekapitulasi', icon: 'monitoring', roles: ['KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WAKA_KURIKULUM'] }
       ]
     },
     {
       id: 'keuangan', label: 'Keuangan', icon: 'account_balance_wallet', roles: GURU.concat(['SISWA', 'ORTU']),
       submenus: [
         { id: 'pembayaran', label: 'Pembayaran', icon: 'payments', roles: ['BENDAHARA', 'KEPALA_MADRASAH', 'SISWA', 'ORTU'] },
+        { id: 'konfirmasi', label: 'Konfirmasi Bayar di Sekolah', icon: 'storefront', roles: ['SISWA', 'ORTU'] },
         { id: 'riwayat', label: 'Riwayat', icon: 'history', roles: ['BENDAHARA', 'KEPALA_MADRASAH'] },
         { id: 'kas', label: 'Kas', icon: 'account_balance', roles: ['BENDAHARA', 'KEPALA_MADRASAH'] },
         { id: 'laporan', label: 'Laporan', icon: 'bar_chart', roles: ['BENDAHARA', 'KEPALA_MADRASAH'] },

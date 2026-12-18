@@ -34,7 +34,7 @@
     else if (active === 'cbt') BankSoalView.renderCbt(body);
     else if (active === 'nilai') renderNilai(body);
     else if (active === 'bank_soal') BankSoalView.renderBankSoal(body);
-    else renderPerpustakaan(body);
+    else MateriView.render(body);
   }
 
   /* ==========================================================================
@@ -364,105 +364,6 @@
 
 
 
-  function renderPerpustakaan(body) {
-    var canManage = Auth.hasRole(['SUPERADMIN', 'WAKA_KURIKULUM']);
-    body.innerHTML =
-      '<div class="flex flex-col gap-5">' +
-        '<div class="sirfal-card p-5 flex flex-col gap-3">' +
-          '<div class="flex flex-wrap items-center justify-between gap-2"><h2 class="font-title font-bold text-lg">Katalog Buku Perpustakaan</h2>' +
-          (canManage ? '<div class="flex gap-2"><button type="button" id="btn-pjm-add" class="btn-pill btn-mint text-xs">Catat Peminjaman</button><button type="button" id="btn-bku-add" class="btn-pill btn-primary text-xs">Tambah Buku</button></div>' : '') + '</div>' +
-          '<div id="perpus-buku-tbl">Memuat...</div>' +
-        '</div>' +
-        '<div class="sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Sirkulasi Peminjaman & Pengembalian</h3><div id="perpus-pinjam-tbl">Memuat...</div></div>' +
-      '</div>';
-
-    var bukuRows = [];
-    function loadP() {
-      API.swr('perpus.list', {}, function (d) {
-        bukuRows = (d && d.buku) || [];
-        var el1 = document.getElementById('perpus-buku-tbl');
-        var el2 = document.getElementById('perpus-pinjam-tbl');
-        if (el1) el1.innerHTML = UI.responsiveTable(bukuRows, [
-          { key: 'KodeBuku', label: 'Kode', mono: true },
-          { key: 'Judul', label: 'Judul Buku', bold: true },
-          { key: 'Pengarang', label: 'Pengarang' },
-          { key: 'Kategori', label: 'Kategori' },
-          { key: 'Rak', label: 'Rak', mono: true },
-          { key: 'Tersedia', label: 'Tersedia', mono: true, render: function (r) { return r.Tersedia + ' / ' + r.Stok; } }
-        ]);
-        if (el2) {
-          var cols2 = [
-            { key: 'TanggalPinjam', label: 'Tgl Pinjam', mono: true },
-            { key: 'NamaSiswa', label: 'Peminjam', bold: true },
-            { key: 'JudulBuku', label: 'Judul Buku' },
-            { key: 'Status', label: 'Status', render: function (r) { return UI.statusBadge(r.Status === 'Dikembalikan' ? 'Lunas' : 'Menunggu'); } }
-          ];
-          if (canManage) {
-            cols2.push({ key: '_k', label: 'Aksi', render: function (r) {
-              return r.Status === 'Dikembalikan' ? '<span class="text-xs text-slate-400">Selesai</span>' : '<button type="button" data-kembali="' + r.PinjamID + '" class="px-2.5 py-1 rounded-full bg-mint-surface text-on-mint-surface text-xs font-semibold">Kembalikan</button>';
-            }});
-          }
-          el2.innerHTML = UI.responsiveTable((d && d.pinjam) || [], cols2);
-          el2.querySelectorAll('[data-kembali]').forEach(function (b) {
-            b.onclick = async function () {
-              var res = await API.call('perpus.kembali', { PinjamID: b.getAttribute('data-kembali') });
-              UI.toast(res.message, res.success ? 'success' : 'error'); loadP();
-            };
-          });
-        }
-      });
-    }
-    loadP();
-
-    var bAdd = document.getElementById('btn-bku-add');
-    if (bAdd) {
-      bAdd.onclick = function () {
-        UI.openModal('Tambah Koleksi Buku',
-          '<form id="form-bku-save" class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
-            '<input required name="KodeBuku" placeholder="Kode Buku (mis. PAI-002)" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<input required name="Judul" placeholder="Judul Buku *" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<input name="Pengarang" placeholder="Pengarang" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<input name="Kategori" placeholder="Kategori" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<input type="number" name="Stok" value="10" placeholder="Jumlah Stok" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<input name="Rak" placeholder="Lokasi Rak" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<div class="sm:col-span-2 flex justify-end gap-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-primary text-xs">Simpan Buku</button></div>' +
-          '</form>'
-        );
-        document.getElementById('form-bku-save').onsubmit = async function (e) {
-          e.preventDefault();
-          var row = {}; new FormData(e.target).forEach(function (v, k) { row[k] = v; });
-          var res = await API.call('perpus.saveBuku', { row: row });
-          UI.toast(res.message, res.success ? 'success' : 'error');
-          if (res.success) { UI.closeModal(); loadP(); }
-        };
-      };
-    }
-
-    var pAdd = document.getElementById('btn-pjm-add');
-    if (pAdd) {
-      pAdd.onclick = function () {
-        var siswa = (App.bootData && App.bootData.siswa) || [];
-        UI.openModal('Catat Peminjaman Buku',
-          '<form id="form-pjm-save" class="flex flex-col gap-3">' +
-            '<select name="BukuID" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' + bukuRows.map(function (b) { return '<option value="' + b.BukuID + '">' + UI.esc(b.Judul) + ' (Tersedia: ' + b.Tersedia + ')</option>'; }).join('') + '</select>' +
-            '<select name="SiswaID" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' + siswa.map(function (s) { return '<option value="' + s.SiswaID + '">' + UI.esc(s.NamaLengkap) + '</option>'; }).join('') + '</select>' +
-            '<input type="date" name="TanggalKembaliRencana" value="' + new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10) + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<div class="flex justify-end gap-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-primary text-xs">Simpan Pinjam</button></div>' +
-          '</form>'
-        );
-        document.getElementById('form-pjm-save').onsubmit = async function (e) {
-          e.preventDefault();
-          var fd = new FormData(e.target);
-          var bk = bukuRows.filter(function (x) { return x.BukuID === fd.get('BukuID'); })[0] || {};
-          var sw = siswa.filter(function (x) { return x.SiswaID === fd.get('SiswaID'); })[0] || {};
-          var res = await API.call('perpus.pinjam', { BukuID: bk.BukuID, JudulBuku: bk.Judul, SiswaID: sw.SiswaID, NamaSiswa: sw.NamaLengkap, TanggalKembaliRencana: fd.get('TanggalKembaliRencana') });
-          UI.toast(res.message, res.success ? 'success' : 'error');
-          if (res.success) { UI.closeModal(); loadP(); }
-        };
-      };
-    }
-  }
-
   /* ==========================================================================
    * 2. KESISWAAN (5 SUBMENU: PRESENSI SISWA, PRESENSI GURU, BK, PPDB, REKAP)
    * ========================================================================== */
@@ -484,7 +385,7 @@
     else if (active === 'bk') KesiswaanViews.renderBk(body);
     else if (active === 'izin_ajukan') KesiswaanViews.renderIzinAjukan(body);
     else if (active === 'izin_approval') KesiswaanViews.renderIzinApproval(body);
-    else renderRekapAbsensi(body);
+    else KesiswaanViews.renderRekapHadir(body);
   }
 
   function renderPresensiSiswa(body, isOrtuSiswa) {
@@ -1057,46 +958,6 @@
   }
 
   // v1.10: renderBk pindah ke views/kesiswaan.js (KesiswaanViews.renderBk)
-
-  function renderRekapAbsensi(body) {
-    body.innerHTML =
-      '<div class="sirfal-card p-5 flex flex-col gap-4">' +
-        '<div class="flex flex-wrap items-center justify-between gap-2"><div><h2 class="font-title font-bold text-lg">Rekapitulasi Absensi Siswa & Guru</h2><p class="text-xs text-slate-500">Unduh laporan rekap kehadiran dalam format Excel, Word, atau PDF.</p></div>' +
-        '<div class="flex gap-2"><button type="button" id="rek-exp-xlsx" class="btn-pill btn-mint text-xs">Excel</button><button type="button" id="rek-exp-pdf" class="btn-pill btn-primary text-xs">PDF</button></div></div>' +
-        '<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">' +
-          '<div><h3 class="font-semibold text-sm mb-2">Rekap Kehadiran Siswa</h3><div id="rek-siswa-tbl">Memuat...</div></div>' +
-          '<div><h3 class="font-semibold text-sm mb-2">Rekap Kehadiran Guru & Staf</h3><div id="rek-guru-tbl">Memuat...</div></div>' +
-        '</div>' +
-      '</div>';
-
-    var sRows = [], gRows = [];
-    API.swr('presensi.list', { tipe: 'siswa' }, function (rows) {
-      sRows = rows || [];
-      var el = document.getElementById('rek-siswa-tbl');
-      if (el) el.innerHTML = UI.responsiveTable(sRows, [
-        { key: 'Tanggal', label: 'Tanggal', mono: true },
-        { key: 'NamaSiswa', label: 'Siswa', bold: true },
-        { key: 'NamaKelas', label: 'Kelas' },
-        { key: 'Status', label: 'Status', render: function (r) { return UI.statusBadge(r.Status); } }
-      ]);
-    });
-    API.swr('presensi.list', { tipe: 'guru' }, function (rows) {
-      gRows = rows || [];
-      var el = document.getElementById('rek-guru-tbl');
-      if (el) el.innerHTML = UI.responsiveTable(gRows, [
-        { key: 'Tanggal', label: 'Tanggal', mono: true },
-        { key: 'NamaGuru', label: 'Guru / Staf', bold: true },
-        { key: 'JamMasuk', label: 'Masuk', mono: true },
-        { key: 'Status', label: 'Status', render: function (r) { return UI.statusBadge(r.Status); } }
-      ]);
-    });
-    document.getElementById('rek-exp-xlsx').onclick = function () {
-      Exporter.exportExcel('rekap-absensi-siswa', 'Presensi Siswa', sRows, [{ key: 'Tanggal', label: 'Tanggal' }, { key: 'NIS', label: 'NIS' }, { key: 'NamaSiswa', label: 'Nama Siswa' }, { key: 'NamaKelas', label: 'Kelas' }, { key: 'Status', label: 'Status' }]);
-    };
-    document.getElementById('rek-exp-pdf').onclick = function () {
-      Exporter.exportTablePdf('rekap-absensi', 'Rekapitulasi Absensi Siswa', 'SIM-SIRFAL', sRows, [{ key: 'Tanggal', label: 'Tanggal' }, { key: 'NamaSiswa', label: 'Nama Siswa' }, { key: 'NamaKelas', label: 'Kelas' }, { key: 'JamMasuk', label: 'Jam' }, { key: 'Status', label: 'Status' }]);
-    };
-  }
 
   global.AkademikViews = {
     renderAkademik: renderAkademik,

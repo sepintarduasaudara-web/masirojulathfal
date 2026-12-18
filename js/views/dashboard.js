@@ -66,6 +66,40 @@
     };
   }
 
+  function blokAlfaSaya(a) {
+    if (!a || a.status === 'Aman') return '';
+    var lebih = a.status === 'Melebihi';
+    return '<section class="rounded-3xl p-5 flex flex-wrap items-center gap-4 ' + (lebih ? 'bg-danger-bg text-danger' : 'bg-warning-bg text-amber-900') + '">' +
+      '<span class="material-symbols-outlined text-4xl">' + (lebih ? 'report' : 'warning') + '</span>' +
+      '<div class="flex-1 min-w-[200px]"><p class="font-title font-bold">' + (lebih ? 'Alfa sudah melebihi batas!' : 'Pengingat: alfa mendekati batas') + '</p>' +
+      '<p class="text-sm">Tercatat <b>' + a.alfa + ' hari alfa</b> dari batas <b>' + a.batas + ' hari</b> semester ini' + (lebih ? '. Segera temui wali kelas.' : ' — tersisa ' + a.sisa + ' hari.') + '</p></div>' +
+      '<button type="button" onclick="App.navigate(\'app/kesiswaan/rekap_absensi\')" class="btn-pill bg-white text-slate-900 text-xs">Lihat Rekap Kehadiran</button>' +
+    '</section>';
+  }
+
+  function blokRekapGuru(r) {
+    if (!r) return '';
+    var h = r.hariIni || {};
+    var kartu = function (l, n, w, ik) { return '<div class="rounded-2xl p-3.5 ' + w + ' flex items-center gap-3"><span class="material-symbols-outlined text-2xl">' + ik + '</span><div><p class="font-title font-bold text-xl leading-none">' + n + '</p><p class="text-[11px] mt-1 opacity-80">' + l + '</p></div></div>'; };
+    var bawah = (r.perGuru || []).slice(0, 8);
+    return '<section class="sirfal-card p-5 flex flex-col gap-4">' +
+      '<div class="flex flex-wrap items-center justify-between gap-2"><div><h3 class="font-title font-bold text-base">Rekapitulasi Kehadiran Guru & Staf</h3><p class="text-xs text-slate-500">Hari ini • ' + (h.total || 0) + ' guru & staf aktif • bulan berjalan ' + (r.hariKerja || 0) + ' hari tercatat</p></div>' +
+        '<button type="button" onclick="App.navigate(\'app/presensi_guru\')" class="btn-pill btn-outline text-xs">Buka Presensi Guru</button></div>' +
+      '<div class="grid grid-cols-2 md:grid-cols-5 gap-3">' +
+        kartu('Hadir', h.hadir || 0, 'bg-mint-surface text-on-mint-surface', 'how_to_reg') + kartu('Izin', h.izin || 0, 'bg-info-bg text-info', 'event_busy') +
+        kartu('Sakit', h.sakit || 0, 'bg-warning-bg text-amber-900', 'sick') + kartu('Dinas Luar', h.dinas || 0, 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200', 'directions_car') +
+        kartu('Belum Presensi', h.belum || 0, 'bg-danger-bg text-danger', 'pending') +
+      '</div>' +
+      (bawah.length ? '<div><p class="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">Kehadiran bulan ini (terendah lebih dulu)</p>' +
+        UI.responsiveTable(bawah, [
+          { key: 'nama', label: 'Guru / Staf', bold: true },
+          { key: 'hadir', label: 'Hadir', mono: true }, { key: 'terlambat', label: 'Terlambat', mono: true }, { key: 'izin', label: 'Izin', mono: true }, { key: 'sakit', label: 'Sakit', mono: true }, { key: 'tanpaKet', label: 'Tanpa Ket.', mono: true },
+          { key: 'persen', label: '% Hadir', render: function (x) { return '<div class="flex items-center gap-2 min-w-[110px]"><div class="flex-1 h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden"><div class="h-full rounded-full ' + (x.persen >= 90 ? 'bg-emerald-500' : x.persen >= 75 ? 'bg-amber-500' : 'bg-red-500') + '" style="width:' + x.persen + '%"></div></div><b class="font-mono text-xs">' + x.persen + '%</b></div>'; } },
+          { key: 'hariIni', label: 'Hari Ini', render: function (x) { return x.hariIni === 'Sudah' ? '<span class="text-emerald-700 text-xs font-semibold">✓ Sudah</span>' : '<span class="text-danger text-xs font-semibold">Belum</span>'; } }
+        ]) + '</div>' : '') +
+    '</section>';
+  }
+
   function render(container, boot) {
     var u = API.getStoredUser() || {};
     var sum = (boot && boot.summary) || {
@@ -134,6 +168,11 @@
                 '<div><p class="font-headline font-bold text-2xl tabular-nums">' + Number(sum.ppdbJumlah || 0).toLocaleString('id-ID') + ' / ' + Number(sum.ppdbKuota || 0).toLocaleString('id-ID') + '</p><p class="text-xs text-slate-500">Pendaftar / Kuota PPDB</p></div>' +
               '</article>') +
         '</section>' +
+
+        /* v1.11: pengingat batas alfa (siswa/ortu) */
+        blokAlfaSaya(sum.alfaSaya) +
+        /* v1.11: rekap kehadiran guru & staf (Waka Kesiswaan & pimpinan) */
+        blokRekapGuru(sum.rekapGuru) +
 
         /* Quick Actions Grid (Mobile & Desktop) */
         '<section class="grid grid-cols-4 sm:grid-cols-6 gap-2 sm:gap-4">' +

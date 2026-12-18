@@ -17,6 +17,11 @@
   var _memCache = {};
   var _inflight = {};
   var _writeEpoch = 0;
+  // v1.11: waktu simpan terakhir. Cache yang dibuat SEBELUM simpan tidak pernah dipakai instan.
+  var _lastWriteTs = 0;
+  var _bgRefresh = {};
+  var PREFETCH_KEY = 'sirfal_prefetch_v1';
+  var CACHE_INSTAN_MS = 30 * 60 * 1000; // data layar dipakai instan maks 30 menit, lalu tetap diperbarui di latar
   var _batchQueue = [];
   var _batchTimer = null;
 
@@ -56,7 +61,7 @@
 
   // v1.4: daftar baca diperluas. Aksi baca yang dulu dianggap "tulis" ikut menghapus seluruh
   // cache layar setiap kali dibuka, sehingga semua halaman terasa lambat.
-  var AKSI_BACA_TAMBAHAN = /^(berkas\.lihat|kartu\.(setting|data|ids|qr)|akun\.superList|jadwal\.saya|honor\.(setting|rekap|potonganList|kegiatanList|tambahanList)|loket\.siswa|izin\.siswaList|kas\.data|keuangan\.(riwayat|bku|kop)|bayar\.(jenisList|jenisData|list)|profil\.get|presensi\.(guruInfo|lokasi)|cbt\.soal|soal\.(opsi|paketList|list)|ekskul\.(data|sesiList|sesiToken|presensiSesi|rekap)|finance\.(\w+List|laporan)|bos\.data|system\.(rolesList|secretsList|auditList|backupJson)|migrasi\.scan)$/;
+  var AKSI_BACA_TAMBAHAN = /^(berkas\.lihat|kartu\.(setting|data|ids|qr)|akun\.superList|jadwal\.saya|honor\.(setting|rekap|potonganList|kegiatanList|tambahanList)|loket\.siswa|izin\.siswaList|osis\.data|presensi\.rekapHadir|bayar\.konfirmasi(Data|List)|penilaian\.(data|rekap)|kas\.data|keuangan\.(riwayat|bku|kop)|bayar\.(jenisList|jenisData|list)|profil\.get|presensi\.(guruInfo|lokasi)|cbt\.soal|soal\.(opsi|paketList|list)|ekskul\.(data|sesiList|sesiToken|presensiSesi|rekap)|finance\.(\w+List|laporan)|bos\.data|system\.(rolesList|secretsList|auditList|backupJson)|migrasi\.scan)$/;
   // Dibaca langsung tanpa disimpan di cache (data besar / berubah tiap detik)
   var AKSI_TANPA_CACHE = /^(profil\.get|berkas\.lihat|ekskul\.sesiToken|kartu\.(data|ids|qr)|presensi\.(guruInfo|lokasi)|system\.backupJson|migrasi\.scan|cbt\.soal)$/;
   function isReadAction(action) {
@@ -87,8 +92,20 @@
     }
   }
 
-  function writeSwr(key, val) {
-    var entry = { ts: Date.now(), val: val };
+  function readSwrEntry(key) {
+    var mem = _memCache[key];
+    if (mem) return mem;
+    try {
+      var raw = localStorage.getItem(CACHE_PREFIX + key);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      _memCache[key] = parsed;
+      return parsed;
+    } catch (e) { return null; }
+  }
+
+  function writeSwr(key, val, ts) {
+    var entry = { ts: ts || Date.now(), val: val };
     _memCache[key] = entry;
     try {
       var s = JSON.stringify(entry);
@@ -172,20 +189,90 @@
       // terakhir lalu otomatis diperbarui dari server (stale-while-revalidate), jadi
       // tidak ada lagi layar "Memuat..." setelah setiap simpan.
       _writeEpoch++;
+      _lastWriteTs = Date.now();
       return rawPost(action, data);
     }
     if (AKSI_TANPA_CACHE.test(action)) return rawPost(action, data);
+    catatPrefetch_(action, data);
+
+    // v1.11 MENU INSTAN: bila data layar ini pernah dimuat (dan belum ada simpan sesudahnya),
+    // tampilkan seketika dari cache, lalu perbarui dari server di latar.
+    if (!opts.force && !opts.fresh && !isDemoMode()) {
+      var ck = cacheKey(action, data), ent = readSwrEntry(ck);
+      if (ent && ent.ts > _lastWriteTs && (Date.now() - ent.ts) < CACHE_INSTAN_MS) {
+        if (Date.now() - ent.ts > 5000) segarkanLatar_(action, data, ck, ent);
+        return Promise.resolve({ success: true, data: ent.val, message: '', fromCache: true });
+      }
+    }
 
     var k = _writeEpoch + '|' + cacheKey(action, data);
     if (_inflight[k] && !opts.force) return _inflight[k];
 
+    var mulai = Date.now();
     var p = (opts.noBatch ? rawPost(action, data) : queuedRead(action, data)).then(function (res) {
-      if (res && res.success) writeSwr(cacheKey(action, data), res.data);
+      if (res && res.success) writeSwr(cacheKey(action, data), res.data, mulai);
       return res;
     });
     _inflight[k] = p;
     p.then(function () { delete _inflight[k]; }, function () { delete _inflight[k]; });
     return p;
+  }
+
+  /** Perbarui cache di latar; kabari layar bila datanya berubah */
+  function segarkanLatar_(action, data, ck, lama) {
+    if (_bgRefresh[ck]) return;
+    _bgRefresh[ck] = true;
+    var mulai = Date.now(), rute = global.location.hash;
+    queuedRead(action, data).then(function (res) {
+      delete _bgRefresh[ck];
+      if (!res || !res.success) return;
+      if (mulai < _lastWriteTs) return; // ada simpan saat menunggu → biarkan pemuatan berikutnya
+      var berubah = JSON.stringify(res.data) !== JSON.stringify(lama.val);
+      writeSwr(ck, res.data, mulai);
+      if (berubah) {
+        try { global.dispatchEvent(new CustomEvent('sirfal:data-baru', { detail: { action: action, route: rute } })); } catch (e) {}
+      }
+    }, function () { delete _bgRefresh[ck]; });
+  }
+
+  /* ---- v1.11 Prefetch belajar: catat data yang dipakai tiap menu, muat duluan berikutnya ---- */
+  function bacaPeta_() { try { return JSON.parse(localStorage.getItem(PREFETCH_KEY) || '{}'); } catch (e) { return {}; } }
+  function catatPrefetch_(action, data) {
+    var h = String(global.location.hash || '');
+    if (h.indexOf('#app') !== 0 || /\.(lihat|qr|token)$/.test(action)) return;
+    var u = getStoredUser(); if (!u) return;
+    var s = JSON.stringify(data || {});
+    if (s.length > 300) return;
+    var peta = bacaPeta_(), kunci = (u.role || '') + h;
+    var daftar = (peta[kunci] || []).filter(function (x) { return !(x.a === action && x.d === s); });
+    daftar.unshift({ a: action, d: s });
+    peta[kunci] = daftar.slice(0, 4);
+    var keys = Object.keys(peta);
+    if (keys.length > 60) delete peta[keys[0]];
+    try { localStorage.setItem(PREFETCH_KEY, JSON.stringify(peta)); } catch (e) {}
+  }
+  /** Muat duluan data sebuah menu (dipanggil saat kursor/jari menyentuh menu) */
+  function prefetchRoute(hash) {
+    var u = getStoredUser(); if (!u || isDemoMode()) return;
+    var peta = bacaPeta_(), kunci = (u.role || '') + hash;
+    var daftar = peta[kunci] || [];
+    if (!daftar.length) { var cocok = Object.keys(peta).filter(function (k) { return k.indexOf(kunci + '/') === 0; })[0]; daftar = cocok ? peta[cocok] : []; }
+    daftar.forEach(function (x) {
+      var data; try { data = JSON.parse(x.d); } catch (e) { return; }
+      var ck = cacheKey(x.a, data), ent = readSwrEntry(ck);
+      if (ent && ent.ts > _lastWriteTs && Date.now() - ent.ts < 60000) return;
+      if (_bgRefresh[ck]) return;
+      _bgRefresh[ck] = true;
+      var mulai = Date.now();
+      queuedRead(x.a, data).then(function (res) { delete _bgRefresh[ck]; if (res && res.success && mulai >= _lastWriteTs) writeSwr(ck, res.data, mulai); }, function () { delete _bgRefresh[ck]; });
+    });
+  }
+  /** Setelah login/buka aplikasi: muat duluan menu yang paling sering dibuka peran ini */
+  function prefetchSemua(batas) {
+    var u = getStoredUser(); if (!u) return;
+    var awalan = u.role || '';
+    Object.keys(bacaPeta_()).filter(function (k) { return k.indexOf(awalan + '#') === 0; }).slice(-(batas || 12))
+      .forEach(function (k) { prefetchRoute(k.slice(awalan.length)); });
   }
 
   /**
@@ -199,7 +286,7 @@
     if (cached !== null) {
       onData(cached, true);
     }
-    return call(action, data, opts).then(function (res) {
+    return call(action, data, Object.assign({}, opts, { fresh: true })).then(function (res) {
       if (res && res.success) {
         onData(res.data, false, res);
       } else if (cached === null && opts.onError) {
@@ -854,6 +941,8 @@
     getStoredUser: getStoredUser,
     call: call,
     swr: swr,
-    invalidate: invalidateAllSwr
+    prefetchRoute: prefetchRoute,
+    prefetchSemua: prefetchSemua,
+    invalidate: function () { _lastWriteTs = Date.now(); invalidateAllSwr(); }
   };
 })(window);

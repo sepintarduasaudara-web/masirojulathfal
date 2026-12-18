@@ -41,6 +41,13 @@
             '<p class="text-xs text-slate-500">' + (siswa ? 'Kelas ' + esc(x.NamaKelas || '-') + ' • ' + esc(x.Status || '') : esc(x.Jabatan || 'Guru') + ' • ' + esc(x.Status || '')) + '</p></div>' +
           '<p class="text-[11px] text-slate-500 max-w-xs">Foto formal 3×4, wajah terlihat jelas. Foto ini dipakai di ' + (siswa ? '<b>Data Siswa</b> dan <b>Kartu Pelajar</b>.' : '<b>Data Guru & Staf</b> dan verifikasi wajah presensi.') + '</p>' +
           '<p id="pf-foto-info" class="text-xs font-semibold text-light-primary dark:text-dark-primary"></p>' +
+          // v1.11: QR siswa (sama dengan QR kartu pelajar) untuk presensi
+          (siswa && d.qr ? '<div class="w-full border-t border-slate-200/70 dark:border-white/10 pt-4 flex flex-col items-center gap-2">' +
+            '<p class="font-title font-bold text-sm">Kode QR Saya</p>' +
+            '<div id="pf-qr" class="w-48 h-48 rounded-2xl bg-white p-2 ring-1 ring-slate-200 flex items-center justify-center text-xs text-slate-400">Membuat QR...</div>' +
+            '<p class="text-[11px] text-slate-500 max-w-xs">Tunjukkan QR ini ke Guru Piket untuk presensi. Sama dengan QR di Kartu Pelajar.</p>' +
+            '<button type="button" id="pf-qr-unduh" class="btn-pill btn-mint text-xs" disabled><span class="material-symbols-outlined text-base">download</span>Unduh QR</button>' +
+          '</div>' : '') +
         '</section>' +
         '<section class="lg:col-span-8 sirfal-card p-5 flex flex-col gap-5">' +
           '<div><h2 class="font-title font-bold text-lg">Setting Data</h2><p class="text-xs text-slate-500">Data yang bergembok hanya dapat diubah oleh Superadmin. Hubungi admin madrasah bila ada kesalahan.</p></div>' +
@@ -65,6 +72,21 @@
           '</form>' +
         '</section>' +
       '</div>';
+
+    if (siswa && d.qr) {
+      (global.MuatLib ? global.MuatLib.qr() : Promise.resolve()).then(function () {
+        if (!global.QRCode || !global.QRCode.toDataURL) throw new Error('lib');
+        return global.QRCode.toDataURL(d.qr, { width: 360, margin: 1, errorCorrectionLevel: 'M' });
+      }).then(function (url) {
+        var box = document.getElementById('pf-qr'); if (!box) return;
+        box.innerHTML = '<img src="' + url + '" alt="QR ' + esc(x.NamaLengkap) + '" class="w-full h-full">';
+        var b = document.getElementById('pf-qr-unduh');
+        b.disabled = false;
+        b.onclick = function () { var a = document.createElement('a'); a.href = url; a.download = 'QR-' + String(x.NIS || x.SiswaID) + '-' + String(x.NamaLengkap || '').replace(/[^A-Za-z0-9]+/g, '-') + '.png'; document.body.appendChild(a); a.click(); a.remove(); };
+      }).catch(function () {
+        var box = document.getElementById('pf-qr'); if (box) box.innerHTML = '<span class="text-danger px-3">QR belum dapat dibuat. Periksa koneksi internet lalu buka ulang halaman ini.</span>';
+      });
+    }
 
     document.getElementById('pf-file').onchange = async function (e) {
       var file = e.target.files[0];
