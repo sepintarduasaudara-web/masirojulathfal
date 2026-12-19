@@ -1,27 +1,23 @@
 {
+  "id": "./index.html",
   "name": "SIM-SIRFAL — MAS Sirojul Athfal",
   "short_name": "SIM-SIRFAL",
-  "description": "Sistem Informasi Manajemen MAS Sirojul Athfal: Akademik, Presensi, Keuangan, Honorarium, Kartu Pelajar & PPDB.",
+  "description": "Sistem Informasi Manajemen MAS Sirojul Athfal: Akademik, Presensi, Keuangan, Honorarium, Kartu Pelajar, Buku Induk & PPDB.",
+  "lang": "id",
+  "dir": "ltr",
   "start_url": "./index.html",
-  "display": "standalone",
-  "background_color": "#E6F7EF",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#FFFFFF",
   "theme_color": "#14532D",
+  "categories": ["education", "productivity"],
+  "prefer_related_applications": false,
   "icons": [
-    {
-      "src": "img/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "img/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    },
-    {
-      "src": "img/icon-maskable-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

@@ -212,3 +212,33 @@ html, body {
   .lp-ticker-track { animation: none; }
   .lp-tile:hover { transform: none; }
 }
+
+/* ===== v1.12.6 PWA layar penuh: konten aman dari poni/notch & bilah sistem ===== */
+@media (display-mode: fullscreen), (display-mode: standalone) {
+  body {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    min-height: 100vh;
+  }
+  /* bilah tipis berwarna tema menutupi area poni agar konten tidak "tembus" ke sana */
+  body::before {
+    content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px);
+    background: #14532D; z-index: 70; pointer-events: none;
+  }
+  header.sticky, aside.sticky { top: env(safe-area-inset-top, 0px); }
+  aside.sticky { height: calc(100vh - env(safe-area-inset-top, 0px)); }
+}
+/* Tombol "Pasang Aplikasi" */
+.pwa-pasang {
+  position: fixed; z-index: 65; left: 50%; transform: translateX(-50%);
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 24px); white-space: nowrap;
+  background: #14532D; color: #fff; border-radius: 9999px; padding: 8px 8px 8px 14px;
+  box-shadow: 0 10px 30px rgba(20, 83, 45, .35); font-size: 13px; font-weight: 600;
+}
+@media (min-width: 768px) { .pwa-pasang { bottom: 24px; left: auto; right: 24px; transform: none; } }
+.pwa-pasang img { width: 28px; height: 28px; border-radius: 8px; background: #fff; }
+.pwa-pasang button { border-radius: 9999px; padding: 6px 14px; font-weight: 700; }
+.pwa-pasang .pwa-ya { background: #fff; color: #14532D; }
+.pwa-pasang .pwa-tutup { background: transparent; color: #d1fae5; padding: 6px 8px; }
