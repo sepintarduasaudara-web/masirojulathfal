@@ -124,6 +124,10 @@
         { key: 'JabatanLabel', label: 'Jabatan' },
         { key: 'MapelAmpu', label: 'Mata Pelajaran' },
         { key: 'NoWA', label: 'No. WA', mono: true },
+        { key: 'Rekening', label: 'Rekening Bank', exportValue: function (r) { return r.NoRekening ? (r.Bank || '') + ' ' + r.NoRekening + ' a.n. ' + (r.NamaRekening || '') : ''; }, render: function (r) {
+          if (r.NoRekening === undefined && r.Bank === undefined) return '<span class="text-xs text-slate-400">—</span>';
+          return r.NoRekening ? '<span class="text-xs leading-tight block"><b>' + UI.esc(r.Bank || '-') + '</b><br><span class="font-mono">' + UI.esc(r.NoRekening) + '</span><br><span class="text-slate-500">a.n. ' + UI.esc(r.NamaRekening || '-') + '</span></span>' : '<span class="text-xs text-warning font-semibold">Belum diisi</span>';
+        } },
         { key: 'Status', label: 'Status', render: badgeStatus }
       ]
     },
@@ -516,11 +520,11 @@
       }
     },
     guru: {
-      judul: ['Kode Pegawai (kosongkan untuk data baru)', 'NUPTK', 'Nama Lengkap', 'Tempat Lahir', 'Tanggal Lahir (DD-MM-YYYY)', 'Jabatan Tambahan', 'Mata Pelajaran', 'No WA', 'Email', 'Status (Aktif/Nonaktif)'],
+      judul: ['Kode Pegawai (kosongkan untuk data baru)', 'NUPTK', 'Nama Lengkap', 'Tempat Lahir', 'Tanggal Lahir (DD-MM-YYYY)', 'Jabatan Tambahan', 'Mata Pelajaran', 'No WA', 'Email', 'Status (Aktif/Nonaktif)', 'Bank', 'Nomor Rekening', 'Nama Pemilik Rekening'],
       contoh: function () {
         return [
-          ['', '', 'Ustadz Contoh, S.Pd.', 'Bogor', '12-05-1990', 'Wali Kelas', 'Matematika', '081234567891', 'guru@sirojulathfal.sch.id', 'Aktif'],
-          ['', '', 'Staf Tata Usaha', 'Bogor', '01-08-1995', '', '', '081234567892', '', 'Aktif']
+          ['', '', 'Ustadz Contoh, S.Pd.', 'Bogor', '12-05-1990', 'Wali Kelas', 'Matematika', '081234567891', 'guru@sirojulathfal.sch.id', 'Aktif', 'BSI', '7123456789', 'Ustadz Contoh'],
+          ['', '', 'Staf Tata Usaha', 'Bogor', '01-08-1995', '', '', '081234567892', '', 'Aktif', '', '', '']
         ];
       }
     }
@@ -628,6 +632,15 @@
           '</div></div>' +
         field('No. WA (08xxx)', '<input name="NoWA" value="' + UI.esc(v('NoWA')) + '" class="' + INPUT + '">') +
         field('Email', '<input name="Email" type="email" value="' + UI.esc(v('Email')) + '" class="' + INPUT + '">') +
+        // v1.13.3: rekening bank untuk transfer honorarium (sinkron dengan Setting Data & Foto milik guru)
+        (Auth.hasRole(['SUPERADMIN', 'KEPALA_MADRASAH', 'BENDAHARA']) ?
+        '<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-2xl border border-slate-200 dark:border-white/10">' +
+          '<p class="sm:col-span-3 text-xs font-bold flex items-center gap-1"><span class="material-symbols-outlined text-base">account_balance</span>Rekening Bank (transfer honorarium)</p>' +
+          field('Bank', '<input name="Bank" list="daftar-bank" value="' + UI.esc(v('Bank')) + '" placeholder="mis. BSI" class="' + INPUT + '"><datalist id="daftar-bank">' + ['BSI (Bank Syariah Indonesia)', 'BRI', 'BNI', 'Bank Mandiri', 'BCA', 'BTN', 'Bank Muamalat', 'Bank BJB', 'BJB Syariah', 'CIMB Niaga', 'Bank Danamon', 'BPR / BPRS', 'Lainnya'].map(function (b) { return '<option value="' + b + '">'; }).join('') + '</datalist>') +
+          field('Nomor Rekening', '<input name="NoRekening" inputmode="numeric" value="' + UI.esc(v('NoRekening')) + '" placeholder="hanya angka" class="' + INPUT + ' font-mono">') +
+          field('Nama Pemilik Rekening', '<input name="NamaRekening" value="' + UI.esc(v('NamaRekening')) + '" placeholder="sesuai buku tabungan" class="' + INPUT + '">') +
+          '<p class="sm:col-span-3 text-[11px] text-slate-500">Guru juga dapat mengisi/mengubah rekeningnya sendiri di menu <b>Setting Data & Foto</b>. Data ini tampil di Honorarium & Honorarium Kegiatan.</p>' +
+        '</div>' : '') +
         field('NUPTK', '<input name="NUPTK" value="' + UI.esc(v('NUPTK')) + '" class="' + INPUT + ' font-mono">') +
         field('Status', '<select name="Status" class="' + INPUT + '"><option ' + (v('Status', 'Aktif') !== 'Nonaktif' ? 'selected' : '') + '>Aktif</option><option ' + (v('Status') === 'Nonaktif' ? 'selected' : '') + '>Nonaktif</option></select>') +
         field('Kata Sandi Login (opsional, min. 8)', '<input name="PasswordBaru" type="password" minlength="8" autocomplete="new-password" class="' + INPUT + '">', true) +

@@ -312,6 +312,7 @@
           inp('nama_madrasah', 'Nama Madrasah', 'MAS Sirojul Athfal') +
           inp('subjudul_portal', 'Subjudul Header', 'Portal Resmi & SIM-SIRFAL') +
           inp('alamat', 'Alamat Lengkap', 'Jl. Pendidikan Islam No. 45, Kota Nusantara', true) +
+          inp('kecamatan', 'Kecamatan (tempat tanda tangan PDF honorarium; kosong = diambil dari alamat)', '') +
           inp('telepon', 'Telepon', '(021) 8890-4412') +
           inp('email_resmi', 'Email Resmi', 'info@sirojulathfal.sch.id') +
 

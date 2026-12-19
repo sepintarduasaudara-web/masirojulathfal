@@ -304,11 +304,13 @@
     // Tanda tangan
     if (y > H - 50) { doc.addPage(); y = 25; }
     var kiri = M + 32, kanan = W - M - 38, hari = new Date(); var iso = hari.getFullYear() + '-' + ('0' + (hari.getMonth() + 1)).slice(-2) + '-' + ('0' + hari.getDate()).slice(-2);
-    if (opts.ttd) { blokTtd(doc, opts.ttd, kop, y, kiri, kanan, iso); return selesaiPdf(doc, opts, W, H); }
+    // v1.13.3: tempat tanda tangan dapat memakai kecamatan (opts.tempatTtd = 'kecamatan') + tanggal cetak
+    var tempat = opts.tempatTtd === 'kecamatan' ? (kop.kecamatan || kop.kota || '') : (kop.kota || '');
+    if (opts.ttd) { blokTtd(doc, Object.assign({ tempat: tempat }, opts.ttd), kop, y, kiri, kanan, iso); return selesaiPdf(doc, opts, W, H); }
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
     doc.text('Mengetahui,', kiri, y, { align: 'center' }); doc.text('Kepala Madrasah', kiri, y + 5, { align: 'center' });
     var waka = opts.ttdKanan === 'Waka Kesiswaan', osis = opts.ttdKanan === 'Pembina OSIS';
-    doc.text((kop.kota ? kop.kota + ', ' : '') + tglPanjangId(iso), kanan, y, { align: 'center' }); doc.text(waka ? 'Waka Kesiswaan' : osis ? 'Pembina OSIS' : 'Bendahara Madrasah', kanan, y + 5, { align: 'center' });
+    doc.text((tempat ? tempat + ', ' : '') + tglPanjangId(iso), kanan, y, { align: 'center' }); doc.text(waka ? 'Waka Kesiswaan' : osis ? 'Pembina OSIS' : 'Bendahara Madrasah', kanan, y + 5, { align: 'center' });
     doc.setFont('helvetica', 'bold');
     doc.text(kop.kepala || '(.................................)', kiri, y + 30, { align: 'center' });
     doc.text((waka ? kop.wakaKesiswaan : osis ? kop.pembinaOsis : kop.bendahara) || '(.................................)', kanan, y + 30, { align: 'center' });
@@ -336,7 +338,8 @@
    */
   function blokTtd(doc, ttd, kop, y, kiri, kanan, iso) {
     var L = Object.assign({ atas: 'Mengetahui,', jabatan: 'Kepala Madrasah', nama: kop.kepala, nip: kop.nipKepala }, ttd.kiri || {});
-    var R = Object.assign({ atas: (kop.kota ? kop.kota + ', ' : '') + tglPanjangId(ttd.tanggal || iso), jabatan: '', nama: '', nip: '' }, ttd.kanan || {});
+    var tempat = ttd.tempat !== undefined ? ttd.tempat : (kop.kota || '');
+    var R = Object.assign({ atas: (tempat ? tempat + ', ' : '') + tglPanjangId(ttd.tanggal || iso), jabatan: '', nama: '', nip: '' }, ttd.kanan || {});
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
     [[L, kiri], [R, kanan]].forEach(function (x) {
       var t = x[0], cx = x[1];

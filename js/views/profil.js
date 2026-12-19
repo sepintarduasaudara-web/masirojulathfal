@@ -67,7 +67,16 @@
                 '<label class="sm:col-span-2 flex flex-col gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">Alamat<textarea name="Alamat" rows="2" maxlength="250" class="' + INPUT + '">' + esc(x.Alamat || '') + '</textarea></label>'
               : isian('NUPTK', 'NUPTK', x.NUPTK, 'inputmode="numeric"') +
                 isian('No. WhatsApp', 'NoWA', x.NoWA, 'inputmode="tel" placeholder="08xxxxxxxxxx"') +
-                isian('Email', 'Email', x.Email, 'type="email"')) +
+                isian('Email', 'Email', x.Email, 'type="email"') +
+                // v1.13.3: rekening bank untuk transfer honorarium (sinkron dengan Data Guru & Staf)
+                '<div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-2xl border border-slate-200 dark:border-white/10">' +
+                  '<p class="sm:col-span-3 text-xs font-bold text-slate-700 dark:text-slate-200">Rekening Bank untuk Transfer Honorarium</p>' +
+                  isian('Bank', 'Bank', x.Bank, 'list="pf-bank" placeholder="mis. BSI"') +
+                  isian('Nomor Rekening', 'NoRekening', x.NoRekening, 'inputmode="numeric" placeholder="hanya angka"') +
+                  isian('Nama Pemilik Rekening', 'NamaRekening', x.NamaRekening, 'placeholder="sesuai buku tabungan"') +
+                  '<datalist id="pf-bank">' + ['BSI (Bank Syariah Indonesia)', 'BRI', 'BNI', 'Bank Mandiri', 'BCA', 'BTN', 'Bank Muamalat', 'Bank BJB', 'BJB Syariah', 'CIMB Niaga', 'Bank Danamon', 'BPR / BPRS'].map(function (b) { return '<option value="' + b + '">'; }).join('') + '</datalist>' +
+                  '<p class="sm:col-span-3 text-[11px] text-slate-500">Otomatis tersinkron ke Data Guru & Staf dan dipakai bendahara saat mentransfer honorarium.</p>' +
+                '</div>') +
             '<div class="sm:col-span-2 flex justify-end"><button type="submit" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">save</span>Simpan Data</button></div>' +
           '</form>' +
         '</section>' +
