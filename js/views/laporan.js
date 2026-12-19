@@ -204,7 +204,7 @@
 
   /** PDF resmi Buku Kas Umum untuk pimpinan: kop, tabel BKU, rekap per kategori, tanda tangan */
   function cetakBkuPdf(d) {
-    if (!global.jspdf || !global.jspdf.jsPDF) { UI.toast('Library PDF belum siap, coba sesaat lagi.', 'warning'); return; }
+    if (!global.jspdf || !global.jspdf.jsPDF) { MuatLib.pdf(); UI.toast('Library PDF belum siap, coba sesaat lagi.', 'warning'); return; }
     var doc = new global.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     var W = doc.internal.pageSize.getWidth(), M = 14;
     var rpPdf = function (n) { return 'Rp ' + Number(n || 0).toLocaleString('id-ID'); };

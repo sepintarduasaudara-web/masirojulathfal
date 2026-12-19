@@ -279,7 +279,7 @@
 
   function bacaExcel(file) {
     return new Promise(function (ok, gagal) {
-      if (!global.XLSX) { gagal(new Error('Library Excel sedang dimuat, coba sesaat lagi.')); return; }
+      if (!global.XLSX) { MuatLib.xlsx(); gagal(new Error('Library Excel sedang dimuat, coba sesaat lagi.')); return; }
       var fr = new FileReader();
       fr.onload = function (ev) { try { ok(XLSX.read(new Uint8Array(ev.target.result), { type: 'array' })); } catch (e) { gagal(new Error('Berkas Excel tidak dapat dibaca.')); } };
       fr.onerror = function () { gagal(new Error('Berkas gagal dibaca.')); };
@@ -296,7 +296,7 @@
 
   /** Template nilai PER SISWA: baris = mapel, kolom = Smt1..6 Nilai & Predikat */
   function templateSiswa(p) {
-    if (!global.XLSX) { UI.toast('Library Excel sedang dimuat, coba sesaat lagi.', 'warning'); return; }
+    if (!global.XLSX) { MuatLib.xlsx(); UI.toast('Library Excel sedang dimuat, coba sesaat lagi.', 'warning'); return; }
     var per = p.perkembangan, s = p.siswa, sem = [1, 2, 3, 4, 5, 6];
     var head = ['Kode (jangan diubah)', 'Mata Pelajaran', 'Kelompok', 'KKM'];
     sem.forEach(function (k) { head.push('Smt ' + k + ' Nilai', 'Smt ' + k + ' Predikat'); });
@@ -427,7 +427,7 @@
     };
     document.getElementById('nk-tpl').onclick = function () {
       var q = pilih(); if (!q) return;
-      if (!global.XLSX) { UI.toast('Library Excel sedang dimuat, coba sesaat lagi.', 'warning'); return; }
+      if (!global.XLSX) { MuatLib.xlsx(); UI.toast('Library Excel sedang dimuat, coba sesaat lagi.', 'warning'); return; }
       UI.withBusy(this, async function () {
         var res = await API.call('bukuInduk.nilaiKelas', { kelasId: q.kelasId, ke: q.ke }, { force: true });
         if (!res.success) { UI.toast(res.message, 'error'); return; }

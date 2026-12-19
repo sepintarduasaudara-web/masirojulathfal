@@ -527,7 +527,7 @@
   };
 
   function downloadTemplateExcel(activeDef) {
-    if (!global.XLSX) { UI.toast('Library Excel sedang dimuat...', 'warning'); return; }
+    if (!global.XLSX) { MuatLib.xlsx(); UI.toast('Library Excel sedang dimuat...', 'warning'); return; }
     var boot = App.bootData || {};
     var wb = XLSX.utils.book_new();
     var tk = TEMPLATE_KOLOM[activeDef.id];
@@ -788,7 +788,7 @@
 
   function handleImportExcel(activeDef, file, onDone) {
     if (!file) return;
-    if (!global.XLSX) { UI.toast('Library Excel sedang dimuat, coba lagi sebentar.', 'warning'); return; }
+    if (!global.XLSX) { MuatLib.xlsx(); UI.toast('Library Excel sedang dimuat, coba lagi sebentar.', 'warning'); return; }
     var reader = new FileReader();
     reader.onload = async function (ev) {
       var hasil;

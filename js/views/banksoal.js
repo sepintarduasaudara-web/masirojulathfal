@@ -296,7 +296,7 @@
   function lebarKolom(ws) { ws['!cols'] = [{ wch: 5 }, { wch: 60 }, { wch: 24 }, { wch: 24 }, { wch: 24 }, { wch: 24 }, { wch: 24 }, { wch: 7 }, { wch: 7 }]; }
 
   function unduhTemplate(paket) {
-    if (!global.XLSX) { UI.toast('Pustaka Excel belum termuat, coba sebentar lagi.', 'warning'); return; }
+    if (!global.XLSX) { MuatLib.xlsx(); UI.toast('Pustaka Excel belum termuat, coba sebentar lagi.', 'warning'); return; }
     var contoh = [
       { No: 1, Pertanyaan: 'Hasil dari 12 × 8 adalah ...', A: '86', B: '96', C: '98', D: '106', E: '108', Kunci: 'B', Bobot: 2 },
       { No: 2, Pertanyaan: 'Ibu kota provinsi Jawa Barat adalah ...', A: 'Bogor', B: 'Bekasi', C: 'Bandung', D: 'Depok', E: '', Kunci: 'C', Bobot: 2 }

@@ -12,17 +12,19 @@
    * v1.7.1 PEMUAT LIBRARY CDN: tunggu skrip "defer" selesai; bila gagal (CDN diblokir
    * jaringan sekolah/operator), coba alamat cadangan. Dipakai QR & pemindai QR.
    * -------------------------------------------------------------------------- */
+  // v1.13.2: pustaka TIDAK lagi dimuat di index.html (agar aplikasi tampil lebih cepat). Dimuat di latar
+  // belakang setelah halaman tampil (MuatLib.semua) dan ditunggu otomatis saat dibutuhkan.
+  var CDN = ['https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/', 'https://fastly.jsdelivr.net/npm/'];
+  var jalur = function (p) { return CDN.map(function (c) { return c + p; }); };
   var SUMBER_LIB = {
-    qr: { ada: function () { return !!(global.QRCode && global.QRCode.toDataURL); }, url: [
-      'https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js',
-      'https://unpkg.com/qrcode@1.4.4/build/qrcode.min.js',
-      'https://fastly.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js'
+    qr: { langkah: [{ ada: function () { return !!(global.QRCode && global.QRCode.toDataURL); }, url: jalur('qrcode@1.4.4/build/qrcode.min.js') }] },
+    jsqr: { langkah: [{ ada: function () { return typeof global.jsQR === 'function'; }, url: jalur('jsqr@1.4.0/dist/jsQR.js') }] },
+    xlsx: { langkah: [{ ada: function () { return !!(global.XLSX && global.XLSX.utils); }, url: jalur('xlsx@0.18.5/dist/xlsx.full.min.js') }] },
+    pdf: { langkah: [
+      { ada: function () { return !!(global.jspdf && global.jspdf.jsPDF); }, url: jalur('jspdf@2.5.1/dist/jspdf.umd.min.js') },
+      { ada: function () { var J = global.jspdf && global.jspdf.jsPDF; return !!J && (!J.API || typeof J.API.autoTable === 'function'); }, url: jalur('jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js') }
     ] },
-    jsqr: { ada: function () { return typeof global.jsQR === 'function'; }, url: [
-      'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js',
-      'https://unpkg.com/jsqr@1.4.0/dist/jsQR.js',
-      'https://fastly.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'
-    ] }
+    zip: { langkah: [{ ada: function () { return !!global.JSZip; }, url: jalur('jszip@3.10.1/dist/jszip.min.js') }] }
   };
   var _janjiLib = {};
   function sisipSkrip(url, batasMs) {
@@ -36,31 +38,34 @@
       document.head.appendChild(el);
     });
   }
+  function libAda(lib) { return lib.langkah.every(function (l) { return l.ada(); }); }
   function muatLib(nama) {
     var lib = SUMBER_LIB[nama];
     if (!lib) return Promise.resolve(false);
-    if (lib.ada()) return Promise.resolve(true);
+    if (libAda(lib)) return Promise.resolve(true);
     if (_janjiLib[nama]) return _janjiLib[nama];
     _janjiLib[nama] = (async function () {
-      // 1) beri waktu skrip bawaan index.html (defer) selesai dimuat
-      for (var i = 0; i < 15 && !lib.ada(); i++) await new Promise(function (r) { setTimeout(r, 200); });
-      // 2) alamat cadangan satu per satu
-      for (var j = 0; j < lib.url.length && !lib.ada(); j++) await sisipSkrip(lib.url[j], 12000);
-      var ok = lib.ada();
+      for (var k = 0; k < lib.langkah.length; k++) {
+        var l = lib.langkah[k];
+        for (var j = 0; j < l.url.length && !l.ada(); j++) await sisipSkrip(l.url[j], 15000);
+        if (!l.ada()) break;
+      }
+      var ok = libAda(lib);
       if (!ok) delete _janjiLib[nama]; // boleh dicoba lagi nanti
       return ok;
     })();
     return _janjiLib[nama];
   }
-  global.MuatLib = { qr: function () { return muatLib('qr'); }, jsqr: function () { return muatLib('jsqr'); } };
+  function muatSemua() { return Promise.all(['pdf', 'xlsx', 'qr', 'zip', 'jsqr'].map(muatLib)); }
+  global.MuatLib = { qr: function () { return muatLib('qr'); }, jsqr: function () { return muatLib('jsqr'); }, xlsx: function () { return muatLib('xlsx'); }, pdf: function () { return muatLib('pdf'); }, zip: function () { return muatLib('zip'); }, semua: muatSemua, muat: muatLib };
 
   function formatRp(n) {
     return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
   }
 
-  function exportExcel(filename, sheetName, rows, columns) {
-    if (!global.XLSX) {
-      UI.toast('Library Excel sedang dimuat, coba sesaat lagi.', 'warning');
+  async function exportExcel(filename, sheetName, rows, columns) {
+    if (!global.XLSX && !(await muatLib('xlsx'))) {
+      UI.toast('Library Excel gagal dimuat. Periksa koneksi internet lalu coba lagi.', 'error');
       return;
     }
     var mapped = rows.map(function (r) {
@@ -105,8 +110,8 @@
     UI.toast('Dokumen Word (.doc) berhasil diunduh.', 'success');
   }
 
-  function exportTablePdf(filename, title, subtitle, rows, columns) {
-    if (!global.jspdf || !global.jspdf.jsPDF) {
+  async function exportTablePdf(filename, title, subtitle, rows, columns) {
+    if (!(await muatLib('pdf'))) {
       UI.toast('Library PDF sedang dimuat, coba sesaat lagi.', 'warning');
       return;
     }
@@ -135,7 +140,7 @@
    * Cetak Kwitansi Pembayaran PDF Resmi dengan QR Code Verifikasi HMAC (Prinsip 9)
    */
   async function printKwitansiPdf(receipt) {
-    if (!global.jspdf || !global.jspdf.jsPDF) {
+    if (!(await muatLib('pdf'))) {
       UI.toast('Library PDF belum siap, coba sesaat lagi.', 'warning');
       return;
     }
@@ -197,8 +202,8 @@
   /**
    * Cetak Kartu Pelajar / Kartu Ujian CBT PDF
    */
-  function printKartuSiswaPdf(siswa, tipe) {
-    if (!global.jspdf || !global.jspdf.jsPDF) {
+  async function printKartuSiswaPdf(siswa, tipe) {
+    if (!(await muatLib('pdf'))) {
       UI.toast('Library PDF belum siap.', 'warning');
       return;
     }
@@ -255,7 +260,7 @@
   function tglPanjangId(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? Number(p[2]) + ' ' + BULAN_PANJANG[Number(p[1]) - 1] + ' ' + p[0] : iso; }
 
   async function pdfResmi(opts) {
-    if (!global.jspdf || !global.jspdf.jsPDF) { UI.toast('Library PDF sedang dimuat, coba sesaat lagi.', 'warning'); return false; }
+    if (!(await muatLib('pdf'))) { UI.toast('Library PDF gagal dimuat. Periksa koneksi internet lalu coba lagi.', 'error'); return false; }
     var kop = opts.kop || await ambilKop();
     var logo = await logoDataUrl();
     var doc = opts.lanjutDoc || new global.jspdf.jsPDF({ orientation: opts.landscape ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
@@ -352,7 +357,7 @@
   var HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', "Jum'at", 'Sabtu'];
   async function suratPanggilan(r) {
     if (!r) return false;
-    if (!global.jspdf || !global.jspdf.jsPDF) { UI.toast('Library PDF sedang dimuat, coba sesaat lagi.', 'warning'); return false; }
+    if (!(await muatLib('pdf'))) { UI.toast('Library PDF gagal dimuat. Periksa koneksi internet lalu coba lagi.', 'error'); return false; }
     var kop = await ambilKop();
     var logo = await logoDataUrl();
     var doc = new global.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -421,7 +426,7 @@
    * rekap nilai semester 1–6: mendatar). Satu atau banyak siswa per berkas.
    * ====================================================================== */
   async function bukuInduk(list, skema, namaFile) {
-    if (!global.jspdf || !global.jspdf.jsPDF) { UI.toast('Library PDF sedang dimuat, coba sesaat lagi.', 'warning'); return false; }
+    if (!(await muatLib('pdf'))) { UI.toast('Library PDF gagal dimuat. Periksa koneksi internet lalu coba lagi.', 'error'); return false; }
     var kop = await ambilKop(), logo = await logoDataUrl();
     var doc = new global.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     var M = 14, pertama = true;

@@ -484,6 +484,8 @@
       _bootData = boot;
       global.App.bootData = boot;
       cekVersiServer();
+      setTimeout(muatPustakaNanti, 700);
+      if (boot && boot.berkasUsang && boot.berkasUsang.length) setTimeout(function () { bannerBerkasUsang(main, boot.berkasUsang); }, 0);
       // v1.13.1: file tampilan yang belum termuat → pesan jelas, bukan layar kosong
       var butuh = { dashboard: 'DashboardView', master: 'MasterView', akademik: 'AkademikViews', ekskul: 'EkskulView', presensi_guru: 'AkademikViews', ppdb: 'AdminViews', kesiswaan: 'AkademikViews', keuangan: 'KeuanganView', osis: 'OsisView', bukuinduk: 'BukuIndukView', penilaian: 'PenilaianView', informasi: 'AdminViews', sistem: 'AdminViews', profil: 'ProfilView' }[groupId] || 'DashboardView';
       if (typeof global[butuh] === 'undefined') {
@@ -550,6 +552,12 @@
     }, 25000);
   }
 
+  var _pustakaDipicu = false;
+  function muatPustakaNanti() {
+    if (_pustakaDipicu) return; _pustakaDipicu = true;
+    var jalan = function () { try { if (global.MuatLib) MuatLib.semua(); } catch (e) {} };
+    if (global.requestIdleCallback) requestIdleCallback(jalan, { timeout: 3000 }); else setTimeout(jalan, 300);
+  }
   /* ---------- v1.13.1 Pengaman tampilan: tidak pernah blank ---------- */
   var VERSI_TAMPILAN = '1.13.1';
   function tampilGagal(main, pesan, saran, groupId, subId) {
@@ -561,6 +569,17 @@
       '<p class="text-[11px] text-slate-400">Versi tampilan ' + VERSI_TAMPILAN + (global.API_VERSI_SERVER ? ' • versi server ' + esc(global.API_VERSI_SERVER) : '') + '</p>' +
       '<div class="flex flex-wrap gap-2"><button type="button" data-galat-ulang class="btn-pill btn-primary text-sm">Coba lagi</button><button type="button" data-galat-reset class="btn-pill btn-outline text-sm">Bersihkan cache & muat ulang</button></div></div>';
     main.querySelector('[data-galat-ulang]').onclick = function () { _bootData = null; loadBootAndRender(groupId, subId, true); };
+    // diagnosis otomatis: berkas .gs mana yang hilang/usang (tanpa perlu login)
+    try {
+      API.call('ping', {}, { force: true, noBatch: true }).then(function (r) {
+        var kartu = main.querySelector('[data-galat-muat]'); if (!kartu || !r || !r.success || !r.data) return;
+        var list = r.data.berkasUsang || [];
+        var info = document.createElement('div');
+        info.className = 'text-xs p-3 rounded-xl ' + (list.length ? 'bg-amber-50 text-amber-900 border border-amber-200' : 'bg-emerald-50 text-emerald-800');
+        info.innerHTML = list.length ? '<b>Penyebab ditemukan:</b> berkas Apps Script berikut hilang/usang. Ganti seluruh isinya dengan versi terbaru, lalu Terapkan → Versi baru:' + daftarBerkasHtml(list) : 'Server aktif (versi ' + esc(r.data.version || '?') + ') dan semua berkas .gs lengkap.';
+        kartu.insertBefore(info, kartu.querySelector('[data-galat-ulang]').parentNode);
+      }).catch(function () {});
+    } catch (e) {}
     main.querySelector('[data-galat-reset]').onclick = bersihkanCache;
   }
   /** Hapus service worker, cache PWA & cache data (sesi login TETAP), lalu muat ulang */
@@ -580,6 +599,18 @@
     if (s[0] === f[0] && s[1] === f[1]) return; // beda patch saja: aman
     _versiDiperingatkan = true;
     UI.toast('Versi server (' + v + ') berbeda dengan versi tampilan (' + VERSI_TAMPILAN + '). Perbarui ' + (s[1] < f[1] || s[0] < f[0] ? 'Apps Script: tempel berkas .gs terbaru lalu Terapkan → Versi baru.' : 'berkas frontend di GitHub/Vercel.'), 'warning');
+  }
+  /** v1.13.2: peringatan Superadmin — berkas .gs di Apps Script ada yang hilang/usang */
+  function daftarBerkasHtml(list) {
+    return '<ul class="mt-1 flex flex-wrap gap-1.5">' + list.map(function (b) { return '<li class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-semibold" title="' + esc(b.status) + '">' + esc(b.berkas) + '</li>'; }).join('') + '</ul>';
+  }
+  function bannerBerkasUsang(main, list) {
+    if (!main || main.querySelector('[data-berkas-usang]')) return;
+    var d = document.createElement('div');
+    d.setAttribute('data-berkas-usang', '1');
+    d.className = 'mb-4 p-4 rounded-2xl border border-amber-300 bg-amber-50 text-amber-900 text-sm flex flex-col gap-1';
+    d.innerHTML = '<b>⚠ ' + list.length + ' berkas Apps Script (.gs) belum diperbarui</b><span class="text-xs">Sebagian fitur bisa error atau kosong. Buka Apps Script → ganti seluruh isi berkas berikut dengan versi terbaru (panduan-instalasi.html → tombol Salin) → Simpan → Terapkan → Kelola deployment → Versi baru:</span>' + daftarBerkasHtml(list);
+    main.insertBefore(d, main.firstChild);
   }
   global.SirfalPerbaikan = { bersihkanCache: bersihkanCache };
 
@@ -700,6 +731,16 @@
       navigator.serviceWorker.register('./sw.js').catch(function () {});
     }
     if (Pwa.terpasang()) document.documentElement.classList.add('pwa-terpasang');
+    // v1.13.2: pustaka PDF/Excel/QR dimuat di latar belakang SETELAH halaman tampil
+    // (dipicu setelah halaman pertama selesai digambar — lihat muatPustakaNanti di paintModule; cadangan 8 detik)
+    setTimeout(muatPustakaNanti, 8000);
+    // v1.13.2: versi baru terpasang (service worker baru aktif) → muat ulang sekali agar tidak tercampur versi
+    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        try { if (sessionStorage.getItem('sirfal_sw_reload')) return; sessionStorage.setItem('sirfal_sw_reload', '1'); } catch (e) {}
+        global.location.reload();
+      });
+    }
     setTimeout(Pwa.tampil, 2500); // iPhone tidak punya beforeinstallprompt → tampilkan petunjuk
   });
 })(window);

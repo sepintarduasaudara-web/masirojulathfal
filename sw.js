@@ -1,5 +1,5 @@
 // Naikkan versi ini SETIAP kali file frontend diubah agar HP pengguna mengambil versi baru
-const CACHE_NAME = 'sim-sirfal-shell-v1.13.1';
+const CACHE_NAME = 'sim-sirfal-shell-v1.13.2';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -38,7 +38,10 @@ const SHELL_ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL_ASSETS)).catch(() => {}));
+  // ambil versi terbaru dari server (lewati cache HTTP) agar shell versi baru tidak tercampur file lama
+  e.waitUntil(caches.open(CACHE_NAME).then((c) => Promise.all(SHELL_ASSETS.map((u) =>
+    fetch(new Request(u, { cache: 'reload' })).then((r) => (r && r.ok ? c.put(u, r) : null)).catch(() => null)
+  ))));
   self.skipWaiting();
 });
 
@@ -47,26 +50,39 @@ self.addEventListener('activate', (e) => {
   self.clients.claim();
 });
 
+// v1.13.2: strategi cepat
+//  - halaman (navigasi): jaringan dulu, bila >3 detik / offline → cache
+//  - berkas aplikasi (js/css/img) sama-origin: CACHE DULU (tampil seketika) lalu diperbarui di latar belakang
+//  - pustaka CDN & font: cache dulu (jarang berubah)
+//  - Apps Script (data): tidak pernah dicache di sini
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || e.request.url.includes('script.google.com')) return;
-  const url = new URL(e.request.url);
+  const req = e.request;
+  if (req.method !== 'GET' || req.url.includes('script.google.com') || req.url.includes('script.googleusercontent.com')) return;
+  const url = new URL(req.url);
   const simpan = (res) => {
-    if (res && res.status === 200) {
+    if (res && (res.status === 200 || res.type === 'opaque')) {
       const clone = res.clone();
-      caches.open(CACHE_NAME).then((c) => c.put(e.request, clone));
+      caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => {});
     }
     return res;
   };
-  // Buka aplikasi (navigasi) saat offline → tampilkan halaman aplikasi dari cache
-  if (e.request.mode === 'navigate' && url.origin === self.location.origin) {
-    e.respondWith(fetch(e.request).then(simpan).catch(() => caches.match(e.request).then((c) => c || caches.match('./index.html'))));
+  if (req.mode === 'navigate' && url.origin === self.location.origin) {
+    e.respondWith(new Promise((resolve) => {
+      let selesai = false;
+      const dariCache = () => caches.match(req).then((c) => c || caches.match('./index.html'));
+      const t = setTimeout(() => { dariCache().then((c) => { if (c && !selesai) { selesai = true; resolve(c); } }); }, 3000);
+      fetch(req).then((res) => { simpan(res); if (!selesai) { selesai = true; clearTimeout(t); resolve(res); } })
+        .catch(() => dariCache().then((c) => { if (!selesai) { selesai = true; clearTimeout(t); resolve(c || Response.error()); } }));
+    }));
     return;
   }
   if (url.origin === self.location.origin) {
-    // File aplikasi: utamakan versi terbaru dari jaringan, pakai cache hanya saat offline
-    e.respondWith(fetch(e.request).then(simpan).catch(() => caches.match(e.request)));
+    if (url.searchParams.has('segar')) { e.respondWith(fetch(req).then(simpan).catch(() => caches.match(req))); return; }
+    e.respondWith(caches.match(req, { ignoreSearch: true }).then((cached) => {
+      const segar = fetch(req).then(simpan).catch(() => cached);
+      return cached || segar;
+    }));
     return;
   }
-  // Library CDN & font: cache dulu (jarang berubah)
-  e.respondWith(caches.match(e.request).then((cached) => cached || fetch(e.request).then(simpan)));
+  e.respondWith(caches.match(req).then((cached) => cached || fetch(req).then(simpan)));
 });

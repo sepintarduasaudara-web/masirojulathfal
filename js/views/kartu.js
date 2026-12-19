@@ -606,6 +606,7 @@
     }
     function dataUrlKeBiner(u) { return u.split(',')[1]; }
     btnZip.onclick = async function () {
+      if (!global.JSZip) await MuatLib.zip();
       if (!global.JSZip) { UI.toast('Library ZIP belum termuat. Periksa koneksi internet.', 'error'); return; }
       await UI.withBusy(btnZip, async function () {
         var zip = new global.JSZip();
@@ -837,6 +838,7 @@
     }
     document.getElementById('qr-muat').onclick = function () { _kelasQr = document.getElementById('qr-kelas').value; muat(); };
     async function zip(jenis, btn) {
+      if (!global.JSZip) await MuatLib.zip();
       if (!global.JSZip) { UI.toast('Library ZIP belum termuat. Periksa koneksi internet.', 'error'); return; }
       await UI.withBusy(btn, async function () {
         var z = new global.JSZip();
@@ -857,6 +859,7 @@
     tombol[0].onclick = function () { zip('label', tombol[0]); };
     tombol[1].onclick = function () { zip('polos', tombol[1]); };
     tombol[2].onclick = async function () {
+      await MuatLib.pdf();
       var J = global.jspdf && global.jspdf.jsPDF;
       if (!J) { UI.toast('Library PDF belum termuat. Periksa koneksi internet.', 'error'); return; }
       await UI.withBusy(tombol[2], async function () {
