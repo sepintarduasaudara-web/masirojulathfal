@@ -133,7 +133,15 @@
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // WAJIB text/plain agar bebas CORS preflight
       body: JSON.stringify({ action: action, data: data || {}, token: getToken() })
     });
-    var json = await res.json();
+    // v1.13.1: jangan pernah gagal diam-diam — respons non-JSON (halaman error Apps Script) diubah jadi pesan jelas
+    var teks = await res.text(), json;
+    try { json = JSON.parse(teks); }
+    catch (e) {
+      var cuplik = String(teks || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
+      return { success: false, kodeGalat: 'SERVER_BUKAN_JSON', status: res.status,
+        message: 'Server Apps Script tidak mengirim data (HTTP ' + res.status + '). Biasanya karena ada file .gs yang error/terpotong saat ditempel, atau deployment belum "Versi baru".' + (cuplik ? ' Pesan server: ' + cuplik : '') };
+    }
+    if (json && json.v) global.API_VERSI_SERVER = json.v;
     if (json && json.nq > 0) {
       setTimeout(function () {
         fetch(gasUrl, {

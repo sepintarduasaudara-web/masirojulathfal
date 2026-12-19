@@ -478,9 +478,25 @@
     _ketik = false;
     if (!diamDiam) _gambarUlang = 0;
 
+    var sudahDigambar = false;
     var paintModule = function (boot) {
+      sudahDigambar = true;
       _bootData = boot;
       global.App.bootData = boot;
+      cekVersiServer();
+      // v1.13.1: file tampilan yang belum termuat → pesan jelas, bukan layar kosong
+      var butuh = { dashboard: 'DashboardView', master: 'MasterView', akademik: 'AkademikViews', ekskul: 'EkskulView', presensi_guru: 'AkademikViews', ppdb: 'AdminViews', kesiswaan: 'AkademikViews', keuangan: 'KeuanganView', osis: 'OsisView', bukuinduk: 'BukuIndukView', penilaian: 'PenilaianView', informasi: 'AdminViews', sistem: 'AdminViews', profil: 'ProfilView' }[groupId] || 'DashboardView';
+      if (typeof global[butuh] === 'undefined') {
+        tampilGagal(main, 'Berkas tampilan untuk menu ini belum termuat (' + butuh + ').', 'Kemungkinan berkas di folder frontend/js/views/ belum terunggah, salah folder, atau browser masih memakai cache lama. Klik "Bersihkan cache & muat ulang". Bila tetap, unggah ulang seluruh folder frontend dari paket terbaru.', groupId, subId);
+        return;
+      }
+      try { gambarModul(boot); }
+      catch (err) {
+        if (global.console) console.error(err);
+        tampilGagal(main, 'Halaman gagal ditampilkan: ' + (err && err.message ? err.message : String(err)), 'Biasanya terjadi karena berkas frontend tercampur versi lama & baru (cache). Klik "Bersihkan cache & muat ulang". Bila tetap, unggah ulang seluruh folder frontend dari paket yang sama.', groupId, subId);
+      }
+    };
+    var gambarModul = function (boot) {
       switch (groupId) {
         case 'dashboard':  DashboardView.render(main, boot); break;
         case 'master':     MasterView.render(main, subId); break;
@@ -523,8 +539,49 @@
         }
       }
       if (parseHash().route === 'app') paintModule(boot);
-    }, { force: force });
+    }, { force: force, onError: function (pesan) {
+      if (!sudahDigambar && parseHash().route === 'app') tampilGagal(main, pesan || 'Gagal memuat data dari server.', 'Periksa koneksi internet. Bila koneksi baik: buka Apps Script → pastikan tidak ada berkas .gs yang error (tanda merah) → Terapkan → Kelola deployment → Versi baru.', groupId, subId);
+    } });
+    // pengaman: server tidak menjawab sama sekali
+    setTimeout(function () {
+      if (!sudahDigambar && parseHash().route === 'app' && document.getElementById('app-main-content') === main && !main.querySelector('[data-galat-muat]')) {
+        tampilGagal(main, 'Server belum menjawab setelah 25 detik.', 'Apps Script mungkin sedang lambat atau URL di config.js salah. Coba lagi; bila terus terjadi, buka URL /exec?ping=1 di browser untuk memastikan server aktif.', groupId, subId);
+      }
+    }, 25000);
   }
+
+  /* ---------- v1.13.1 Pengaman tampilan: tidak pernah blank ---------- */
+  var VERSI_TAMPILAN = '1.13.1';
+  function tampilGagal(main, pesan, saran, groupId, subId) {
+    if (!main) return;
+    main.innerHTML = '<div class="max-w-xl mx-auto my-10 sirfal-card p-6 flex flex-col gap-4 view-enter" data-galat-muat role="alert">' +
+      '<div class="flex items-start gap-3"><span class="w-11 h-11 shrink-0 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center"><span class="material-symbols-outlined">error</span></span>' +
+      '<div><h2 class="font-title font-bold text-lg">Halaman belum bisa ditampilkan</h2><p class="text-sm text-slate-700 dark:text-slate-200 mt-1 break-words">' + esc(pesan) + '</p></div></div>' +
+      '<p class="text-xs text-slate-500 leading-relaxed">' + esc(saran) + '</p>' +
+      '<p class="text-[11px] text-slate-400">Versi tampilan ' + VERSI_TAMPILAN + (global.API_VERSI_SERVER ? ' • versi server ' + esc(global.API_VERSI_SERVER) : '') + '</p>' +
+      '<div class="flex flex-wrap gap-2"><button type="button" data-galat-ulang class="btn-pill btn-primary text-sm">Coba lagi</button><button type="button" data-galat-reset class="btn-pill btn-outline text-sm">Bersihkan cache & muat ulang</button></div></div>';
+    main.querySelector('[data-galat-ulang]').onclick = function () { _bootData = null; loadBootAndRender(groupId, subId, true); };
+    main.querySelector('[data-galat-reset]').onclick = bersihkanCache;
+  }
+  /** Hapus service worker, cache PWA & cache data (sesi login TETAP), lalu muat ulang */
+  function bersihkanCache() {
+    var tugas = [];
+    try { if (navigator.serviceWorker) tugas.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) {}
+    try { if (global.caches) tugas.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) {}
+    try { API.clearCache && API.clearCache(); } catch (e) {}
+    try { Object.keys(localStorage).forEach(function (k) { if (/^sirfal_(swr|cache|prefetch)/i.test(k)) localStorage.removeItem(k); }); } catch (e) {}
+    Promise.all(tugas).catch(function () {}).then(function () { global.location.replace(global.location.pathname + '?segar=' + Date.now() + global.location.hash); });
+  }
+  var _versiDiperingatkan = false;
+  function cekVersiServer() {
+    var v = global.API_VERSI_SERVER;
+    if (!v || _versiDiperingatkan || v === VERSI_TAMPILAN) return;
+    var bagi = function (x) { return String(x).split('.').map(Number); }, s = bagi(v), f = bagi(VERSI_TAMPILAN);
+    if (s[0] === f[0] && s[1] === f[1]) return; // beda patch saja: aman
+    _versiDiperingatkan = true;
+    UI.toast('Versi server (' + v + ') berbeda dengan versi tampilan (' + VERSI_TAMPILAN + '). Perbarui ' + (s[1] < f[1] || s[0] < f[0] ? 'Apps Script: tempel berkas .gs terbaru lalu Terapkan → Versi baru.' : 'berkas frontend di GitHub/Vercel.'), 'warning');
+  }
+  global.SirfalPerbaikan = { bersihkanCache: bersihkanCache };
 
   function routeNow() {
     var parsed = parseHash();
@@ -594,6 +651,47 @@
     }).observe(document.documentElement, { childList: true, subtree: true });
   } catch (e) {}
 
+  /* ---------- v1.12.6 PWA: tombol "Pasang Aplikasi" (Android/Chrome/Edge) & petunjuk iPhone ---------- */
+  var Pwa = (function () {
+    var tunda = null, KUNCI = 'sirfal_pwa_tutup';
+    var terpasang = function () {
+      return (global.matchMedia && (global.matchMedia('(display-mode: fullscreen)').matches || global.matchMedia('(display-mode: standalone)').matches)) || global.navigator.standalone === true;
+    };
+    var ios = function () { return /iphone|ipad|ipod/i.test(global.navigator.userAgent) && !global.MSStream; };
+    var ditutup = function () { try { return Number(localStorage.getItem(KUNCI) || 0) > Date.now(); } catch (e) { return false; } };
+    var hapus = function () { var el = document.getElementById('pwa-pasang'); if (el) el.remove(); };
+    var tampil = function () {
+      if (terpasang() || ditutup() || document.getElementById('pwa-pasang') || (!tunda && !ios())) return;
+      var el = document.createElement('div');
+      el.id = 'pwa-pasang'; el.className = 'pwa-pasang no-print'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Pasang aplikasi');
+      el.innerHTML = '<img src="img/icon-192.png" alt=""><span>Pasang SIM-SIRFAL di HP</span><button type="button" class="pwa-ya">Pasang</button><button type="button" class="pwa-tutup" aria-label="Tutup">✕</button>';
+      document.body.appendChild(el);
+      el.querySelector('.pwa-tutup').onclick = function () { try { localStorage.setItem(KUNCI, String(Date.now() + 7 * 864e5)); } catch (e) {} hapus(); };
+      el.querySelector('.pwa-ya').onclick = pasang;
+    };
+    var pasang = function () {
+      if (tunda) {
+        tunda.prompt();
+        tunda.userChoice.then(function (c) { if (c && c.outcome === 'accepted') hapus(); tunda = null; }).catch(function () {});
+        return;
+      }
+      if (ios() && global.UI && UI.openModal) {
+        UI.openModal('Pasang di iPhone / iPad',
+          '<ol class="list-decimal pl-5 flex flex-col gap-2 text-sm">' +
+            '<li>Buka halaman ini di <b>Safari</b>.</li>' +
+            '<li>Ketuk tombol <b>Bagikan</b> (kotak dengan panah ke atas).</li>' +
+            '<li>Pilih <b>Tambahkan ke Layar Utama</b>, lalu <b>Tambah</b>.</li>' +
+            '<li>Buka SIM-SIRFAL dari ikon di layar utama — tampil layar penuh tanpa bilah browser.</li>' +
+          '</ol>');
+      }
+    };
+    global.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); tunda = e; tampil(); });
+    global.addEventListener('appinstalled', function () { tunda = null; hapus(); });
+    return { tampil: tampil, pasang: pasang, terpasang: terpasang };
+  })();
+  global.Pwa = Pwa;
+
+  try { if (/[?&]reset=1\b/.test(global.location.search)) { bersihkanCache(); return; } } catch (e) {}
   initTheme();
   global.addEventListener('hashchange', routeNow);
   global.addEventListener('DOMContentLoaded', function () {
@@ -601,5 +699,7 @@
     if ('serviceWorker' in navigator && global.location.protocol !== 'file:') {
       navigator.serviceWorker.register('./sw.js').catch(function () {});
     }
+    if (Pwa.terpasang()) document.documentElement.classList.add('pwa-terpasang');
+    setTimeout(Pwa.tampil, 2500); // iPhone tidak punya beforeinstallprompt → tampilkan petunjuk
   });
 })(window);
