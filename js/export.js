@@ -590,7 +590,9 @@
       var kanan = W - M - 45;
       var now = new Date(), iso = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
-      doc.text((kop.kota ? kop.kota + ', ' : '') + tglPanjangId(iso), kanan, y + 2, { align: 'center' });
+      // v1.13.4: tempat pengesahan = kecamatan + tanggal cetak
+      var tmp = kop.kecamatan || kop.kota || '';
+      doc.text((tmp ? tmp + ', ' : '') + tglPanjangId(iso), kanan, y + 2, { align: 'center' });
       doc.text('Kepala Madrasah', kanan, y + 7, { align: 'center' });
       doc.setFont('helvetica', 'bold'); doc.text(kop.kepala || '(.................................)', kanan, y + 30, { align: 'center' });
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
