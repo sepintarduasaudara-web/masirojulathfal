@@ -646,6 +646,95 @@
     });
   }
 
+  /* ==========================================================================
+   * v1.13.5 BERSIHKAN LOG AKTIVITAS — arsip CSV diunduh dulu, baru dihapus. Khusus Superadmin.
+   * ========================================================================== */
+  var _lb = { hari: 90, tabel: { Audit_Log: true, ReminderLog: true } };
+  var NAMA_LOG = { Audit_Log: 'Audit Log aktivitas', ReminderLog: 'Log pengingat WhatsApp' };
+  function unduhCsv(namaFile, kolom, rows) {
+    var sel = function (v) { var s = v === null || v === undefined ? '' : String(v); return /[",\n\r;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    var isi = [kolom.join(',')].concat(rows.map(function (r) { return kolom.map(function (k) { return sel(r[k]); }).join(','); })).join('\r\n');
+    var blob = new Blob(['\ufeff' + isi], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = namaFile;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+  function tglId(iso) { var b = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']; var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? parseInt(m[3], 10) + ' ' + b[parseInt(m[2], 10) - 1] + ' ' + m[1] : '–'; }
+  function renderBersihLog(el) {
+    if (!el) return;
+    el.innerHTML = '<div><h3 class="font-title font-bold text-base flex items-center gap-2"><span class="material-symbols-outlined">cleaning_services</span>Bersihkan Log Aktivitas</h3>' +
+      '<p class="text-xs text-slate-500">Log aktivitas terus bertambah dan membuat database berat. Hapus log lama di sini — <b>data siswa, nilai, pembayaran, dan lainnya tidak tersentuh</b>. Arsip CSV diunduh otomatis sebelum dihapus.</p></div>' +
+      '<div id="lb-isi"><div class="h-24 rounded-2xl bg-light-surface-low dark:bg-white/5 animate-pulse"></div></div>';
+    API.call('system.logInfo', { simpanHari: _lb.hari }, { force: true }).then(function (res) {
+      var isi = document.getElementById('lb-isi'); if (!isi) return;
+      if (!res || !res.success) { isi.innerHTML = '<p class="text-xs text-danger">' + UI.esc(res ? res.message : 'Gagal memuat info log.') + '</p>'; return; }
+      var d = res.data, peta = {};
+      d.tabel.forEach(function (t) { peta[t.tabel] = t; });
+      var akanHapus = d.tabel.filter(function (t) { return _lb.tabel[t.tabel]; }).reduce(function (a, t) { return a + t.lama; }, 0);
+      isi.innerHTML =
+        '<div class="grid grid-cols-1 md:grid-cols-2 gap-3">' + d.tabel.map(function (t) {
+          return '<label class="flex items-start gap-3 p-4 rounded-2xl border cursor-pointer ' + (_lb.tabel[t.tabel] ? 'border-light-primary bg-mint-surface/30' : 'border-slate-200 dark:border-white/10') + '">' +
+            '<input type="checkbox" data-lb-tabel="' + t.tabel + '" class="rounded mt-1" ' + (_lb.tabel[t.tabel] ? 'checked' : '') + '>' +
+            '<span class="flex-1 min-w-0"><span class="block text-sm font-bold">' + NAMA_LOG[t.tabel] + '</span>' +
+              '<span class="block text-[11px] text-slate-500">' + Number(t.total).toLocaleString('id-ID') + ' baris • tertua ' + tglId(t.tertua) + '</span>' +
+              '<span class="block text-xs mt-1 ' + (t.lama ? 'text-amber-700 dark:text-amber-300 font-semibold' : 'text-slate-500') + '">' + (t.lama ? Number(t.lama).toLocaleString('id-ID') + ' baris akan dihapus' : 'Tidak ada yang perlu dihapus') + '</span></span></label>';
+        }).join('') + '</div>' +
+        '<div class="flex flex-wrap items-end gap-3">' +
+          '<label class="text-xs font-semibold flex flex-col gap-1">Simpan log terakhir<select id="lb-hari" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+            [[30, '30 hari'], [90, '90 hari (disarankan)'], [180, '180 hari'], [365, '1 tahun']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === _lb.hari ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
+          '<p class="text-[11px] text-slate-500 flex-1 min-w-[200px]">Log sebelum <b>' + tglId(d.batas) + '</b> akan dihapus.</p>' +
+          '<button type="button" id="lb-jalan" class="btn-pill text-xs min-h-[40px] px-4 ' + (akanHapus ? 'bg-danger text-white' : 'bg-slate-200 text-slate-500 dark:bg-white/10') + '"' + (akanHapus ? '' : ' disabled') + '><span class="material-symbols-outlined text-base">delete_sweep</span>Unduh Arsip & Bersihkan' + (akanHapus ? ' (' + akanHapus.toLocaleString('id-ID') + ')' : '') + '</button>' +
+        '</div>' +
+        '<div id="lb-progres" class="text-xs text-slate-500"></div>' +
+        '<div class="p-4 rounded-2xl bg-light-surface-low dark:bg-white/5 flex flex-wrap items-center justify-between gap-3">' +
+          '<div class="min-w-0"><p class="text-sm font-bold">Pembersihan otomatis mingguan</p><p class="text-[11px] text-slate-500">Seminggu sekali log lama dihapus otomatis (tanpa arsip CSV). ' +
+            (d.otomatis ? 'Status: <b class="text-emerald-700 dark:text-emerald-300">aktif, simpan ' + d.otomatis + ' hari</b>' : 'Status: <b>mati</b>') + (d.terakhir ? ' • terakhir dibersihkan ' + tglId(d.terakhir) : '') + '</p></div>' +
+          '<div class="flex items-center gap-2"><select id="lb-oto" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs">' +
+            [[0, 'Mati'], [90, 'Simpan 90 hari'], [180, 'Simpan 180 hari'], [365, 'Simpan 1 tahun']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === d.otomatis ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+          '<button type="button" id="lb-oto-simpan" class="btn-pill btn-outline text-xs min-h-[36px] px-3">Simpan</button></div>' +
+        '</div>';
+      isi.querySelectorAll('[data-lb-tabel]').forEach(function (c) { c.onchange = function () { _lb.tabel[c.getAttribute('data-lb-tabel')] = c.checked; renderBersihLog(el); }; });
+      document.getElementById('lb-hari').onchange = function (e) { _lb.hari = Number(e.target.value); renderBersihLog(el); };
+      document.getElementById('lb-oto-simpan').onclick = function () {
+        var b = this;
+        UI.withBusy(b, async function () { var r = await API.call('system.logOtomatis', { simpanHari: Number(document.getElementById('lb-oto').value) }); UI.toast(r.message, r.success ? 'success' : 'error'); if (r.success) renderBersihLog(el); });
+      };
+      var tombol = document.getElementById('lb-jalan');
+      tombol.onclick = function () {
+        var pilih = Object.keys(_lb.tabel).filter(function (t) { return _lb.tabel[t] && peta[t] && peta[t].lama; });
+        if (!pilih.length) return;
+        var total = pilih.reduce(function (a, t) { return a + peta[t].lama; }, 0);
+        if (!confirm('Hapus ' + total.toLocaleString('id-ID') + ' baris log sebelum ' + tglId(d.batas) + '?\n\nArsip CSV akan diunduh lebih dulu. Data siswa, nilai, dan pembayaran tidak tersentuh.')) return;
+        var progres = document.getElementById('lb-progres');
+        UI.withBusy(tombol, async function () {
+          // 1. unduh arsip lengkap (per halaman) — penghapusan hanya dilakukan bila semua arsip berhasil
+          for (var i = 0; i < pilih.length; i++) {
+            var t = pilih[i], semua = [], kolom = null, offset = 0;
+            while (true) {
+              progres.textContent = 'Mengunduh arsip ' + NAMA_LOG[t] + '… ' + semua.length.toLocaleString('id-ID') + ' / ' + peta[t].lama.toLocaleString('id-ID');
+              var a = await API.call('system.logArsip', { tabel: t, simpanHari: _lb.hari, offset: offset }, { force: true, noBatch: true });
+              if (!a || !a.success) { progres.textContent = ''; UI.toast('Arsip gagal diunduh — tidak ada yang dihapus. ' + (a ? a.message : ''), 'error'); return; }
+              kolom = a.data.kolom; semua = semua.concat(a.data.rows); offset += a.data.rows.length;
+              if (!a.data.lanjut) break;
+            }
+            unduhCsv('arsip-' + t.toLowerCase().replace(/_/g, '-') + '-sebelum-' + d.batas + '.csv', kolom, semua);
+          }
+          // 2. hapus
+          progres.textContent = 'Menghapus log lama…';
+          var r = await API.call('system.logBersihkan', { tabel: pilih, simpanHari: _lb.hari });
+          progres.textContent = '';
+          UI.toast(r.message, r.success ? 'success' : 'error');
+          if (r.success) {
+            renderBersihLog(el);
+            API.call('system.auditList', {}, { force: true }).then(function (x) { var at = document.getElementById('audit-tbl'); if (at && x && x.success) at.innerHTML = UI.responsiveTable(x.data || [], [
+              { key: 'Waktu', label: 'Waktu', mono: true }, { key: 'ActorEmail', label: 'Aktor', bold: true }, { key: 'Aksi', label: 'Aksi', mono: true }, { key: 'Target', label: 'Target' },
+              { key: 'Status', label: 'Status', render: function (q) { return UI.statusBadge(q.Status); } }]); });
+            var sa = document.getElementById('sb-analitik'); if (sa && sa.querySelector('#sa-isi .grid')) renderAnalitikSupabase(sa, true);
+          }
+        });
+      };
+    });
+  }
+
   function renderDatabaseBackup(body) {
     body.innerHTML =
       '<div class="flex flex-col gap-5">' +
@@ -696,10 +785,12 @@
           '<div class="flex flex-wrap gap-2"><button type="button" id="hc-pratinjau" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">preview</span>1. Pratinjau</button></div>' +
           '<div id="hc-hasil"></div>' +
         '</div>' : '') +
+        ((API.getStoredUser() || {}).role === 'SUPERADMIN' ? '<div class="sirfal-card p-6 flex flex-col gap-4" id="log-bersih"></div>' : '') +
         '<div class="sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Audit Log Aktivitas</h3><div id="audit-tbl">Memuat...</div></div>' +
       '</div>';
     if (document.getElementById('hapus-contoh')) pasangHapusContoh();
     renderAnalitikSupabase(document.getElementById('sb-analitik'), false);
+    renderBersihLog(document.getElementById('log-bersih'));
 
     API.swr('system.secretsList', {}, function (d) {
       var wrap = document.getElementById('db-secrets-wrap');
