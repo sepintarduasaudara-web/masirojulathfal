@@ -385,7 +385,7 @@
     var kop = await Exporter.ambilKop(), doc = null;
     for (var n = 0; n < list.length; n++) {
       var x = list[n];
-      doc = await Exporter.pdfResmi({ judul: 'Kartu Pembayaran Siswa', sub: 'Tahun Ajaran ' + data.tahunAjaran, kembalikanDoc: true, lanjutDoc: doc || undefined, kop: kop,
+      doc = await Exporter.pdfResmi({ judul: 'Kartu Pembayaran Siswa', sub: 'Tahun Ajaran ' + data.tahunAjaran, kembalikanDoc: true, lanjutDoc: doc || undefined, kop: kop, tempatTtd: 'kecamatan',
         info: [['Nama Siswa', ': ' + x.NamaLengkap, 'Kelas', ': ' + (x.NamaKelas || '-')], ['NIS', ': ' + (x.NIS || '-'), 'Status', ': ' + x.Status.toUpperCase()]],
         kolom: [{ key: 'no', label: 'No', w: 9, align: 'center' }, { key: 'jenis', label: 'Jenis Pembayaran', w: 36 }, { key: 'bulan', label: 'Bulan', w: 30 }, { key: 'nom', label: 'Nominal', w: 25, align: 'right' }, { key: 'byr', label: 'Dibayar', w: 25, align: 'right' }, { key: 'sisa', label: 'Sisa', w: 23, align: 'right' }, { key: 'st', label: 'Status', align: 'center' }, { key: 'paraf', label: 'Paraf', w: 16 }],
         rows: x.item.map(function (i, k) { return { no: k + 1, jenis: i.jenis, bulan: labelItem(i) || '-', nom: rp(i.Jumlah), byr: rp(i.Terbayar), sisa: rp(i.Sisa), st: i.Status, paraf: '' }; }),
@@ -406,7 +406,7 @@
       var rows = perKelas[urut[g]], nk = rows[0].NamaKelas;
       var kolom = [{ key: 'no', label: 'No', w: 8, align: 'center' }, { key: 'nama', label: 'Nama Siswa', w: 42 }].concat(kol.map(function (c, ci) { return { key: 'k' + ci, label: c.label, align: 'center' }; })).concat([{ key: 'sisa', label: 'Sisa', w: 22, align: 'right' }, { key: 'st', label: 'Status', w: 20, align: 'center' }]);
       var tot = rows.reduce(function (a, x) { return a + x.total.Sisa; }, 0);
-      doc = await Exporter.pdfResmi({ judul: 'Rekap Status Pembayaran', sub: 'Kelas ' + nk + ' • Tahun Ajaran ' + data.tahunAjaran + ' • L=Lunas, S=Sebagian, B=Belum bayar, T=Terlambat, M=Menunggu verifikasi, G=Gratis', landscape: true, kembalikanDoc: true, lanjutDoc: doc || undefined, kop: kop,
+      doc = await Exporter.pdfResmi({ judul: 'Rekap Status Pembayaran', sub: 'Kelas ' + nk + ' • Tahun Ajaran ' + data.tahunAjaran + ' • L=Lunas, S=Sebagian, B=Belum bayar, T=Terlambat, M=Menunggu verifikasi, G=Gratis', landscape: true, kembalikanDoc: true, lanjutDoc: doc || undefined, kop: kop, tempatTtd: 'kecamatan',
         kolom: kolom,
         rows: rows.map(function (x, n) { var o = { no: n + 1, nama: x.NamaLengkap, sisa: rp(x.total.Sisa), st: x.Status }; kol.forEach(function (c, ci) { var i = cariItem(x, c); o['k' + ci] = i ? (KODE_ST[i.Status] || '?') : '-'; }); return o; }),
         foot: { nama: 'TOTAL TUNGGAKAN', sisa: rp(tot) },
@@ -561,7 +561,7 @@
         '<div id="sp-kartu" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>' +
         '<section class="sirfal-card p-5 flex flex-col gap-3">' +
           '<div class="flex flex-wrap items-center justify-between gap-2"><div><h3 class="font-title font-bold text-base">Bulan Aktif SPP ' + esc(d.tahunAjaran) + '</h3>' +
-            '<p class="text-xs text-slate-500">Centang bulan yang ditagihkan → tagihan SPP bulan itu terbit untuk semua siswa aktif (' + rp(j.nominal) + '/bulan; siswa bertarif khusus memakai tarifnya). Lepas centang → tagihan yang belum dibayar ditarik.</p></div>' +
+            '<p class="text-xs text-slate-500">Centang bulan yang ditagihkan → tagihan SPP bulan itu terbit untuk semua siswa aktif (' + rp(j.nominal) + '/bulan' + (j.pakaiTarifSiswa ? '; siswa bertarif SPP khusus memakai tarifnya' : ' untuk semua siswa, sesuai Pengaturan') + '). Lepas centang → tagihan yang belum dibayar ditarik.</p></div>' +
             (canManage ? '<div class="flex gap-2"><button type="button" id="sp-sinkron" class="btn-pill btn-outline text-xs" title="Terbitkan untuk siswa baru">Sinkronkan siswa baru</button><button type="button" id="sp-simpan" class="btn-pill btn-primary text-xs">Simpan Bulan Aktif</button></div>' : '') + '</div>' +
           '<div class="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-2">' + d.periode.map(function (per) {
             var on = j.bulanAktif.indexOf(per) > -1;
@@ -912,6 +912,9 @@
               '<div class="col-span-2 md:col-span-2 flex justify-end gap-1.5"><span class="text-[10px] text-slate-400 self-center">' + (j.jumlahTagihan ? j.jumlahTagihan + ' tagihan' : '') + '</span>' +
                 (j.custom ? '<button type="button" data-hapus-jenis class="px-2.5 py-1 rounded-full bg-danger-bg text-danger text-[11px] font-semibold">Hapus</button>' : '') +
                 '<button type="button" data-simpan-jenis class="btn-pill btn-primary text-[11px] min-h-[32px] px-3">Simpan</button></div>' +
+              (j.bulanan ? '<label class="col-span-2 md:col-span-12 flex items-start gap-2 text-[11px] text-slate-600 dark:text-slate-300 bg-light-surface-low dark:bg-white/5 rounded-xl px-3 py-2"><input type="checkbox" data-f="pakaiTarifSiswa" class="rounded mt-0.5" ' + (j.pakaiTarifSiswa ? 'checked' : '') + '>' +
+                '<span><b>Pakai tarif SPP khusus per siswa</b> (dari kolom Tarif SPP di Data Siswa' + (d.jumlahTarifKhusus ? ', saat ini <b>' + d.jumlahTarifKhusus + ' siswa</b> punya tarif khusus' : '') + '). ' +
+                'Jika <b>tidak dicentang</b>, semua tagihan SPP mengikuti nominal di atas. Untuk keringanan sebagian siswa, sebaiknya pakai <b>Beasiswa & Potongan</b>.</span></label>' : '') +
             '</div>';
           }).join('') + '</div>' +
           '<form id="f-jenis-baru" class="mt-2 p-3 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 grid grid-cols-1 md:grid-cols-12 gap-2 items-end">' +
@@ -934,6 +937,7 @@
         var j = d.jenis.filter(function (x) { return x.kunci === row.getAttribute('data-kunci'); })[0];
         var aktif = row.querySelector('[data-f=aktif]').checked;
         var data = { kunci: j.kunci, aktif: aktif, nominal: row.querySelector('[data-f=nominal]').value, jatuhTempo: row.querySelector('[data-f=jatuhTempo]').value };
+        var pk = row.querySelector('[data-f=pakaiTarifSiswa]'); if (pk) data.pakaiTarifSiswa = pk.checked;
         var s = row.querySelector('[data-f=sasaran]'); if (s) data.sasaran = s.value;
         if (j.aktif && !aktif && !confirm('Nonaktifkan ' + j.label + '?\nTagihan yang belum dibayar akan ditarik; yang sudah dibayar tetap tersimpan.')) return;
         UI.withBusy(b, async function () {
