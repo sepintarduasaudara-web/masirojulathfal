@@ -519,7 +519,7 @@
       var baris = d.perKelas.map(function (r, i) { return Object.assign({ no: i + 1, persen: r.rataKelengkapan + '%' }, r); });
       document.getElementById('rb-xlsx').onclick = function () { Exporter.exportExcel('rekap-buku-induk', 'Rekap Buku Induk', baris, kol); };
       document.getElementById('rb-pdf').onclick = function () {
-        Exporter.pdfResmi({ judul: 'Rekapitulasi Kelengkapan Buku Induk Siswa', sub: t.jumlah + ' siswa • ' + t.sudahLengkap + ' lengkap • ' + t.terverifikasi + ' terverifikasi • rata-rata ' + t.rataKelengkapan + '%', kolom: [{ key: 'no', label: 'No', align: 'center', w: 10 }].concat(kol), rows: baris, namaFile: 'rekap-buku-induk',
+        Exporter.pdfResmi({ tempatTtd: 'kecamatan', judul: 'Rekapitulasi Kelengkapan Buku Induk Siswa', sub: t.jumlah + ' siswa • ' + t.sudahLengkap + ' lengkap • ' + t.terverifikasi + ' terverifikasi • rata-rata ' + t.rataKelengkapan + '%', kolom: [{ key: 'no', label: 'No', align: 'center', w: 10 }].concat(kol), rows: baris, namaFile: 'rekap-buku-induk',
           foot: { NamaKelas: 'Jumlah', jumlah: t.jumlah, belum: t.belum, draf: t.draf, lengkap: t.lengkap, terverifikasi: t.terverifikasi, persen: t.rataKelengkapan + '%' } });
       };
     });
