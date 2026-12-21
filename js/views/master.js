@@ -70,6 +70,42 @@
     { kode: 'SUPERADMIN', nama: 'Superadmin (pengelola aplikasi)' }
   ];
 
+  /* ---------- v1.13.4 Kata sandi aktif (khusus Superadmin) ---------- */
+  var _sandiTerbuka = {};   // RefID -> { status, sandi } — hanya di memori, hilang saat halaman dimuat ulang
+  function selSandi(id, statusAkun) {
+    if (statusAkun !== 'Aktif') return '<span class="text-[11px] text-slate-400 whitespace-nowrap">Belum aktivasi</span>';
+    var x = _sandiTerbuka[id];
+    if (!x) return '<span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="font-mono tracking-widest text-slate-400">••••••••</span>' +
+      '<button type="button" data-sandi-lihat="' + UI.esc(id) + '" title="Lihat kata sandi" class="w-7 h-7 rounded-full bg-slate-100 dark:bg-white/10 inline-flex items-center justify-center"><span class="material-symbols-outlined text-base">visibility</span></button></span>';
+    if (x.status === 'ada') return '<span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span class="font-mono font-bold text-sm select-all" data-sandi-nilai>' + UI.esc(x.sandi) + '</span>' +
+      '<button type="button" data-sandi-salin="' + UI.esc(id) + '" title="Salin" class="w-7 h-7 rounded-full bg-mint-surface text-on-mint-surface inline-flex items-center justify-center"><span class="material-symbols-outlined text-base">content_copy</span></button>' +
+      '<button type="button" data-sandi-tutup="' + UI.esc(id) + '" title="Sembunyikan" class="w-7 h-7 rounded-full bg-slate-100 dark:bg-white/10 inline-flex items-center justify-center"><span class="material-symbols-outlined text-base">visibility_off</span></button></span>';
+    if (x.status === 'belum-aktivasi') return '<span class="text-[11px] text-slate-400">Belum aktivasi</span>';
+    return '<span class="text-[11px] text-amber-700 dark:text-amber-300 leading-tight block max-w-[190px]">Belum tercatat (sandi dibuat sebelum v1.13.4). Buat sandi baru di <b>Reset Akun Login</b> agar bisa ditampilkan.</span>';
+  }
+  function pasangSandi(wrap, idsHalaman, gambarUlang) {
+    var buka = function (ids, btn) {
+      ids = ids.filter(function (id) { return !_sandiTerbuka[id]; });
+      if (!ids.length) { gambarUlang(); return; }
+      UI.withBusy(btn, async function () {
+        var res = await API.call('akun.sandiLihat', { refIds: ids.slice(0, 200) }, { force: true });
+        if (!res || !res.success) { UI.toast(res ? res.message : 'Gagal memuat kata sandi', 'error'); return; }
+        res.data.rows.forEach(function (x) { _sandiTerbuka[x.RefID] = x; });
+        gambarUlang();
+      });
+    };
+    wrap.querySelectorAll('[data-sandi-lihat]').forEach(function (b) { b.onclick = function () { buka([b.getAttribute('data-sandi-lihat')], b); }; });
+    wrap.querySelectorAll('[data-sandi-semua]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); buka(idsHalaman, b); }; });
+    wrap.querySelectorAll('[data-sandi-tutup]').forEach(function (b) { b.onclick = function () { delete _sandiTerbuka[b.getAttribute('data-sandi-tutup')]; gambarUlang(); }; });
+    wrap.querySelectorAll('[data-sandi-salin]').forEach(function (b) {
+      b.onclick = function () {
+        var x = _sandiTerbuka[b.getAttribute('data-sandi-salin')]; if (!x) return;
+        var ok = function () { UI.toast('Kata sandi disalin.', 'success'); };
+        try { navigator.clipboard.writeText(x.sandi).then(ok, function () { UI.toast('Salin manual: ' + x.sandi, 'info'); }); } catch (e) { UI.toast('Salin manual: ' + x.sandi, 'info'); }
+      };
+    });
+  }
+
   function badgeStatus(r) { return UI.statusBadge(r.Status === 'Nonaktif' ? 'Nonaktif' : 'Aktif'); }
   function tglIndo(iso) {
     var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -95,7 +131,7 @@
       id: 'siswa',
       label: 'Data Siswa & Kartu Pelajar',
       pk: 'SiswaID',
-      templateSample: { NIS: '20260101', NISN: '0130001112', NamaLengkap: 'Contoh Siswa Baru', JenisKelamin: 'L', TempatLahir: 'Bogor', TanggalLahir: '2010-01-17', KelasID: 'KLS-0001', NoWAWali: '081234567890', NamaWali: 'Nama Orang Tua', EmailWali: '', Alamat: 'Cinagara, Caringin', TarifSPP: 350000, Status: 'Aktif' },
+      templateSample: { NIS: '20260101', NISN: '0130001112', NamaLengkap: 'Contoh Siswa Baru', JenisKelamin: 'L', TempatLahir: 'Bogor', TanggalLahir: '2010-01-17', KelasID: 'KLS-0001', NoWAWali: '081234567890', NamaWali: 'Nama Orang Tua', EmailWali: '', Alamat: 'Cinagara, Caringin', TarifSPP: '', Status: 'Aktif' },
       cols: [
         { key: 'FotoDriveID', label: 'Foto', render: kolomFoto, noExport: true },
         { key: 'NIS', label: 'NIS', mono: true },
@@ -388,6 +424,18 @@
       });
     }
 
+    // v1.13.4: kolom Kata Sandi aktif — HANYA untuk akun Superadmin (dibuka per akun, tercatat di Audit Log)
+    var superadmin = (API.getStoredUser() || {}).role === 'SUPERADMIN';
+    if (superadmin && (activeDef.id === 'siswa' || activeDef.id === 'guru')) {
+      // diletakkan di samping status akun (guru) / nama (siswa) agar langsung terlihat tanpa menggeser tabel
+      var acuan = activeDef.id === 'guru' ? 'AkunLogin' : 'NamaLengkap';
+      var posSandi = cols.map(function (c) { return c.key; }).indexOf(acuan);
+      posSandi = posSandi > -1 ? posSandi + 1 : cols.length;
+      cols.splice(posSandi, 0, { key: '_sandi', label: 'Kata Sandi', noExport: true,
+        labelHtml: '<span class="inline-flex items-center gap-1">Kata Sandi <button type="button" data-sandi-semua title="Tampilkan kata sandi semua akun di halaman ini" class="w-6 h-6 rounded-full bg-mint-surface text-on-mint-surface inline-flex items-center justify-center"><span class="material-symbols-outlined text-sm">visibility</span></button></span>',
+        render: function (r) { return selSandi(r[activeDef.pk], r.StatusAkun); } });
+    }
+
     // v1.6: tabel berhalaman — ratusan siswa/guru tetap ringan, semua data dapat dibuka
     var total = filtered.length;
     var nHal = Math.max(1, Math.ceil(total / _perHal));
@@ -436,6 +484,7 @@
     wrap.querySelectorAll('[data-foto]').forEach(function (b) {
       b.onclick = function () { UI.lihatBerkas(b.getAttribute('data-foto'), 'Foto Profil'); };
     });
+    if (superadmin) pasangSandi(wrap, tampil.filter(function (r) { return r.StatusAkun === 'Aktif'; }).map(function (r) { return r[activeDef.pk]; }), function () { paintTable(activeDef, canEdit, container); });
     wrap.querySelectorAll('[data-kartu-pelajar]').forEach(function (btn) {
       btn.onclick = function () {
         _modeSiswa = 'cetak';
@@ -603,7 +652,7 @@
         field('No. WA Wali (08xxx) *', '<input required name="NoWAWali" value="' + UI.esc(v('NoWAWali')) + '" class="' + INPUT + '">') +
         field('Nama Wali Murid', '<input name="NamaWali" value="' + UI.esc(v('NamaWali')) + '" class="' + INPUT + '">') +
         field('Email Wali', '<input name="EmailWali" type="email" value="' + UI.esc(v('EmailWali')) + '" class="' + INPUT + '">') +
-        field('Tarif SPP (Rp)', '<input name="TarifSPP" type="number" value="' + UI.esc(v('TarifSPP', 350000)) + '" class="' + INPUT + '">') +
+        field('Tarif SPP khusus (Rp) — kosongkan agar ikut Pengaturan', '<input name="TarifSPP" type="number" min="0" value="' + UI.esc(v('TarifSPP', '')) + '" placeholder="ikut Pengaturan Jenis Pembayaran" class="' + INPUT + '">') +
         field('Alamat', '<input name="Alamat" value="' + UI.esc(v('Alamat')) + '" class="' + INPUT + '">', true) +
         field('Status', '<select name="Status" class="' + INPUT + '"><option ' + (v('Status', 'Aktif') !== 'Nonaktif' ? 'selected' : '') + '>Aktif</option><option ' + (v('Status') === 'Nonaktif' ? 'selected' : '') + '>Nonaktif</option></select>') +
         field('Kata Sandi Login (opsional, min. 8)', '<input name="PasswordBaru" type="password" minlength="8" autocomplete="new-password" class="' + INPUT + '">') +
