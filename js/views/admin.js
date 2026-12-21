@@ -303,6 +303,10 @@
         '<input name="' + name + '" value="' + UI.esc(s[name] !== undefined ? s[name] : (def || '')) + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></div>';
     };
 
+    var pilihYa = function (name, label, ya, tidak) {
+      return '<div><label class="text-xs font-semibold block mb-1">' + label + '</label><select name="' + name + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+        '<option value="Ya"' + (s[name] !== 'Tidak' ? ' selected' : '') + '>' + ya + '</option><option value="Tidak"' + (s[name] === 'Tidak' ? ' selected' : '') + '>' + tidak + '</option></select></div>';
+    };
     body.innerHTML =
       '<div class="sirfal-card p-6">' +
         '<h2 class="font-title font-bold text-lg mb-1">Pengaturan Landing Page Lengkap (Sesuai Tampilan Publik)</h2>' +
@@ -351,16 +355,142 @@
           inp('ppdb_banner_subjudul', 'Subjudul Banner PPDB', '', true) +
           inp('footer_teks', 'Teks Footer Bawah', '© 2026 MAS Sirojul Athfal • Ditenagai SIM-SIRFAL', true) +
 
+
+          /* v1.13.7 */
+          '<p class="sm:col-span-2 font-bold text-xs uppercase text-light-primary pt-3 border-t border-slate-200 dark:border-white/10">6. Tampilan 3D & Statistik Kunjungan</p>' +
+          pilihYa('tampilan_3d', 'Tampilan 3D Landing Page', 'Aktif (3 dimensi)', 'Nonaktif (datar, untuk HP lama)') +
+          pilihYa('kunjungan_tampil', 'Statistik Kunjungan di Landing', 'Tampilkan', 'Sembunyikan (tetap dihitung)') +
+          inp('kunjungan_awal', 'Angka awal total kunjungan (mis. dari penghitung lama; 0 = mulai dari nol)', '0') +
+          '<div class="flex items-end gap-2"><button type="button" id="btn-kunj-lihat" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">monitoring</span>Lihat Statistik</button>' +
+            '<button type="button" id="btn-kunj-reset" class="btn-pill text-xs bg-danger-bg text-danger"><span class="material-symbols-outlined text-base">restart_alt</span>Nol-kan</button></div>' +
+          '<div id="kunj-ringkas" class="sm:col-span-2 text-xs text-slate-500"></div>' +
+
+          '<p class="sm:col-span-2 font-bold text-xs uppercase text-light-primary pt-3 border-t border-slate-200 dark:border-white/10">7. Instagram & TikTok Madrasah</p>' +
+          inp('instagram_url', 'Akun Instagram (contoh: @masirojulathfal atau tautan profil)', '') +
+          inp('tiktok_url', 'Akun TikTok (contoh: @masirojulathfal atau tautan profil)', '') +
+          '<div><label class="text-xs font-semibold block mb-1">Postingan / Reel Instagram yang ditampilkan (maks. 3, satu tautan per baris)</label><textarea name="instagram_post" rows="3" placeholder="https://www.instagram.com/p/XXXXXXXXX/" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm font-mono">' + UI.esc(s.instagram_post || '') + '</textarea></div>' +
+          '<div><label class="text-xs font-semibold block mb-1">Video TikTok yang ditampilkan (maks. 3, satu tautan per baris)</label><textarea name="tiktok_video" rows="3" placeholder="https://www.tiktok.com/@akun/video/1234567890123456789" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm font-mono">' + UI.esc(s.tiktok_video || '') + '</textarea></div>' +
+          '<p class="sm:col-span-2 text-[11px] text-slate-500 -mt-1">Salin tautan dari tombol <b>Bagikan → Salin tautan</b>. Untuk TikTok pakai tautan lengkap yang memuat <code>/video/</code> (bukan tautan pendek vt.tiktok.com). Akun harus publik agar bisa tampil.</p>' +
+
+          '<p class="sm:col-span-2 font-bold text-xs uppercase text-light-primary pt-3 border-t border-slate-200 dark:border-white/10">8. Testimoni Alumni</p>' +
+          pilihYa('testimoni_tampil', 'Bagian Testimoni di Landing', 'Tampilkan', 'Sembunyikan') +
+          inp('testimoni_judul', 'Judul Bagian Testimoni', 'Kata Alumni Kami') +
+          '<input type="hidden" name="testimoni_alumni" id="inp-testi">' +
+          '<div class="sm:col-span-2 flex flex-col gap-2">' +
+            '<div class="flex items-center justify-between gap-2"><p class="text-xs text-slate-500">Maks. 12 alumni. Urutan di sini = urutan tampil.</p>' +
+            '<button type="button" id="btn-testi-tambah" class="btn-pill btn-mint text-xs"><span class="material-symbols-outlined text-base">add</span>Tambah Testimoni</button></div>' +
+            '<div id="testi-daftar" class="flex flex-col gap-2"></div>' +
+          '</div>' +
           '<div class="sm:col-span-2 flex justify-end pt-3"><button type="submit" class="btn-pill btn-primary text-xs">Simpan Seluruh Pengaturan Landing</button></div>' +
         '</form>' +
       '</div>';
 
+    /* v1.13.7 Testimoni alumni: daftar + tambah/ubah/hapus/urutkan (disimpan bersama tombol Simpan) */
+    var testi = [];
+    try { testi = JSON.parse(s.testimoni_alumni || '[]'); } catch (eT) { testi = []; }
+    if (!Array.isArray(testi)) testi = [];
+    var inpTesti = document.getElementById('inp-testi');
+    function gambarTesti() {
+      inpTesti.value = JSON.stringify(testi);
+      var el = document.getElementById('testi-daftar');
+      el.innerHTML = testi.length ? testi.map(function (t, i) {
+        return '<div class="flex items-start gap-3 p-3 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2' + (t.Tampil === 'Tidak' ? ' opacity-60' : '') + '">' +
+          (t.Foto ? '<img src="' + UI.esc(t.Foto) + '" alt="" class="w-11 h-11 rounded-full object-cover shrink-0">' : '<span class="w-11 h-11 rounded-full bg-light-primary text-white font-bold text-sm flex items-center justify-center shrink-0">' + UI.esc(String(t.Nama || '?').charAt(0).toUpperCase()) + '</span>') +
+          '<div class="flex-1 min-w-0"><p class="font-bold text-sm">' + UI.esc(t.Nama) + (t.Tampil === 'Tidak' ? ' <span class="text-[10px] font-semibold text-slate-500">(disembunyikan)</span>' : '') + '</p>' +
+          '<p class="text-xs text-slate-500">' + UI.esc([t.Angkatan, t.Kegiatan].filter(Boolean).join(' • ')) + '</p>' +
+          '<p class="text-xs text-slate-600 dark:text-slate-300 mt-1 line-clamp-2">' + UI.esc(t.Isi) + '</p></div>' +
+          '<div class="flex flex-wrap justify-end gap-1 shrink-0 max-w-[120px]">' +
+            '<button type="button" data-tn="naik" data-i="' + i + '" aria-label="Naikkan" class="w-8 h-8 rounded-full hover:bg-white dark:hover:bg-dark-surface flex items-center justify-center"' + (i ? '' : ' disabled') + '><span class="material-symbols-outlined text-lg">arrow_upward</span></button>' +
+            '<button type="button" data-tn="ubah" data-i="' + i + '" aria-label="Ubah" class="w-8 h-8 rounded-full hover:bg-white dark:hover:bg-dark-surface flex items-center justify-center"><span class="material-symbols-outlined text-lg">edit</span></button>' +
+            '<button type="button" data-tn="hapus" data-i="' + i + '" aria-label="Hapus" class="w-8 h-8 rounded-full hover:bg-danger-bg text-danger flex items-center justify-center"><span class="material-symbols-outlined text-lg">delete</span></button>' +
+          '</div></div>';
+      }).join('') : '<p class="text-sm text-slate-500 p-3 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2">Belum ada testimoni. Klik <b>Tambah Testimoni</b>.</p>';
+      el.querySelectorAll('[data-tn]').forEach(function (b) {
+        b.onclick = function () {
+          var i = Number(b.getAttribute('data-i')), aksi = b.getAttribute('data-tn');
+          if (aksi === 'naik' && i > 0) { var t = testi[i - 1]; testi[i - 1] = testi[i]; testi[i] = t; gambarTesti(); }
+          else if (aksi === 'ubah') formTesti(i);
+          else if (aksi === 'hapus' && confirm('Hapus testimoni ' + (testi[i].Nama || '') + '? (Klik Simpan agar tersimpan permanen)')) { testi.splice(i, 1); gambarTesti(); }
+        };
+      });
+    }
+    function formTesti(idx) {
+      var t = idx === null ? { Tampil: 'Ya' } : Object.assign({}, testi[idx]);
+      var f = function (n, l, max, ph) { return '<div><label class="text-xs font-semibold block mb-1">' + l + '</label><input name="' + n + '" maxlength="' + max + '" value="' + UI.esc(t[n] || '') + '" placeholder="' + (ph || '') + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></div>'; };
+      UI.openModal(idx === null ? 'Tambah Testimoni Alumni' : 'Ubah Testimoni Alumni',
+        '<form id="form-testi" class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+          '<div class="sm:col-span-2">' + f('Nama', 'Nama Alumni *', 60, 'Contoh: Siti Aisyah').replace(/^<div>|<\/div>$/g, '') + '</div>' +
+          f('Angkatan', 'Angkatan / Tahun Lulus', 30, 'Contoh: Lulusan 2021') +
+          f('Kegiatan', 'Kegiatan Sekarang', 90, 'Contoh: Mahasiswa UIN Jakarta') +
+          '<div class="sm:col-span-2"><label class="text-xs font-semibold block mb-1">Isi Testimoni * <span class="font-normal text-slate-400">(maks. 400 huruf)</span></label><textarea name="Isi" required maxlength="400" rows="4" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' + UI.esc(t.Isi || '') + '</textarea></div>' +
+          '<div class="sm:col-span-2"><label class="text-xs font-semibold block mb-1">Foto Alumni (opsional)</label>' +
+            '<div class="flex items-center gap-3"><img id="testi-pratinjau" src="' + UI.esc(t.Foto || '') + '" alt="" class="w-14 h-14 rounded-full object-cover bg-slate-100 dark:bg-dark-surface-2' + (t.Foto ? '' : ' hidden') + '">' +
+            '<input type="file" accept="image/*" id="testi-file" class="text-xs flex-1 min-w-0"></div>' +
+            '<input name="Foto" value="' + UI.esc(t.Foto || '') + '" placeholder="atau tempel tautan foto https://..." class="mt-2 w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-xs font-mono"></div>' +
+          '<div><label class="text-xs font-semibold block mb-1">Status</label><select name="Tampil" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option value="Ya"' + (t.Tampil !== 'Tidak' ? ' selected' : '') + '>Tampilkan</option><option value="Tidak"' + (t.Tampil === 'Tidak' ? ' selected' : '') + '>Sembunyikan</option></select></div>' +
+          '<div class="sm:col-span-2 flex justify-end gap-2 pt-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-primary text-xs">Simpan ke Daftar</button></div>' +
+        '</form>');
+      var form = document.getElementById('form-testi');
+      var inFoto = form.querySelector('[name="Foto"]'), prev = document.getElementById('testi-pratinjau');
+      inFoto.addEventListener('input', function () { prev.src = inFoto.value; prev.classList.toggle('hidden', !inFoto.value); });
+      document.getElementById('testi-file').onchange = async function (ev) {
+        var file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        try {
+          var b64 = await UI.readFileAsDataUrl(file, { maxSide: 400 });
+          UI.toast('Mengunggah foto alumni...', 'info');
+          var r = await API.call('cms.fotoTestimoni', { fotoBase64: b64 });
+          if (r.success && r.data && r.data.url) { inFoto.value = r.data.url; prev.src = /^data:/.test(r.data.url) ? r.data.url : r.data.url; prev.classList.remove('hidden'); UI.toast('Foto alumni siap.', 'success'); }
+          else UI.toast(r.message || 'Foto gagal diunggah.', 'error');
+        } catch (er) { UI.toast(er.message, 'error'); }
+      };
+      form.onsubmit = function (ev) {
+        ev.preventDefault();
+        var row = {}; new FormData(form).forEach(function (v, k) { row[k] = String(v).trim(); });
+        if (!row.Nama || !row.Isi) { UI.toast('Nama dan isi testimoni wajib diisi.', 'error'); return; }
+        if (row.Foto && !/^https:\/\//i.test(row.Foto) && !/^img\//.test(row.Foto)) { UI.toast('Tautan foto harus diawali https://', 'error'); return; }
+        if (idx === null) {
+          if (testi.length >= 12) { UI.toast('Maksimal 12 testimoni.', 'error'); return; }
+          testi.push(row);
+        } else testi[idx] = row;
+        UI.closeModal(); gambarTesti();
+        UI.toast('Masuk daftar. Klik "Simpan Seluruh Pengaturan Landing" agar tampil di landing.', 'info');
+      };
+    }
+    document.getElementById('btn-testi-tambah').onclick = function () { formTesti(null); };
+    gambarTesti();
+
+    /* v1.13.7 Statistik kunjungan untuk Superadmin */
+    function tulisRingkas(k) {
+      var el = document.getElementById('kunj-ringkas');
+      if (el && k) el.innerHTML = 'Hari ini <b>' + Number(k.hariIni || 0).toLocaleString('id-ID') + '</b> • Kemarin <b>' + Number(k.kemarin || 0).toLocaleString('id-ID') + '</b> • 7 hari <b>' + Number(k.mingguIni || 0).toLocaleString('id-ID') + '</b> • 30 hari <b>' + Number(k.bulanIni || 0).toLocaleString('id-ID') + '</b> • Total <b>' + Number(k.total || 0).toLocaleString('id-ID') + '</b> kunjungan (' + Number(k.totalPengunjung || 0).toLocaleString('id-ID') + ' pengunjung)';
+    }
+    document.getElementById('btn-kunj-lihat').onclick = async function () {
+      var r = await API.call('public.kunjungan', { catat: false });
+      if (r.success) tulisRingkas(r.data); else UI.toast(r.message, 'error');
+    };
+    document.getElementById('btn-kunj-reset').onclick = async function () {
+      if (!confirm('Nol-kan seluruh penghitung kunjungan website? Angka yang sudah tercatat akan hilang.')) return;
+      var r = await API.call('kunjungan.reset', {});
+      UI.toast(r.message, r.success ? 'success' : 'error');
+      if (r.success) tulisRingkas(r.data);
+    };
+
     document.getElementById('form-landing-edit').onsubmit = async function (e) {
       e.preventDefault();
+      inpTesti.value = JSON.stringify(testi);
       var settings = {}; new FormData(e.target).forEach(function (v, k) { settings[k] = v; });
       var res = await API.call('cms.saveLanding', { settings: settings });
       UI.toast(res.message, res.success ? 'success' : 'error');
       if (res.success && App.bootData) App.bootData.settings = res.data;
+      if (res.success && res.data && res.data.testimoni_alumni) { try { testi = JSON.parse(res.data.testimoni_alumni) || testi; gambarTesti(); } catch (eS) {} }
+      if (res.success) {
+        // Tampilkan akun hasil rapikan server (mis. @akun → tautan resmi)
+        ['instagram_url', 'tiktok_url', 'instagram_post', 'tiktok_video', 'kunjungan_awal'].forEach(function (k) {
+          var el = e.target.querySelector('[name="' + k + '"]');
+          if (el && res.data && res.data[k] !== undefined) el.value = res.data[k];
+        });
+      }
     };
   }
 
