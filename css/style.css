@@ -242,3 +242,8 @@ html, body {
 .pwa-pasang button { border-radius: 9999px; padding: 6px 14px; font-weight: 700; }
 .pwa-pasang .pwa-ya { background: #fff; color: #14532D; }
 .pwa-pasang .pwa-tutup { background: transparent; color: #d1fae5; padding: 6px 8px; }
+
+/* v1.13.4 analitik Supabase: sorotan batang saat disentuh/diarahkan */
+#sb-analitik g[data-tip] path { transition: opacity .15s; }
+#sb-analitik svg:hover g[data-tip] path { opacity: .55; }
+#sb-analitik svg:hover g[data-tip].sa-aktif path, #sb-analitik svg g[data-tip]:hover path { opacity: 1; }
