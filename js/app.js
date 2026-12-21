@@ -559,11 +559,7 @@
     if (global.requestIdleCallback) requestIdleCallback(jalan, { timeout: 3000 }); else setTimeout(jalan, 300);
   }
   /* ---------- v1.13.1 Pengaman tampilan: tidak pernah blank ---------- */
-<<<<<<< HEAD
-  var VERSI_TAMPILAN = '1.13.5';
-=======
   var VERSI_TAMPILAN = '1.13.6';
->>>>>>> fec4467 (SIM-SIRFAL v1.13.6)
   function tampilGagal(main, pesan, saran, groupId, subId) {
     if (!main) return;
     main.innerHTML = '<div class="max-w-xl mx-auto my-10 sirfal-card p-6 flex flex-col gap-4 view-enter" data-galat-muat role="alert">' +

@@ -646,7 +646,6 @@
     });
   }
 
-<<<<<<< HEAD
   /* ==========================================================================
    * v1.13.5 BERSIHKAN LOG AKTIVITAS — arsip CSV diunduh dulu, baru dihapus. Khusus Superadmin.
    * ========================================================================== */
@@ -736,8 +735,6 @@
     });
   }
 
-=======
->>>>>>> fec4467 (SIM-SIRFAL v1.13.6)
   function renderDatabaseBackup(body) {
     body.innerHTML =
       '<div class="flex flex-col gap-5">' +
@@ -793,10 +790,7 @@
       '</div>';
     if (document.getElementById('hapus-contoh')) pasangHapusContoh();
     renderAnalitikSupabase(document.getElementById('sb-analitik'), false);
-<<<<<<< HEAD
     renderBersihLog(document.getElementById('log-bersih'));
-=======
->>>>>>> fec4467 (SIM-SIRFAL v1.13.6)
 
     API.swr('system.secretsList', {}, function (d) {
       var wrap = document.getElementById('db-secrets-wrap');
