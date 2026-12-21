@@ -856,12 +856,13 @@
       '<div class="sirfal-card p-5 flex flex-wrap items-center justify-between gap-4">' +
         '<div><h2 class="font-title font-bold text-base">Presensi Guru & Staf</h2>' +
           '<p class="text-xs text-slate-500 max-w-2xl">Langkah: <b>1.</b> isi jam mengajar (JP) hari ini → <b>2.</b> foto selfie / verifikasi wajah → <b>3.</b> lokasi GPS. Presensi cukup <b>sekali sehari</b> (tanpa presensi pulang). JP yang tersimpan otomatis dihitung di Honorarium.</p>' +
-          '<p id="pg-lokasi" class="text-[11px] text-slate-500 mt-1.5"></p></div>' +
+          '<p id="pg-lokasi" class="text-[11px] text-slate-500 mt-1.5"></p><div id="pg-status-hari" class="mt-2"></div></div>' +
         '<div class="flex flex-wrap gap-2">' +
           (adminPresensi ? '<button type="button" id="btn-pg-lokasi" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">pin_drop</span><span>Titik Koordinat & Radius</span></button>' : '') +
           '<button type="button" id="btn-guru-checkin" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">my_location</span><span>Presensi Sekarang</span></button>' +
         '</div>' +
       '</div>' +
+      (adminPresensi ? '<div class="sirfal-card p-5 flex flex-col gap-4" id="pg-aturan"></div>' : '') +
       '<div class="sirfal-card p-5 flex flex-col gap-3">' +
         '<div class="flex flex-wrap items-center justify-between gap-2">' +
           '<h3 class="font-title font-bold text-base">' + (lihatSemua ? 'Riwayat Presensi Guru & Staf' : 'Riwayat Presensi Saya') + '</h3>' +
@@ -872,7 +873,26 @@
         '<div id="pres-guru-tbl">Memuat...</div>' +
       '</div>';
 
-    document.getElementById('btn-guru-checkin').onclick = function () { bukaAlurPresensiGuru(function () { loadG(); }); };
+    document.getElementById('btn-guru-checkin').onclick = function () { bukaAlurPresensiGuru(function () { loadG(); muatStatusHari(); }); };
+    // v1.13.6: status hari ini (saklar admin & hari mengajar) — tombol diredupkan bila belum bisa presensi
+    function muatStatusHari() {
+      API.call('presensi.guruInfo', {}, { force: true }).then(function (r) {
+        var el = document.getElementById('pg-status-hari'), btn = document.getElementById('btn-guru-checkin');
+        if (!el || !r || !r.success) return;
+        var d = r.data;
+        if (d.presensi) {
+          el.innerHTML = '<span class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300"><span class="material-symbols-outlined text-base">task_alt</span>Sudah presensi hari ini pukul ' + UI.esc(d.presensi.JamMasuk) + '</span>';
+        } else if (d.bolehPresensi === false) {
+          el.innerHTML = '<div class="flex items-start gap-2 text-xs px-3 py-2 rounded-2xl ' + (d.kodeTidak === 'nonaktif' ? 'bg-red-50 text-red-800 dark:bg-red-500/10 dark:text-red-200' : 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200') + '"><span class="material-symbols-outlined text-base">' + (d.kodeTidak === 'nonaktif' ? 'block' : 'event_busy') + '</span><span>' + UI.esc(d.alasanTidak) + '</span></div>';
+          if (btn) { btn.classList.add('opacity-50'); btn.setAttribute('aria-disabled', 'true'); btn.title = d.alasanTidak; }
+        } else {
+          el.innerHTML = '<span class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-mint-surface text-on-mint-surface"><span class="material-symbols-outlined text-base">schedule</span>Hari ini ' + UI.esc(d.hari) + (d.hariMengajar && d.hariMengajar.length ? ' — hari mengajar Anda (' + d.jpJadwal + ' JP terjadwal)' : '') + '. Silakan presensi.</span>';
+          if (btn) { btn.classList.remove('opacity-50'); btn.removeAttribute('aria-disabled'); btn.title = ''; }
+        }
+      });
+    }
+    muatStatusHari();
+    if (adminPresensi) renderAturanPresensi(document.getElementById('pg-aturan'), muatStatusHari);
     var _lokasi = null;
     function tulisLokasi() {
       var el = document.getElementById('pg-lokasi');
@@ -963,6 +983,73 @@
     var dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
     var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
     return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  /* ==========================================================================
+   * v1.13.6 PENGATURAN PRESENSI SEKARANG (Superadmin): aktif/nonaktif, hari mengajar, hapus selfie harian
+   * ========================================================================== */
+  function renderAturanPresensi(el, onBerubah) {
+    if (!el) return;
+    el.innerHTML = '<div class="h-24 rounded-2xl bg-light-surface-low dark:bg-white/5 animate-pulse"></div>';
+    API.call('presensi.aturan', {}, { force: true }).then(function (res) {
+      if (!res || !res.success) { el.innerHTML = '<p class="text-xs text-danger">' + UI.esc(res ? res.message : 'Gagal memuat pengaturan presensi.') + '</p>'; return; }
+      var a = res.data;
+      var saklar = function (id, label, ket, nyala, nonaktif) {
+        return '<label class="flex items-start gap-3 p-3 rounded-2xl border border-slate-200 dark:border-white/10 ' + (nonaktif ? 'opacity-50' : 'cursor-pointer') + '">' +
+          '<input type="checkbox" id="' + id + '" class="rounded mt-0.5" ' + (nyala ? 'checked' : '') + (nonaktif ? ' disabled' : '') + '>' +
+          '<span class="min-w-0"><span class="block text-sm font-bold">' + label + '</span><span class="block text-[11px] text-slate-500">' + ket + '</span></span></label>';
+      };
+      el.innerHTML =
+        '<div class="flex flex-wrap items-start justify-between gap-3"><div><h3 class="font-title font-bold text-base flex items-center gap-2"><span class="material-symbols-outlined">tune</span>Pengaturan Presensi Sekarang</h3>' +
+          '<p class="text-xs text-slate-500">Khusus Superadmin. Berlaku untuk semua guru & staf.</p></div>' +
+          '<span class="text-[11px] font-bold px-3 py-1.5 rounded-full ' + (a.aktif ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800') + '">Presensi Sekarang: ' + (a.aktif ? 'AKTIF' : 'NONAKTIF') + '</span></div>' +
+        '<form id="f-aturan-pg" class="flex flex-col gap-3">' +
+          '<div class="grid grid-cols-2 gap-2 max-w-md" role="radiogroup" aria-label="Status tombol Presensi Sekarang">' +
+            [['Ya', 'Aktifkan', 'toggle_on', a.aktif], ['Tidak', 'Nonaktifkan', 'toggle_off', !a.aktif]].map(function (o) {
+              return '<label class="flex items-center gap-2 p-3 rounded-2xl border cursor-pointer ' + (o[3] ? (o[0] === 'Ya' ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/10' : 'border-red-500 bg-red-50 dark:bg-red-500/10') : 'border-slate-200 dark:border-white/10') + '">' +
+                '<input type="radio" name="aktif" value="' + o[0] + '" class="sr-only" ' + (o[3] ? 'checked' : '') + '><span class="material-symbols-outlined">' + o[2] + '</span><span class="text-sm font-semibold">' + o[1] + '</span></label>';
+            }).join('') + '</div>' +
+          '<label id="pg-pesan-wrap" class="flex flex-col gap-1 text-xs font-semibold ' + (a.aktif ? 'hidden' : '') + '" style="' + (a.aktif ? 'display:none' : '') + '">Pesan untuk guru saat nonaktif (opsional)' +
+            '<input name="pesan" maxlength="160" value="' + UI.esc(a.pesan) + '" placeholder="mis. Libur semester ganjil — presensi dibuka kembali 5 Januari" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></label>' +
+          '<div class="grid grid-cols-1 lg:grid-cols-2 gap-2">' +
+            saklar('pg-hari', 'Presensi hanya di hari mengajar', 'Sinkron dengan <b>Jadwal Pelajaran</b>: guru hanya bisa presensi pada hari yang ada jadwal mengajarnya. Hari lain tombol ditolak.', a.hariMengajar) +
+            saklar('pg-staf', 'Staf / guru tanpa jadwal boleh presensi setiap hari', 'Untuk staf TU, bendahara, dll. yang tidak punya jadwal mengajar' + (a.guruTanpaJadwal ? ' (saat ini <b>' + a.guruTanpaJadwal + ' orang</b>)' : '') + '.', a.stafTanpaJadwal, !a.hariMengajar) +
+          '</div>' +
+          saklar('pg-selfie-hapus', 'Hapus foto selfie otomatis setiap hari', 'Selfie <b>hari ini</b> tetap disimpan untuk diperiksa; mulai besok dibuang ke <b>Sampah Google Drive</b> (masih bisa dipulihkan ±30 hari). Data presensi (jam, status, JP, lokasi) tetap utuh.' +
+            (a.selfieTerakhir ? ' Terakhir dibersihkan ' + UI.esc(a.selfieTerakhir) + (a.selfieTerakhirJumlah ? ' (' + a.selfieTerakhirJumlah + ' foto)' : '') + '.' : '') + ' Selfie tersimpan saat ini: <b>' + a.selfieTersimpan + '</b>.', a.hapusSelfie) +
+          '<div class="flex flex-wrap justify-between gap-2">' +
+            '<button type="button" id="pg-selfie-sekarang" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">delete_sweep</span>Hapus selfie lama sekarang</button>' +
+            '<button type="submit" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">save</span>Simpan Pengaturan</button>' +
+          '</div>' +
+        '</form>';
+      var f = document.getElementById('f-aturan-pg');
+      f.querySelectorAll('input[name=aktif]').forEach(function (r) {
+        r.onchange = function () {
+          var on = f.querySelector('input[name=aktif]:checked').value === 'Ya';
+          f.querySelectorAll('input[name=aktif]').forEach(function (x) {
+            var lb = x.closest('label'); var pilih = x.checked;
+            lb.className = 'flex items-center gap-2 p-3 rounded-2xl border cursor-pointer ' + (pilih ? (x.value === 'Ya' ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/10' : 'border-red-500 bg-red-50 dark:bg-red-500/10') : 'border-slate-200 dark:border-white/10');
+          });
+          var w = document.getElementById('pg-pesan-wrap'); w.style.display = on ? 'none' : ''; w.classList.toggle('hidden', on);
+        };
+      });
+      document.getElementById('pg-hari').onchange = function (e) { var s = document.getElementById('pg-staf'); s.disabled = !e.target.checked; s.closest('label').classList.toggle('opacity-50', !e.target.checked); };
+      f.onsubmit = function (e) {
+        e.preventDefault();
+        var btn = f.querySelector('[type=submit]');
+        UI.withBusy(btn, async function () {
+          var r = await API.call('presensi.aturanSave', { aktif: f.querySelector('input[name=aktif]:checked').value, pesan: f.pesan.value,
+            hariMengajar: document.getElementById('pg-hari').checked, stafTanpaJadwal: document.getElementById('pg-staf').checked, hapusSelfie: document.getElementById('pg-selfie-hapus').checked });
+          UI.toast(r.message, r.success ? 'success' : 'error');
+          if (r.success) { renderAturanPresensi(el, onBerubah); if (onBerubah) onBerubah(); }
+        });
+      };
+      document.getElementById('pg-selfie-sekarang').onclick = function () {
+        var b = this;
+        if (!confirm('Hapus semua foto selfie presensi sebelum hari ini?\n\nFile dibuang ke Sampah Google Drive. Data presensi tetap utuh.')) return;
+        UI.withBusy(b, async function () { var r = await API.call('presensi.selfieBersihkan', {}); UI.toast(r.message, r.success ? 'success' : 'error'); if (r.success) renderAturanPresensi(el, onBerubah); });
+      };
+    });
   }
 
   /** v1.8: pengaturan titik koordinat & radius presensi guru (Superadmin) */
@@ -1089,6 +1176,8 @@
     var p = info.presensi;
     // v1.8: presensi cukup sekali sehari (tanpa presensi pulang)
     if (p) { UI.closeModal(); UI.toast('Anda sudah presensi hari ini pukul ' + p.JamMasuk + ' (' + (p.Status || 'Hadir') + ').', 'warning'); return; }
+    // v1.13.6: saklar admin & hari mengajar — ditolak sebelum kamera / GPS dibuka
+    if (info.bolehPresensi === false) { UI.closeModal(); UI.toast(info.alasanTidak, 'warning'); return; }
     var lok = info.lokasi || {};
     var jpAwal = info.jpJadwal;
     var st = { jp: jpAwal, selfie: '', wajahStatus: '', wajahJarak: '' };
