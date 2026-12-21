@@ -519,6 +519,133 @@
     pratinjau();
   }
 
+  /* ==========================================================================
+   * v1.13.4 ANALITIK SUPABASE — ukuran database & kuota, baris/ukuran per tabel, aktivitas harian
+   * ========================================================================== */
+  var _sa = { hari: 14, metrik: 'ukuran' };
+  var HIJAU = 'fill-[#16a34a] dark:fill-[#26b35b]', HIJAU_BG = 'bg-[#16a34a] dark:bg-[#26b35b]';
+  function fmtByte(b) {
+    if (b === null || b === undefined) return '–';
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return (b / 1024).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' KB';
+    return (b / 1048576).toLocaleString('id-ID', { maximumFractionDigits: b < 104857600 ? 1 : 0 }) + ' MB';
+  }
+  function fmtAngka(n) { return n === null || n === undefined ? '–' : Number(n).toLocaleString('id-ID'); }
+  function tglPendek(iso) { var b = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']; var m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? parseInt(m[3], 10) + ' ' + b[parseInt(m[2], 10) - 1] : iso; }
+  function tipSa() {
+    var t = document.getElementById('sa-tip');
+    if (!t) { t = document.createElement('div'); t.id = 'sa-tip'; t.className = 'fixed z-[90] pointer-events-none px-3 py-2 rounded-xl bg-slate-900 text-white text-xs shadow-lg'; t.style.display = 'none'; document.body.appendChild(t); }
+    return t;
+  }
+  function pasangTip(root) {
+    var t = tipSa();
+    root.querySelectorAll('[data-tip]').forEach(function (el) {
+      var tampil = function (e) { t.innerHTML = el.getAttribute('data-tip'); t.style.display = 'block'; var x = (e.touches ? e.touches[0] : e).clientX, y = (e.touches ? e.touches[0] : e).clientY; t.style.left = Math.min(window.innerWidth - t.offsetWidth - 8, x + 12) + 'px'; t.style.top = Math.max(8, y - t.offsetHeight - 10) + 'px'; el.classList.add('sa-aktif'); };
+      var sembunyi = function () { t.style.display = 'none'; el.classList.remove('sa-aktif'); };
+      el.addEventListener('mousemove', tampil); el.addEventListener('mouseleave', sembunyi);
+      el.addEventListener('touchstart', tampil, { passive: true }); el.addEventListener('touchend', function () { setTimeout(sembunyi, 1400); });
+    });
+  }
+  function segmen(id, opsi, nilai) {
+    return '<div class="inline-flex p-1 rounded-full bg-light-surface-low dark:bg-white/5" id="' + id + '">' + opsi.map(function (o) {
+      return '<button type="button" data-v="' + o[0] + '" class="px-3 py-1 rounded-full text-xs font-semibold ' + (String(o[0]) === String(nilai) ? 'bg-white dark:bg-dark-surface text-light-primary dark:text-dark-primary shadow-sm' : 'text-slate-500') + '">' + o[1] + '</button>';
+    }).join('') + '</div>';
+  }
+  function grafikTabel(tabel, metrik) {
+    var kunci = metrik === 'baris' ? 'baris' : 'ukuran';
+    var data = tabel.filter(function (t) { return t[kunci] !== null && t[kunci] !== undefined; }).sort(function (a, b) { return b[kunci] - a[kunci]; }).slice(0, 10);
+    if (!data.length) return '<p class="text-xs text-slate-500 py-6 text-center">Belum ada data ' + (kunci === 'ukuran' ? 'ukuran tabel (perlu fungsi SQL v1.13.4)' : 'tabel') + '.</p>';
+    var maks = data[0][kunci] || 1;
+    return '<div class="flex flex-col gap-1.5" role="list" aria-label="10 tabel terbesar menurut ' + (kunci === 'ukuran' ? 'ukuran' : 'jumlah baris') + '">' + data.map(function (t) {
+      var w = Math.max(0.6, t[kunci] / maks * 100);
+      var tip = '<b>' + UI.esc(t.tabel) + '</b><br>' + fmtAngka(t.baris) + ' baris • ' + fmtByte(t.ukuran);
+      return '<div role="listitem" data-tip="' + UI.esc(tip) + '" class="grid items-center gap-2 text-xs rounded-lg px-1 py-0.5 hover:bg-light-surface-low dark:hover:bg-white/5 cursor-default" style="grid-template-columns:minmax(84px,128px) 1fr auto">' +
+        '<span class="truncate font-medium text-slate-700 dark:text-slate-200">' + UI.esc(t.tabel) + '</span>' +
+        '<span class="h-3.5 rounded-r bg-transparent"><span class="block h-full rounded-r ' + HIJAU_BG + '" style="width:' + w.toFixed(1) + '%"></span></span>' +
+        '<span class="font-mono text-slate-600 dark:text-slate-300 text-right min-w-[64px]">' + (kunci === 'ukuran' ? fmtByte(t.ukuran) : fmtAngka(t.baris)) + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function grafikAktivitas(akt, lebarPx) {
+    // lebar viewBox = lebar layar wadah → teks sumbu tetap ±10–11px di HP maupun desktop
+    var W = Math.max(280, Math.min(900, Math.round(lebarPx || 640))), H = W < 480 ? 170 : 190, pl = 34, pr = 6, pt = 10, pb = 24;
+    var maks = Math.max(1, Math.max.apply(null, akt.map(function (a) { return a.jumlah; })));
+    var langkah = maks <= 4 ? 1 : Math.pow(10, Math.floor(Math.log10(maks / 2)));
+    var atas = Math.ceil(maks / langkah / 2) * langkah * 2 || 2;
+    var lebar = (W - pl - pr) / akt.length, bw = Math.max(3, lebar - 2);
+    var y = function (v) { return pt + (H - pt - pb) * (1 - v / atas); };
+    var grid = [0, atas / 2, atas].map(function (v) { return '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="stroke-slate-200 dark:stroke-white/10" stroke-width="1"/>' +
+      '<text x="' + (pl - 6) + '" y="' + (y(v) + 3.5) + '" text-anchor="end" class="fill-slate-400" font-size="10">' + fmtAngka(v) + '</text>'; }).join('');
+    var tiap = Math.max(1, Math.ceil(48 / ((W - pl - pr) / akt.length)));
+    var batang = akt.map(function (a, i) {
+      var x = pl + i * lebar + 1, h = Math.max(a.jumlah ? 2 : 0, (H - pt - pb) * a.jumlah / atas), yy = H - pb - h;
+      var r = Math.min(4, bw / 2, h);
+      var path = h ? 'M' + x + ',' + (H - pb) + 'V' + (yy + r) + 'Q' + x + ',' + yy + ' ' + (x + r) + ',' + yy + 'H' + (x + bw - r) + 'Q' + (x + bw) + ',' + yy + ' ' + (x + bw) + ',' + (yy + r) + 'V' + (H - pb) + 'Z' : '';
+      var tip = '<b>' + tglPendek(a.tanggal) + '</b><br>' + fmtAngka(a.jumlah) + ' aktivitas';
+      return '<g data-tip="' + UI.esc(tip) + '"><rect x="' + (pl + i * lebar) + '" y="' + pt + '" width="' + lebar + '" height="' + (H - pt - pb) + '" fill="transparent"/>' +
+        (path ? '<path d="' + path + '" class="' + HIJAU + '"/>' : '') +
+        ((i % tiap === 0 || i === akt.length - 1) && (i === akt.length - 1 || akt.length - 1 - i >= tiap) ? '<text x="' + (i === akt.length - 1 ? x + bw : x + bw / 2) + '" y="' + (H - 7) + '" text-anchor="' + (i === akt.length - 1 ? 'end' : 'middle') + '" class="fill-slate-400" font-size="10">' + tglPendek(a.tanggal) + '</text>' : '') + '</g>';
+    }).join('');
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="w-full h-auto" role="img" aria-label="Aktivitas per hari">' + grid +
+      '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + (H - pb) + '" y2="' + (H - pb) + '" class="stroke-slate-300 dark:stroke-white/20" stroke-width="1"/>' + batang + '</svg>';
+  }
+  function kartuAngkaSa(label, nilai, ket, ikon, ekstra) {
+    return '<div class="rounded-2xl border border-slate-200 dark:border-white/10 p-4 flex flex-col gap-1">' +
+      '<span class="text-[11px] font-semibold text-slate-500 flex items-center gap-1"><span class="material-symbols-outlined text-base">' + ikon + '</span>' + label + '</span>' +
+      '<span class="font-title font-bold text-2xl text-slate-900 dark:text-white">' + nilai + '</span>' + (ekstra || '') +
+      '<span class="text-[11px] text-slate-500">' + ket + '</span></div>';
+  }
+  function renderAnalitikSupabase(el, force) {
+    if (!el) return;
+    var kepala = '<div class="flex flex-wrap items-center justify-between gap-3">' +
+      '<div><h3 class="font-title font-bold text-base flex items-center gap-2"><span class="material-symbols-outlined">monitoring</span>Analitik Database Supabase</h3>' +
+      '<p class="text-xs text-slate-500" id="sa-sub">Ukuran database, pemakaian kuota, isi tabel, dan aktivitas harian.</p></div>' +
+      '<div class="flex flex-wrap items-center gap-2">' + segmen('sa-hari', [[7, '7 hari'], [14, '14 hari'], [30, '30 hari']], _sa.hari) + segmen('sa-metrik', [['ukuran', 'Ukuran'], ['baris', 'Baris']], _sa.metrik) +
+        '<button type="button" id="sa-ulang" class="btn-pill btn-outline text-xs min-h-[34px] px-3"><span class="material-symbols-outlined text-base">refresh</span>Muat ulang</button></div></div>';
+    el.innerHTML = kepala + '<div id="sa-isi"><div class="h-48 rounded-3xl bg-light-surface-low dark:bg-white/5 animate-pulse"></div></div>';
+    var ikat = function (d) {
+      el.querySelectorAll('#sa-hari [data-v]').forEach(function (b) { b.onclick = function () { _sa.hari = Number(b.getAttribute('data-v')); renderAnalitikSupabase(el, false); }; });
+      el.querySelectorAll('#sa-metrik [data-v]').forEach(function (b) { b.onclick = function () { _sa.metrik = b.getAttribute('data-v'); if (d) gambar(d); else renderAnalitikSupabase(el, false); el.querySelectorAll('#sa-metrik [data-v]').forEach(function (x) { var on = x === b; x.className = 'px-3 py-1 rounded-full text-xs font-semibold ' + (on ? 'bg-white dark:bg-dark-surface text-light-primary dark:text-dark-primary shadow-sm' : 'text-slate-500'); }); }; });
+      var u = document.getElementById('sa-ulang'); if (u) u.onclick = function () { renderAnalitikSupabase(el, true); };
+    };
+    var gambar = function (d) {
+      var isi = document.getElementById('sa-isi'); if (!isi) return;
+      var persen = d.ukuranDb !== null ? Math.min(100, d.ukuranDb / (d.kuotaMb * 1048576) * 100) : null;
+      var meter = persen === null ? '' : '<div class="h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden mt-1" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + persen.toFixed(1) + '" aria-label="Pemakaian kuota database"><div class="h-full rounded-full ' + (persen >= 90 ? 'bg-red-600' : persen >= 75 ? 'bg-amber-500' : HIJAU_BG) + '" style="width:' + Math.max(1.5, persen).toFixed(1) + '%"></div></div>';
+      var totAkt = d.aktivitas.reduce(function (a, x) { return a + x.jumlah; }, 0);
+      isi.innerHTML =
+        (d.butuhSql ? '<div class="text-[11px] p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200 mb-3"><b>Ukuran database & per tabel belum tersedia.</b> Jalankan <code>supabase/PERUBAHAN_v1.13.4.sql</code> di SQL Editor Supabase (aman diulang), lalu klik <b>Muat ulang</b>. Jumlah baris di bawah sudah akurat.</div>' : '') +
+        (d.tabelBelumAda && d.tabelBelumAda.length ? '<div class="text-[11px] p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200 mb-3">' + d.tabelBelumAda.length + ' tabel belum ada di Supabase: ' + UI.esc(d.tabelBelumAda.slice(0, 8).join(', ')) + (d.tabelBelumAda.length > 8 ? ' …' : '') + '. Jalankan SQL patch terbaru.</div>' : '') +
+        '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' +
+          kartuAngkaSa('Ukuran database', fmtByte(d.ukuranDb), persen === null ? 'Perlu fungsi SQL v1.13.4' : persen.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '% dari ' + d.kuotaMb + ' MB (paket Free)', 'database', meter) +
+          kartuAngkaSa('Total baris data', fmtAngka(d.totalBaris), 'di ' + d.jumlahTabel + ' tabel aplikasi', 'table_rows') +
+          kartuAngkaSa('Aktivitas ' + d.hari + ' hari', fmtAngka(totAkt), d.sumberAktivitas === 'supabase' ? 'catatan Audit Log di Supabase' : 'catatan Audit Log (engine ' + UI.esc(String(d.dbMode || '')) + ')', 'history') +
+          kartuAngkaSa('Koneksi aktif', fmtAngka(d.koneksi), d.versi ? 'PostgreSQL ' + UI.esc(String(d.versi).split(' ')[0]) : 'engine aplikasi: ' + UI.esc(String(d.dbMode || '')), 'lan') +
+        '</div>' +
+        '<div class="grid grid-cols-1 xl:grid-cols-2 gap-4 mt-4">' +
+          '<div class="rounded-2xl border border-slate-200 dark:border-white/10 p-4"><h4 class="text-sm font-bold mb-1">10 tabel ' + (_sa.metrik === 'baris' ? 'dengan baris terbanyak' : 'terbesar') + '</h4><p class="text-[11px] text-slate-500 mb-3">' + (_sa.metrik === 'baris' ? 'Jumlah baris tepat per tabel.' : 'Ukuran tabel + indeks di Supabase.') + ' Sentuh/arahkan ke batang untuk detail.</p><div id="sa-tabel">' + grafikTabel(d.tabel, _sa.metrik) + '</div></div>' +
+          '<div class="rounded-2xl border border-slate-200 dark:border-white/10 p-4"><h4 class="text-sm font-bold mb-1">Aktivitas per hari</h4><p class="text-[11px] text-slate-500 mb-3">Jumlah perubahan data (simpan, hapus, login, pembayaran, dll.) yang tercatat di Audit Log.</p><div id="sa-akt"></div></div>' +
+        '</div>' +
+        '<details class="mt-3 text-xs"><summary class="cursor-pointer font-semibold text-light-primary dark:text-dark-primary">Lihat tabel lengkap (' + d.tabel.length + ' tabel)</summary><div class="mt-2 max-h-[340px] overflow-auto">' +
+          UI.responsiveTable(d.tabel.slice().sort(function (a, b) { return (b.ukuran || 0) - (a.ukuran || 0) || (b.baris || 0) - (a.baris || 0); }), [
+            { key: 'tabel', label: 'Tabel', bold: true }, { key: 'baris', label: 'Baris', mono: true, render: function (r) { return fmtAngka(r.baris); } }, { key: 'ukuran', label: 'Ukuran', mono: true, render: function (r) { return fmtByte(r.ukuran); } }
+          ], { limit: 200 }) + '</div></details>' +
+        '<p class="text-[10px] text-slate-400 mt-2">Diambil ' + UI.esc(String(d.diambil || '').replace('T', ' ').slice(0, 16)) + ' • data di-cache 5 menit, klik Muat ulang untuk angka terbaru.</p>';
+      var wa = document.getElementById('sa-akt');
+      wa.innerHTML = grafikAktivitas(d.aktivitas, wa.clientWidth);
+      pasangTip(isi);
+      ikat(d);
+    };
+    ikat(null);
+    API.call('supabase.analitik', { hari: _sa.hari, force: !!force }, { force: true }).then(function (res) {
+      var isi = document.getElementById('sa-isi'); if (!isi) return;
+      if (!res || !res.success) {
+        isi.innerHTML = '<div class="text-xs p-4 rounded-2xl bg-light-surface-low dark:bg-white/5 text-slate-600 dark:text-slate-300"><b>Analitik belum bisa dimuat.</b> ' + UI.esc(res ? res.message : 'Periksa koneksi.') + '<br><span class="text-slate-500">Isi SUPABASE_URL & SUPABASE_SERVICE_KEY di Koneksi Database di atas, jalankan SQL Supabase, lalu klik Muat ulang.</span></div>';
+        return;
+      }
+      gambar(res.data);
+    });
+  }
+
   function renderDatabaseBackup(body) {
     body.innerHTML =
       '<div class="flex flex-col gap-5">' +
@@ -526,6 +653,8 @@
           '<h2 class="font-title font-bold text-lg">Koneksi Database & Kunci Rahasia (Tanpa Google Auth)</h2>' +
           '<div id="db-secrets-wrap">Memuat...</div>' +
         '</div>' +
+        // v1.13.4: grafik analitik Supabase
+        '<div class="sirfal-card p-6 flex flex-col gap-4" id="sb-analitik"></div>' +
 
         '<div class="sirfal-card p-6 flex flex-col gap-3">' +
           '<h3 class="font-title font-bold text-base">Migrasi Antar-Spreadsheet (Mode Pindai Dry-Run & Delta-Sync)</h3>' +
@@ -570,6 +699,7 @@
         '<div class="sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Audit Log Aktivitas</h3><div id="audit-tbl">Memuat...</div></div>' +
       '</div>';
     if (document.getElementById('hapus-contoh')) pasangHapusContoh();
+    renderAnalitikSupabase(document.getElementById('sb-analitik'), false);
 
     API.swr('system.secretsList', {}, function (d) {
       var wrap = document.getElementById('db-secrets-wrap');
