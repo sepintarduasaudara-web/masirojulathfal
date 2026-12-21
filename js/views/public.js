@@ -7,6 +7,8 @@
   'use strict';
 
   var _landingData = null;
+  var _kunj = null;          // v1.13.7 ringkasan kunjungan (sekali per sesi)
+  var _kunjDiminta = false;
 
   function renderLanding(root) {
     paintLanding(root, _landingData || {
@@ -79,6 +81,385 @@
     ].filter(Boolean);
   }
 
+  /* ==========================================================================
+   * v1.13.7 — LANDING 3D, TESTIMONI ALUMNI, INSTAGRAM & TIKTOK, VOLUME KUNJUNGAN
+   * ========================================================================== */
+  var IKON_IG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1.2" fill="currentColor" stroke="none"/></svg>';
+  var IKON_TT = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M16.6 3c.3 2.4 1.7 3.9 4 4.1v3.2c-1.5.1-2.8-.4-4-1.2v6.4c0 3.3-2.6 5.8-5.8 5.8S5 18.8 5 15.6c0-3.4 2.9-6 6.4-5.6v3.3c-1.6-.4-3.2.6-3.2 2.3 0 1.4 1.1 2.4 2.5 2.4 1.5 0 2.6-1.1 2.6-2.7V3h3.3z"/></svg>';
+  var REDUKSI_GERAK = !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  function sisiKubus() { return '<span></span><span></span><span></span><span></span><span></span><span></span>'; }
+
+  function ambilTestimoni(data) {
+    var list = data.testimoni;
+    if (!Array.isArray(list)) {
+      try { list = JSON.parse((data.settings || {}).testimoni_alumni || '[]'); } catch (e) { list = []; }
+    }
+    return (Array.isArray(list) ? list : []).filter(function (t) { return t && t.Nama && t.Isi && t.Tampil !== 'Tidak'; }).slice(0, 12);
+  }
+
+  /** Normalisasi akun/tautan profil (cadangan bila server belum v1.13.7) */
+  function urlSosmed(jenis, v) {
+    v = String(v || '').trim();
+    if (!v) return '';
+    var dom = jenis === 'instagram' ? 'instagram\\.com' : 'tiktok\\.com';
+    var m = v.match(new RegExp('^(?:https?:\\/\\/)?(?:www\\.|m\\.)?' + dom + '\\/@?([A-Za-z0-9_.]{1,30})\\/?(?:[?#].*)?$', 'i'));
+    var akun = m ? m[1] : (/^@?[A-Za-z0-9_.]{1,30}$/.test(v) ? v.replace(/^@/, '') : '');
+    if (!akun) return '';
+    return jenis === 'instagram' ? 'https://www.instagram.com/' + akun + '/' : 'https://www.tiktok.com/@' + akun;
+  }
+  function embedSosmed(jenis, v) {
+    var hasil = [];
+    String(v || '').split(/[\s,]+/).forEach(function (u) {
+      if (!u || hasil.length >= 3) return;
+      var m;
+      if (jenis === 'instagram' && (m = u.match(/^https:\/\/(?:www\.)?instagram\.com\/(?:[A-Za-z0-9_.]+\/)?(p|reel|tv)\/([A-Za-z0-9_-]{5,40})/i))) {
+        hasil.push({ url: 'https://www.instagram.com/' + m[1].toLowerCase() + '/' + m[2] + '/', embed: 'https://www.instagram.com/' + m[1].toLowerCase() + '/' + m[2] + '/embed' });
+      } else if (jenis === 'tiktok' && (m = u.match(/^https:\/\/(?:www\.|m\.)?tiktok\.com\/@[A-Za-z0-9_.]+\/video\/(\d{8,25})/i))) {
+        hasil.push({ url: u.split('?')[0], embed: 'https://www.tiktok.com/embed/v2/' + m[1] });
+      }
+    });
+    return hasil;
+  }
+  /** Hanya alamat sematan resmi yang boleh masuk ke iframe */
+  function embedAman(u) {
+    u = String(u || '');
+    return /^https:\/\/www\.instagram\.com\/(p|reel|tv)\/[A-Za-z0-9_-]+\/embed$/.test(u) || /^https:\/\/www\.tiktok\.com\/embed\/v2\/\d+$/.test(u) ? u : '';
+  }
+  function ambilSosmed(data) {
+    var s = data.settings || {}, x = data.sosmed || {};
+    var ig = urlSosmed('instagram', x.instagram || s.instagram_url);
+    var tt = urlSosmed('tiktok', x.tiktok || s.tiktok_url);
+    var igp = (Array.isArray(x.instagramPost) ? x.instagramPost : embedSosmed('instagram', s.instagram_post)).filter(function (e) { return embedAman(e.embed); });
+    var ttv = (Array.isArray(x.tiktokVideo) ? x.tiktokVideo : embedSosmed('tiktok', s.tiktok_video)).filter(function (e) { return embedAman(e.embed); });
+    return { instagram: ig, tiktok: tt, instagramPost: igp, tiktokVideo: ttv };
+  }
+  function akunDari(url) { return '@' + String(url || '').replace(/\/$/, '').split('/').pop().replace(/^@/, ''); }
+
+  function inisial(nama) {
+    return String(nama || '?').trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0); }).join('').toUpperCase();
+  }
+
+  function htmlTestimoni(s, list) {
+    var kepala =
+      '<div class="flex flex-wrap items-end justify-between gap-3"><div><h2 id="judul-alumni" class="font-display text-2xl text-[#0B4D22] dark:text-emerald-200">' + UI.esc(s.testimoni_judul || 'Kata Alumni Kami') + '</h2><span class="block w-14 h-1 rounded-full bg-[#0B6B2B] mt-2"></span></div>' +
+      '<p class="text-sm text-slate-500 dark:text-slate-400 max-w-md">Cerita para lulusan ' + UI.esc(s.nama_madrasah || 'madrasah') + ' tentang pengalaman belajar dan perjalanan mereka sekarang.</p></div>';
+    if (!list.length) {
+      return '<section id="sec-alumni" class="lp-muncul flex flex-col gap-5" aria-labelledby="judul-alumni">' + kepala +
+        '<div class="lp-timbul rounded-2xl bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10 p-8 flex flex-col items-center gap-2 text-center">' +
+          '<span class="material-symbols-outlined text-4xl text-[#F2C200]">format_quote</span>' +
+          '<p class="text-sm text-slate-500">Testimoni alumni akan tampil di sini.</p></div></section>';
+    }
+    var kartu = list.map(function (t, i) {
+      var foto = urlGambarAman(t.Foto);
+      var ket = [t.Angkatan, t.Kegiatan].filter(Boolean).map(UI.esc).join(' • ');
+      return '<article class="lp-cf-kartu" data-i="' + i + '" role="group" aria-roledescription="slide" aria-label="Testimoni ' + (i + 1) + ' dari ' + list.length + '">' +
+        '<div class="lp-cf-isi flex flex-col gap-3">' +
+          '<span class="material-symbols-outlined text-[40px] leading-none text-[#F2C200]" aria-hidden="true">format_quote</span>' +
+          '<p class="text-[15px] leading-relaxed text-slate-700 dark:text-slate-200">' + UI.esc(t.Isi) + '</p>' +
+          '<div class="flex items-center gap-3 pt-3 mt-1 border-t border-slate-100 dark:border-white/10">' +
+            (foto ? '<img src="' + UI.esc(foto) + '" alt="" loading="lazy" class="w-12 h-12 rounded-full object-cover ring-2 ring-[#F2C200] shrink-0">'
+                  : '<span class="w-12 h-12 rounded-full bg-[#0B6B2B] text-white font-title font-bold flex items-center justify-center ring-2 ring-[#F2C200] shrink-0">' + UI.esc(inisial(t.Nama)) + '</span>') +
+            '<div class="min-w-0"><p class="font-title font-bold text-[15px] text-slate-900 dark:text-white">' + UI.esc(t.Nama) + '</p>' +
+            (ket ? '<p class="text-xs text-slate-500 dark:text-slate-400">' + ket + '</p>' : '') + '</div>' +
+          '</div>' +
+        '</div></article>';
+    }).join('');
+    var titik = list.length > 1 ? list.map(function (t, i) {
+      return '<button type="button" class="lp-cf-titik" data-ke="' + i + '" aria-label="Tampilkan testimoni ' + (i + 1) + '"></button>';
+    }).join('') : '';
+    return '<section id="sec-alumni" class="lp-muncul flex flex-col gap-5" aria-labelledby="judul-alumni" aria-roledescription="carousel">' + kepala +
+      '<div class="lp-cf overflow-hidden -mx-4 sm:mx-0 px-4 pt-3 pb-8" id="lp-cf">' +
+        '<div class="lp-cf-jalur" id="lp-cf-jalur" style="height:320px">' + kartu + '</div>' +
+      '</div>' +
+      (list.length > 1 ?
+        '<div class="flex items-center justify-center gap-4 -mt-2">' +
+          '<button type="button" id="lp-cf-kiri" aria-label="Testimoni sebelumnya" class="w-11 h-11 rounded-full bg-white dark:bg-dark-surface border border-slate-200 dark:border-white/10 shadow-sm flex items-center justify-center text-[#0B6B2B] dark:text-emerald-300 hover:bg-mint-surface"><span class="material-symbols-outlined">chevron_left</span></button>' +
+          '<div class="flex items-center gap-1.5">' + titik + '</div>' +
+          '<button type="button" id="lp-cf-kanan" aria-label="Testimoni berikutnya" class="w-11 h-11 rounded-full bg-white dark:bg-dark-surface border border-slate-200 dark:border-white/10 shadow-sm flex items-center justify-center text-[#0B6B2B] dark:text-emerald-300 hover:bg-mint-surface"><span class="material-symbols-outlined">chevron_right</span></button>' +
+        '</div>' : '') +
+    '</section>';
+  }
+
+  function htmlSosmed(x) {
+    var kartu = function (jenis, url) {
+      var ig = jenis === 'instagram';
+      return '<a href="' + UI.esc(url) + '" target="_blank" rel="noopener noreferrer" class="lp-sosmed-kartu ' + (ig ? 'lp-sosmed-ig' : 'lp-sosmed-tt') + ' relative overflow-hidden rounded-3xl p-5 sm:p-6 text-white flex items-center gap-4">' +
+        (ig ? '' : '<span class="absolute -right-6 -top-6 w-28 h-28 rounded-full bg-[#25F4EE]/25" aria-hidden="true"></span><span class="absolute right-10 -bottom-8 w-24 h-24 rounded-full bg-[#FE2C55]/30" aria-hidden="true"></span>') +
+        '<span class="relative w-14 h-14 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">' + (ig ? IKON_IG : IKON_TT).replace('width="20" height="20"', 'width="28" height="28"') + '</span>' +
+        '<span class="relative flex-1 min-w-0"><span class="block text-xs font-semibold uppercase tracking-wide text-white/80">' + (ig ? 'Instagram' : 'TikTok') + '</span>' +
+        '<span class="block font-title font-extrabold text-lg truncate">' + UI.esc(akunDari(url)) + '</span>' +
+        '<span class="block text-xs text-white/85">' + (ig ? 'Foto & cerita kegiatan madrasah' : 'Video kegiatan & prestasi siswa') + '</span></span>' +
+        '<span class="relative shrink-0 inline-flex items-center gap-1 px-3.5 py-2 rounded-full bg-white text-slate-900 text-xs font-bold">Ikuti<span class="material-symbols-outlined text-base">open_in_new</span></span>' +
+      '</a>';
+    };
+    var sematan = x.instagramPost.map(function (e) {
+      return '<div class="lp-sosmed-sematan"><iframe src="' + UI.esc(embedAman(e.embed)) + '" title="Postingan Instagram" loading="lazy" class="w-full block" style="height:560px;border:0" allow="encrypted-media; clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+    }).concat(x.tiktokVideo.map(function (e) {
+      return '<div class="lp-sosmed-sematan flex justify-center" style="background:#000"><iframe src="' + UI.esc(embedAman(e.embed)) + '" title="Video TikTok" loading="lazy" class="w-full max-w-[340px] block" style="height:740px;border:0" allow="encrypted-media; fullscreen; clipboard-write" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+    }));
+    return '<section id="sec-sosmed" class="lp-muncul flex flex-col gap-5" aria-labelledby="judul-sosmed">' +
+      '<div><h2 id="judul-sosmed" class="font-display text-2xl text-[#0B4D22] dark:text-emerald-200">Ikuti Kami di Media Sosial</h2><span class="block w-14 h-1 rounded-full bg-[#0B6B2B] mt-2"></span></div>' +
+      ((x.instagram || x.tiktok) ? '<div class="grid grid-cols-1 ' + (x.instagram && x.tiktok ? 'md:grid-cols-2' : '') + ' gap-4">' +
+        (x.instagram ? kartu('instagram', x.instagram) : '') + (x.tiktok ? kartu('tiktok', x.tiktok) : '') + '</div>' : '') +
+      (sematan.length ? '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-start">' + sematan.join('') + '</div>' : '') +
+    '</section>';
+  }
+
+  function angkaId(n) { return Number(n || 0).toLocaleString('id-ID'); }
+
+  function htmlKunjungan(k) {
+    var nilai = function (v) { return k ? '<span data-hitung="' + Number(v || 0) + '">' + angkaId(v) + '</span>' : '<span class="inline-block w-12 h-6 rounded bg-slate-200 dark:bg-white/10 animate-pulse align-middle"></span>'; };
+    var ubin = [
+      ['today', 'Hari Ini', k && k.hariIni, true],
+      ['history', 'Kemarin', k && k.kemarin],
+      ['date_range', '7 Hari Terakhir', k && k.mingguIni],
+      ['calendar_month', '30 Hari Terakhir', k && k.bulanIni],
+      ['public', 'Total Kunjungan', k && k.total, false, true]
+    ].map(function (u) {
+      return '<div class="lp-stat3d' + (u[3] ? ' lp-utama' : '') + (u[4] ? ' col-span-2 sm:col-span-1' : '') + ' flex flex-col gap-1.5">' +
+        '<span class="flex items-center gap-2 text-xs font-semibold ' + (u[3] ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400') + '"><span class="material-symbols-outlined text-lg ' + (u[3] ? 'text-[#F2C200]' : 'text-[#0B6B2B] dark:text-emerald-300') + '">' + u[0] + '</span>' + u[1] + '</span>' +
+        '<span class="font-headline font-extrabold text-[26px] sm:text-3xl tabular-nums ' + (u[3] ? 'text-white' : 'text-slate-900 dark:text-white') + '">' + nilai(u[2]) + '</span>' +
+      '</div>';
+    }).join('');
+    return '<div class="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4">' + ubin + '</div>' +
+      '<div class="lp-timbul mt-5 rounded-2xl bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10 p-4 sm:p-5">' +
+        '<div class="flex flex-wrap items-center justify-between gap-2 mb-2">' +
+          '<p class="font-title font-bold text-sm text-slate-900 dark:text-white">Kunjungan 14 hari terakhir</p>' +
+          '<p class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rounded-sm bg-[#F2C200]"></span>Hari ini' +
+            (k ? ' • <b class="text-slate-700 dark:text-slate-200 tabular-nums">' + angkaId(k.pengunjungHariIni) + '</b> pengunjung berbeda' : '') + '</p>' +
+        '</div>' +
+        '<div id="lp-grafik" class="lp-grafik relative" style="height:210px">' + (k ? '' : '<div class="h-full rounded-xl bg-slate-100 dark:bg-white/5 animate-pulse"></div>') + '</div>' +
+      '</div>';
+  }
+
+  var NAMA_HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  var NAMA_BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  function tglPendek(iso, lengkap) {
+    var m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return iso;
+    var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return lengkap ? NAMA_HARI[d.getDay()] + ', ' + d.getDate() + ' ' + NAMA_BLN[d.getMonth()] + ' ' + d.getFullYear() : d.getDate() + ' ' + NAMA_BLN[d.getMonth()];
+  }
+
+  /** Grafik batang SVG: lebar viewBox = lebar wadah (teks tetap terbaca di HP) */
+  function gambarGrafik(el, seri) {
+    if (!el || !seri || !seri.length) return;
+    var W = Math.max(280, el.clientWidth || 600), H = 210;
+    var kiri = 34, kanan = 6, atas = 12, bawah = 26;
+    var maks = 0; seri.forEach(function (x) { maks = Math.max(maks, x.kunjungan || 0); });
+    var langkah = maks <= 4 ? 1 : Math.pow(10, Math.floor(Math.log10(maks / 3)));
+    [1, 2, 5, 10].some(function (f) { if (maks / (langkah * f) <= 4) { langkah *= f; return true; } return false; });
+    var puncak = Math.max(langkah * Math.ceil((maks || 1) / langkah), langkah);
+    var tinggi = H - atas - bawah, n = seri.length, pita = (W - kiri - kanan) / n, lb = Math.max(6, Math.min(36, pita * 0.62));
+    var y = function (v) { return atas + tinggi - (v / puncak) * tinggi; };
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="' + H + '" role="img" aria-label="Grafik kunjungan 14 hari terakhir">';
+    for (var g = 0; g <= puncak; g += langkah) {
+      svg += '<line class="lp-grafik-sumbu" x1="' + kiri + '" x2="' + (W - kanan) + '" y1="' + y(g) + '" y2="' + y(g) + '" stroke-width="1"' + (g ? ' stroke-dasharray="3 4"' : '') + '/>' +
+        '<text class="lp-grafik-teks" x="' + (kiri - 6) + '" y="' + (y(g) + 4) + '" text-anchor="end">' + angkaId(g) + '</text>';
+    }
+    // Label tanggal: mulai dari "Hari ini" ke kiri, lewati yang akan bertabrakan
+    var batasKiri = W + 10, labelX = '';
+    for (var li = n - 1; li >= 0; li--) {
+      var kiniL = li === n - 1, teksL = kiniL ? 'Hari ini' : tglPendek(seri[li].tanggal);
+      var lebarL = teksL.length * 6.3, cxL = kiri + pita * li + pita / 2;
+      var kananL = kiniL ? Math.min(cxL + 22, W - 2) : cxL + lebarL / 2;
+      if (kananL > batasKiri - 8) continue;
+      labelX += '<text class="lp-grafik-teks" x="' + (kiniL ? kananL : cxL) + '" y="' + (H - 8) + '" text-anchor="' + (kiniL ? 'end' : 'middle') + '"' + (kiniL ? ' font-weight="700"' : '') + '>' + teksL + '</text>';
+      batasKiri = kananL - lebarL;
+    }
+    svg += labelX;
+    seri.forEach(function (x, i) {
+      var cx = kiri + pita * i + pita / 2, v = x.kunjungan || 0, kini = i === n - 1;
+      if (v > 0) {
+        var y0 = y(v), bx = cx - lb / 2, base = y(0), r = Math.min(4, (base - y0), lb / 2);
+        svg += '<path class="lp-batang' + (kini ? ' lp-kini' : '') + '" data-i="' + i + '" d="M' + bx + ',' + base + 'V' + (y0 + r) + 'Q' + bx + ',' + y0 + ' ' + (bx + r) + ',' + y0 + 'H' + (bx + lb - r) + 'Q' + (bx + lb) + ',' + y0 + ' ' + (bx + lb) + ',' + (y0 + r) + 'V' + base + 'Z"/>';
+      }
+      svg += '<rect data-i="' + i + '" x="' + (kiri + pita * i) + '" y="' + atas + '" width="' + pita + '" height="' + tinggi + '" fill="transparent" class="lp-zona"/>';
+    });
+    svg += '</svg>';
+    el.innerHTML = svg + '<div id="lp-grafik-tip" role="status" class="pointer-events-none absolute hidden z-10 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs shadow-lg whitespace-nowrap"></div>';
+    var tip = el.querySelector('#lp-grafik-tip');
+    var tunjuk = function (i) {
+      el.querySelectorAll('.lp-batang').forEach(function (b) { b.classList.toggle('lp-aktif', b.getAttribute('data-i') === String(i)); });
+      if (i === null) { tip.classList.add('hidden'); return; }
+      var x = seri[i], cx = (kiri + pita * i + pita / 2) * (el.clientWidth / W);
+      tip.innerHTML = '<b>' + UI.esc(tglPendek(x.tanggal, true)) + '</b><br>' + angkaId(x.kunjungan) + ' kunjungan • ' + angkaId(x.pengunjung) + ' pengunjung';
+      tip.classList.remove('hidden');
+      var lebarTip = tip.offsetWidth, tinggiTip = tip.offsetHeight, skalaY = el.clientHeight / H;
+      var puncakBatang = y(x.kunjungan || 0) * skalaY;
+      if (puncakBatang - tinggiTip - 8 >= 0) {
+        tip.style.left = Math.max(0, Math.min(el.clientWidth - lebarTip, cx - lebarTip / 2)) + 'px';
+        tip.style.top = (puncakBatang - tinggiTip - 8) + 'px';
+      } else {
+        // Batang terlalu tinggi: letakkan di samping agar tidak menutupi batang
+        var sisi = (lb / 2 + 8) * (el.clientWidth / W);
+        tip.style.left = (cx > el.clientWidth / 2 ? Math.max(0, cx - sisi - lebarTip) : Math.min(el.clientWidth - lebarTip, cx + sisi)) + 'px';
+        tip.style.top = Math.max(0, puncakBatang) + 'px';
+      }
+    };
+    el.querySelectorAll('.lp-zona').forEach(function (z) {
+      var i = Number(z.getAttribute('data-i'));
+      z.addEventListener('mouseenter', function () { tunjuk(i); });
+      z.addEventListener('click', function () { tunjuk(i); });
+    });
+    el.addEventListener('mouseleave', function () { tunjuk(null); });
+  }
+
+  /** Angka naik bertahap saat bagian statistik terlihat */
+  function animasiAngka(wadah) {
+    var el = wadah.querySelectorAll('[data-hitung]');
+    if (REDUKSI_GERAK || !el.length) return;
+    var mulai = null, dur = 1100;
+    var target = Array.prototype.map.call(el, function (e) { return Number(e.getAttribute('data-hitung')) || 0; });
+    el.forEach(function (e) { e.textContent = '0'; });
+    var langkah = function (t) {
+      if (!mulai) mulai = t;
+      var p = Math.min(1, (t - mulai) / dur), e = 1 - Math.pow(1 - p, 3);
+      el.forEach(function (x, i) { x.textContent = angkaId(Math.round(target[i] * e)); });
+      if (p < 1) global.requestAnimationFrame(langkah);
+    };
+    global.requestAnimationFrame(langkah);
+  }
+
+  function isiKunjungan(animasi) {
+    var wadah = document.getElementById('lp-kunj');
+    if (!wadah || !_kunj) return;
+    wadah.innerHTML = htmlKunjungan(_kunj);
+    var sejak = document.getElementById('lp-kunj-sejak');
+    if (sejak) sejak.textContent = 'Tercatat sejak ' + tglPanjang(_kunj.sejak) + ' • Total ' + angkaId(_kunj.totalPengunjung) + ' pengunjung';
+    gambarGrafik(document.getElementById('lp-grafik'), _kunj.seri);
+    if (!animasi) return;
+    if ('IntersectionObserver' in global) {
+      var io = new IntersectionObserver(function (en) {
+        if (en.some(function (e) { return e.isIntersecting; })) { io.disconnect(); animasiAngka(wadah); }
+      }, { threshold: 0.3 });
+      io.observe(wadah);
+    }
+  }
+
+  function tanggalLokal() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  /** Catat kunjungan sekali per sesi peramban; pengunjung unik = perangkat berbeda per hari */
+  function mulaiKunjungan() {
+    if (_kunj) { isiKunjungan(false); return; }
+    if (_kunjDiminta) return;
+    _kunjDiminta = true;
+    var sesi = false, hariLalu = '';
+    try { sesi = sessionStorage.getItem('sirfal_kunj_sesi') === '1'; hariLalu = localStorage.getItem('sirfal_kunj_hari') || ''; } catch (e) {}
+    var hari = tanggalLokal();
+    var muat = function () {
+      API.call('public.kunjungan', { catat: !sesi, baru: !sesi && hariLalu !== hari }).then(function (res) {
+        if (!res || !res.success || !res.data) { _kunjDiminta = false; return; }
+        try { sessionStorage.setItem('sirfal_kunj_sesi', '1'); localStorage.setItem('sirfal_kunj_hari', hari); } catch (e) {}
+        _kunj = res.data;
+        if (App.currentRoute() === 'landing') isiKunjungan(true);
+      }).catch(function () { _kunjDiminta = false; });
+    };
+    // Tunda sedikit agar tidak berebut dengan pemuatan isi landing
+    setTimeout(muat, 900);
+  }
+
+  /** Efek 3D: kemiringan kartu hero mengikuti kursor + bagian muncul saat digulir */
+  function pasang3D(root, aktif) {
+    var akar = document.getElementById('lp-akar');
+    if (!akar || !aktif) return;
+    var stack = document.getElementById('lp-stack');
+    var halus = global.matchMedia && global.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    if (stack && halus && !REDUKSI_GERAK) {
+      var hero = document.getElementById('sec-beranda'), raf = 0;
+      hero.addEventListener('pointermove', function (e) {
+        if (raf) return;
+        raf = global.requestAnimationFrame(function () {
+          raf = 0;
+          var r = stack.getBoundingClientRect();
+          var dx = (e.clientX - (r.left + r.width / 2)) / global.innerWidth;
+          var dy = (e.clientY - (r.top + r.height / 2)) / global.innerHeight;
+          stack.style.setProperty('--ry', (-10 + dx * 16).toFixed(2) + 'deg');
+          stack.style.setProperty('--rx', (5 - dy * 10).toFixed(2) + 'deg');
+        });
+      });
+      hero.addEventListener('pointerleave', function () { stack.style.removeProperty('--ry'); stack.style.removeProperty('--rx'); });
+    }
+    if (REDUKSI_GERAK || !('IntersectionObserver' in global)) return;
+    var bagian = root.querySelectorAll('.lp-muncul');
+    var io = new IntersectionObserver(function (en) {
+      en.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('lp-in'); io.unobserve(e.target); } });
+    }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
+    bagian.forEach(function (b) {
+      // Bagian yang sudah terlihat saat halaman dibuka langsung tampil (tanpa kedip)
+      var r = b.getBoundingClientRect();
+      if (r.top < global.innerHeight) b.classList.add('lp-in'); else io.observe(b);
+    });
+    akar.classList.add('lp-anim');
+    // Pengaman: apa pun yang terjadi, semua bagian tampil setelah 4 detik
+    setTimeout(function () { bagian.forEach(function (b) { b.classList.add('lp-in'); }); }, 4000);
+  }
+
+  /** Karusel testimoni 3D (coverflow): geser, tombol, titik, dan putar otomatis */
+  function pasangKarusel(root, n, tigaD) {
+    var cf = document.getElementById('lp-cf'), jalur = document.getElementById('lp-cf-jalur');
+    if (!cf || !jalur) return;
+    var kartu = Array.prototype.slice.call(jalur.querySelectorAll('.lp-cf-kartu'));
+    var titik = Array.prototype.slice.call(root.querySelectorAll('.lp-cf-titik'));
+    var kini = 0, jeda = false;
+    var ukur = function () {
+      var t = 0; kartu.forEach(function (k) { t = Math.max(t, k.offsetHeight); });
+      jalur.style.height = (t + 6) + 'px';
+    };
+    var atur = function () {
+      var lebar = kartu[0].offsetWidth, hp = global.innerWidth < 640;
+      kartu.forEach(function (k, i) {
+        var d = i - kini;
+        if (d > n / 2) d -= n;
+        if (d < -n / 2) d += n;
+        var a = Math.abs(d);
+        var geser = d * lebar * (hp ? 0.84 : 0.7);
+        k.style.transform = tigaD
+          ? 'translateX(' + geser + 'px) translateZ(' + (-a * 170) + 'px) rotateY(' + (-d * 32) + 'deg)'
+          : 'translateX(' + (d * (lebar + 20)) + 'px) scale(' + (a ? 0.92 : 1) + ')';
+        var sembunyi = a > 2 || (a === 2 && n <= 4);
+        k.style.opacity = sembunyi ? '0' : (a === 0 ? '1' : (a === 1 ? '0.75' : '0.35'));
+        k.style.filter = a ? 'saturate(.75)' : '';
+        k.style.zIndex = String(20 - a);
+        k.style.pointerEvents = sembunyi ? 'none' : '';
+        k.setAttribute('data-pusat', a === 0 ? '1' : '0');
+        k.setAttribute('aria-hidden', a === 0 ? 'false' : 'true');
+      });
+      titik.forEach(function (t, i) { t.setAttribute('aria-current', i === kini ? 'true' : 'false'); });
+    };
+    var ke = function (i) { kini = (i + n) % n; atur(); };
+    ukur(); atur();
+    var bKiri = document.getElementById('lp-cf-kiri'), bKanan = document.getElementById('lp-cf-kanan');
+    if (bKiri) bKiri.onclick = function () { ke(kini - 1); };
+    if (bKanan) bKanan.onclick = function () { ke(kini + 1); };
+    titik.forEach(function (t) { t.onclick = function () { ke(Number(t.getAttribute('data-ke'))); }; });
+    kartu.forEach(function (k, i) { k.addEventListener('click', function () { if (i !== kini) ke(i); }); });
+    var x0 = null;
+    cf.addEventListener('pointerdown', function (e) { x0 = e.clientX; });
+    cf.addEventListener('pointerup', function (e) {
+      if (x0 === null) return;
+      var dx = e.clientX - x0; x0 = null;
+      if (Math.abs(dx) > 40) ke(kini + (dx < 0 ? 1 : -1));
+    });
+    cf.addEventListener('mouseenter', function () { jeda = true; });
+    cf.addEventListener('mouseleave', function () { jeda = false; });
+    cf.addEventListener('focusin', function () { jeda = true; });
+    cf.addEventListener('focusout', function () { jeda = false; });
+    var ubah = function () { if (!document.body.contains(cf)) { global.removeEventListener('resize', ubah); return; } ukur(); atur(); };
+    global.addEventListener('resize', ubah);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (document.body.contains(cf)) ukur(); });
+    if (n > 1 && !REDUKSI_GERAK) {
+      var jam = setInterval(function () {
+        if (!document.body.contains(cf)) { clearInterval(jam); return; }
+        if (!jeda && !document.hidden) ke(kini + 1);
+      }, 6500);
+    }
+  }
+
   function paintLanding(root, data) {
     var s = data.settings || {};
     var st = data.stats || {};
@@ -109,12 +490,19 @@
       ['Berita Terbit', String(artikel.length)],
       ['Agenda Mendatang', String(kalender.length)]
     ];
+    /* v1.13.7 */
+    var pakai3d = s.tampilan_3d !== 'Tidak';
+    var testimoni = ambilTestimoni(data);
+    var sosmed = ambilSosmed(data);
+    var adaSosmed = !!(sosmed.instagram || sosmed.tiktok || sosmed.instagramPost.length || sosmed.tiktokVideo.length);
+    var tampilKunj = s.kunjungan_tampil !== 'Tidak';
+    var tampilTesti = s.testimoni_tampil !== 'Tidak';
     var itemIndeks = indeks.map(function (x) {
       return '<span class="inline-flex items-center gap-2 text-sm"><span class="text-light-primary dark:text-emerald-300 font-semibold">' + UI.esc(x[0]) + '</span><span class="font-headline font-bold text-slate-900 dark:text-white tabular-nums">' + UI.esc(x[1]) + '</span><span class="text-slate-300">•</span></span>';
     }).join('');
 
     root.innerHTML =
-      '<div class="min-h-dvh flex flex-col view-enter bg-[#F7F8F6] dark:bg-dark-bg">' +
+      '<div id="lp-akar" class="min-h-dvh flex flex-col view-enter bg-[#F7F8F6] dark:bg-dark-bg' + (pakai3d ? ' lp-3d' : '') + '">' +
         /* Header */
         '<header class="sticky top-0 z-30 bg-white/95 dark:bg-dark-surface/95 backdrop-blur border-b border-slate-200/70 dark:border-white/10">' +
           '<div class="max-w-[1320px] mx-auto px-4 sm:px-8 h-[72px] flex items-center justify-between gap-4">' +
@@ -139,6 +527,8 @@
         /* Hero + pita hijau melengkung + ubin layanan */
         '<section id="sec-beranda" class="lp-hero relative overflow-hidden">' +
           '<div class="lp-hero-dots absolute inset-0 pointer-events-none" aria-hidden="true"></div>' +
+          '<div class="lp-kubus lp-kubus-lg" style="--s:34px;left:47%;top:34%" aria-hidden="true">' + sisiKubus() + '</div>' +
+          '<div class="lp-kubus lp-kubus-lg" style="--s:22px;left:44%;top:9%;animation-duration:22s;animation-direction:reverse" aria-hidden="true">' + sisiKubus() + '</div>' +
           '<div class="relative max-w-[1320px] mx-auto px-4 sm:px-8 pt-10 sm:pt-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">' +
             '<div class="lg:col-span-6 flex flex-col gap-5 pb-6 lg:pb-28">' +
               (s.hero_badge ? '<span class="self-start inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/80 dark:bg-white/10 border border-emerald-200/70 dark:border-white/10 text-[#0B6B2B] dark:text-emerald-300 text-xs font-semibold"><span class="material-symbols-outlined text-sm">verified</span>' + UI.esc(s.hero_badge) + '</span>' : '') +
@@ -153,12 +543,22 @@
                 '<a href="#sec-layanan" class="btn-pill btn-outline bg-white/70 dark:bg-transparent">Lihat Layanan</a>' +
               '</div>' +
             '</div>' +
-            '<div class="lg:col-span-6 relative">' +
-              '<div class="relative ml-auto w-full max-w-[640px] aspect-[16/10] rounded-t-[56px] rounded-b-none overflow-hidden shadow-2xl ring-1 ring-black/5 bg-gradient-to-br from-[#0B6B2B] to-[#16A34A]">' +
+            '<div class="lg:col-span-6 relative lp-scene">' +
+              '<div id="lp-stack" class="lp-stack ml-auto w-full max-w-[640px]">' +
+              '<div class="lp-slab lp-slab-2" aria-hidden="true"></div><div class="lp-slab lp-slab-1" aria-hidden="true"></div>' +
+              '<div class="lp-foto relative ml-auto w-full max-w-[640px] aspect-[16/10] rounded-t-[56px] rounded-b-none overflow-hidden shadow-2xl ring-1 ring-black/5 bg-gradient-to-br from-[#0B6B2B] to-[#16A34A]">' +
                 (gambarHero
                   ? '<img src="' + UI.esc(gambarHero) + '" alt="Kegiatan ' + UI.esc(nama) + '" class="w-full h-full object-cover">'
                   : '<div class="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white"><span class="w-32 h-32 rounded-full bg-white flex items-center justify-center shadow-xl"><img src="img/logo.png" alt="" class="w-24 h-24 object-contain"></span><p class="font-title font-bold text-lg">' + UI.esc(nama) + '</p><p class="text-xs text-emerald-100">Atur foto hero di Informasi → Pengaturan Landing Page</p></div>') +
                 '<div class="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/25 to-transparent"></div>' +
+              '</div>' +
+              '<div class="lp-koin" aria-hidden="true"><div class="lp-koin-putar">' +
+                '<span class="lp-koin-tepi" style="transform:translateZ(-3px)"></span><span class="lp-koin-tepi" style="transform:translateZ(-1px)"></span><span class="lp-koin-tepi" style="transform:translateZ(1px)"></span><span class="lp-koin-tepi" style="transform:translateZ(3px)"></span>' +
+                '<span class="lp-koin-muka lp-koin-depan"><img src="img/logo.png" alt=""></span>' +
+                '<span class="lp-koin-muka lp-koin-belakang"><img src="img/logo.png" alt=""></span>' +
+              '</div></div>' +
+              '<div class="lp-chip lp-chip-a" aria-hidden="true"><span class="lp-chip-ikon"><span class="material-symbols-outlined text-xl">groups</span></span><span><small>Siswa Aktif</small>' + Number(st.siswaAktif || 0).toLocaleString('id-ID') + '</span></div>' +
+              '<div class="lp-chip lp-chip-b" aria-hidden="true"><span class="lp-chip-ikon"><span class="material-symbols-outlined text-xl">workspace_premium</span></span><span><small>Akreditasi</small>' + UI.esc(s.akreditasi || 'A') + '</span></div>' +
               '</div>' +
             '</div>' +
           '</div>' +
@@ -171,7 +571,7 @@
           '</div>' +
           '<div id="sec-layanan" class="lp-band relative pb-8 sm:pb-10">' +
             '<div class="max-w-[1320px] mx-auto px-4 sm:px-8 -mt-10 sm:-mt-14 lg:-mt-20">' +
-              '<div class="flex sm:grid sm:grid-cols-3 lg:grid-cols-9 gap-3 overflow-x-auto pb-2 sm:pb-0 snap-x">' +
+              '<div class="lp-ubin-wadah flex sm:grid sm:grid-cols-3 lg:grid-cols-9 gap-3 overflow-x-auto pb-2 sm:pb-0 snap-x">' +
                 tileUtama.map(ikonTile).join('') +
                 '<button type="button" id="lp-semua" class="lp-tile shrink-0 w-[132px] sm:w-auto bg-white dark:bg-dark-surface rounded-2xl shadow-md border border-slate-100 dark:border-white/10 px-3 py-4 flex flex-col items-center justify-center gap-2.5 text-center min-h-[112px]">' +
                   '<span class="w-12 h-12 rounded-full flex items-center justify-center bg-[#0B6B2B] text-white"><span class="material-symbols-outlined text-[26px]">apps</span></span>' +
@@ -183,13 +583,13 @@
 
         '<main class="max-w-[1320px] mx-auto w-full px-4 sm:px-8 py-8 sm:py-10 flex flex-col gap-8 sm:gap-10">' +
           /* Ticker data madrasah */
-          '<div class="flex items-stretch rounded-xl overflow-hidden bg-white dark:bg-dark-surface border border-slate-200/80 dark:border-white/10 shadow-sm">' +
+          '<div class="lp-timbul flex items-stretch rounded-xl overflow-hidden bg-white dark:bg-dark-surface border border-slate-200/80 dark:border-white/10 shadow-sm">' +
             '<span class="shrink-0 px-4 flex items-center bg-[#0B6B2B] text-white text-xs sm:text-sm font-bold tracking-wide">DATA MADRASAH</span>' +
             '<div class="lp-ticker flex-1 py-2.5"><div class="lp-ticker-track">' + itemIndeks + itemIndeks + '</div></div>' +
           '</div>' +
 
           /* Pojok Kepala Madrasah */
-          '<section id="sec-pojok" class="lp-pojok relative rounded-2xl border border-emerald-100 dark:border-white/10 shadow-sm p-5 sm:p-7 overflow-hidden">' +
+          '<section id="sec-pojok" class="lp-pojok lp-timbul lp-muncul relative rounded-2xl border border-emerald-100 dark:border-white/10 shadow-sm p-5 sm:p-7 overflow-hidden">' +
             '<div class="flex items-start justify-between gap-4">' +
               '<div><h2 class="font-display text-2xl sm:text-[28px] text-[#0B4D22] dark:text-emerald-200 tracking-tight">POJOK KEPALA MADRASAH</h2><span class="block w-14 h-1 rounded-full bg-[#0B6B2B] mt-2"></span></div>' +
               '<a href="#sec-berita" class="hidden sm:inline-flex items-center gap-1 text-sm font-semibold text-[#0B6B2B] dark:text-emerald-300 hover:underline">Selengkapnya<span class="material-symbols-outlined text-lg">arrow_forward</span></a>' +
@@ -211,10 +611,10 @@
           '</section>' +
 
           /* Berita: utama besar di kiri, daftar di kanan */
-          '<section id="sec-berita" class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">' +
+          '<section id="sec-berita" class="lp-muncul grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">' +
             '<div class="lg:col-span-7">' +
               (utama ?
-                '<article class="relative rounded-2xl overflow-hidden bg-slate-900 min-h-[300px] sm:min-h-[420px] flex items-end shadow-md">' +
+                '<article class="lp-angkat relative rounded-2xl overflow-hidden bg-slate-900 min-h-[300px] sm:min-h-[420px] flex items-end shadow-md">' +
                   (urlGambarAman(utama.GambarURL) ? '<img src="' + UI.esc(urlGambarAman(utama.GambarURL)) + '" alt="" class="absolute inset-0 w-full h-full object-cover">' : '<div class="absolute inset-0 bg-gradient-to-br from-[#0B6B2B] to-[#0E7490]"></div>') +
                   '<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent"></div>' +
                   '<div class="relative p-5 sm:p-7 text-white flex flex-col gap-2">' +
@@ -241,14 +641,14 @@
           '</section>' +
 
           /* Pengumuman & agenda */
-          '<section id="sec-agenda" class="grid grid-cols-1 lg:grid-cols-2 gap-6">' +
-            '<div class="bg-white dark:bg-dark-surface rounded-2xl border border-slate-200/70 dark:border-white/10 p-5 sm:p-6 flex flex-col gap-3">' +
+          '<section id="sec-agenda" class="lp-muncul grid grid-cols-1 lg:grid-cols-2 gap-6">' +
+            '<div class="lp-timbul lp-angkat bg-white dark:bg-dark-surface rounded-2xl border border-slate-200/70 dark:border-white/10 p-5 sm:p-6 flex flex-col gap-3">' +
               '<h2 class="font-headline font-bold text-lg text-[#0B4D22] dark:text-white flex items-center gap-2"><span class="material-symbols-outlined">campaign</span>Pengumuman</h2>' +
               (pengumuman.length ? pengumuman.slice(0, 4).map(function (p) {
                 return '<article class="p-3.5 rounded-xl bg-[#F7F8F6] dark:bg-dark-surface-2"><p class="font-semibold text-sm text-slate-900 dark:text-white">' + UI.esc(p.Judul) + '</p><p class="text-xs text-slate-600 dark:text-slate-300 mt-1">' + UI.esc(p.Isi) + '</p><p class="text-[11px] text-slate-400 mt-1">' + UI.esc(tglPanjang(p.TanggalTerbit)) + '</p></article>';
               }).join('') : '<p class="text-sm text-slate-500">Belum ada pengumuman.</p>') +
             '</div>' +
-            '<div class="bg-white dark:bg-dark-surface rounded-2xl border border-slate-200/70 dark:border-white/10 p-5 sm:p-6 flex flex-col gap-3">' +
+            '<div class="lp-timbul lp-angkat bg-white dark:bg-dark-surface rounded-2xl border border-slate-200/70 dark:border-white/10 p-5 sm:p-6 flex flex-col gap-3">' +
               '<h2 class="font-headline font-bold text-lg text-[#0B4D22] dark:text-white flex items-center gap-2"><span class="material-symbols-outlined">event</span>Agenda Madrasah</h2>' +
               (kalender.length ? kalender.slice(0, 5).map(function (k) {
                 var m = String(k.TanggalMulai || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -262,28 +662,35 @@
 
           /* Banner PPDB */
           (ppdbAktif ?
-            '<section id="sec-ppdb" class="relative overflow-hidden rounded-3xl bg-[#0B6B2B] text-white p-6 sm:p-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">' +
+            '<section id="sec-ppdb" class="lp-muncul relative overflow-hidden rounded-3xl bg-[#0B6B2B] text-white p-6 sm:p-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">' +
               '<div class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-[#F2C200]/20" aria-hidden="true"></div>' +
+              '<div class="lp-kubus lp-kubus-md" style="--s:40px;right:30%;top:18%" aria-hidden="true">' + sisiKubus() + '</div>' +
               '<div class="relative max-w-xl"><span class="px-3 py-1 rounded-full bg-white/15 text-xs font-semibold">PPDB / SPMB ' + UI.esc(s.tahun_akademik_aktif || '') + '</span>' +
                 '<h2 class="font-headline font-bold text-2xl sm:text-3xl mt-3">' + UI.esc(s.ppdb_banner_judul || 'Penerimaan Peserta Didik Baru Telah Dibuka') + '</h2>' +
                 '<p class="text-sm sm:text-base text-emerald-100 mt-2">' + UI.esc(s.ppdb_banner_subjudul || '') + '</p></div>' +
               '<div class="relative flex flex-wrap gap-3 shrink-0"><a href="#ppdb" class="btn-pill bg-[#F2C200] text-[#0B3D1C] hover:bg-yellow-300 font-bold shadow-md">Isi Formulir PPDB</a><a href="#ppdb-cek" class="btn-pill bg-white/15 text-white hover:bg-white/25">Cek Status</a></div>' +
             '</section>' : '') +
 
+          /* v1.13.7 Testimoni alumni (karusel 3D) */
+          (tampilTesti ? htmlTestimoni(s, testimoni) : '') +
+
           /* Galeri & kontak */
-          '<section id="sec-galeri" class="flex flex-col gap-4">' +
+          '<section id="sec-galeri" class="lp-muncul flex flex-col gap-4">' +
             '<div class="flex items-end justify-between"><div><h2 class="font-display text-2xl text-[#0B4D22] dark:text-emerald-200">Galeri Kegiatan</h2><span class="block w-14 h-1 rounded-full bg-[#0B6B2B] mt-2"></span></div></div>' +
             '<div class="grid grid-cols-2 md:grid-cols-4 gap-3">' +
               (galeri.length ? galeri.slice(0, 8).map(function (g, i) {
                 var u = urlGambarAman(g.GambarURL);
-                return '<figure class="relative rounded-2xl overflow-hidden bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10 ' + (i === 0 ? 'md:col-span-2 md:row-span-2' : '') + '">' +
+                return '<figure class="lp-angkat relative rounded-2xl overflow-hidden bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10 ' + (i === 0 ? 'md:col-span-2 md:row-span-2' : '') + '">' +
                   (u ? '<img src="' + UI.esc(u) + '" alt="' + UI.esc(g.Judul) + '" class="w-full h-full min-h-[140px] object-cover">' : '<div class="h-full min-h-[140px] flex items-center justify-center text-[#0B6B2B]"><span class="material-symbols-outlined text-4xl">photo_library</span></div>') +
                   '<figcaption class="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/70 to-transparent text-white text-xs font-semibold">' + UI.esc(g.Judul) + '</figcaption></figure>';
               }).join('') : '<p class="col-span-full text-sm text-slate-500">Belum ada foto kegiatan.</p>') +
             '</div>' +
           '</section>' +
 
-          '<section id="sec-kontak" class="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-white dark:bg-dark-surface rounded-2xl border border-slate-200/70 dark:border-white/10 p-5 sm:p-7">' +
+          /* v1.13.7 Instagram & TikTok */
+          (adaSosmed ? htmlSosmed(sosmed) : '') +
+
+          '<section id="sec-kontak" class="lp-timbul lp-muncul grid grid-cols-1 lg:grid-cols-12 gap-6 bg-white dark:bg-dark-surface rounded-2xl border border-slate-200/70 dark:border-white/10 p-5 sm:p-7">' +
             '<div class="lg:col-span-5 flex flex-col gap-3">' +
               '<h2 class="font-display text-2xl text-[#0B4D22] dark:text-emerald-200">Hubungi Kami</h2>' +
               '<p class="text-sm text-slate-600 dark:text-slate-300 flex gap-2"><span class="material-symbols-outlined text-[#0B6B2B]">location_on</span>' + UI.esc(s.alamat || '') + '</p>' +
@@ -297,20 +704,39 @@
               '<div class="sm:col-span-2 flex justify-end"><button type="submit" class="btn-pill text-sm text-white bg-[#0B6B2B] hover:bg-[#095723]">Kirim Pesan</button></div>' +
             '</form>' +
           '</section>' +
+
+          /* v1.13.7 Volume kunjungan web */
+          (tampilKunj ?
+            '<section id="sec-kunjungan" class="lp-muncul flex flex-col gap-4" aria-labelledby="judul-kunjungan">' +
+              '<div class="flex flex-wrap items-end justify-between gap-2"><div><h2 id="judul-kunjungan" class="font-display text-2xl text-[#0B4D22] dark:text-emerald-200">Statistik Kunjungan Website</h2><span class="block w-14 h-1 rounded-full bg-[#0B6B2B] mt-2"></span></div>' +
+              '<p id="lp-kunj-sejak" class="text-xs text-slate-500 dark:text-slate-400"></p></div>' +
+              '<div id="lp-kunj">' + htmlKunjungan(_kunj) + '</div>' +
+            '</section>' : '') +
         '</main>' +
 
         '<footer class="mt-auto bg-[#0B3D1C] text-emerald-50">' +
           '<div class="h-1.5 bg-[#F2C200]"></div>' +
           '<div class="max-w-[1320px] mx-auto px-4 sm:px-8 py-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">' +
             '<div class="flex items-center gap-3"><img src="img/logo.png" alt="" class="w-12 h-12 object-contain bg-white rounded-xl p-1"><div><p class="font-title font-bold">' + UI.esc(nama) + '</p><p class="text-xs text-emerald-200">' + UI.esc(s.alamat || '') + '</p></div></div>' +
-            '<p class="text-xs text-emerald-200">' + UI.esc(s.footer_teks || ('© ' + new Date().getFullYear() + ' ' + nama + ' • Ditenagai SIM-SIRFAL')) + '</p>' +
+            '<div class="flex flex-col items-start md:items-end gap-3">' +
+              (sosmed.instagram || sosmed.tiktok ? '<div class="flex items-center gap-2">' +
+                (sosmed.instagram ? '<a href="' + UI.esc(sosmed.instagram) + '" target="_blank" rel="noopener noreferrer" aria-label="Instagram ' + UI.esc(nama) + '" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center">' + IKON_IG + '</a>' : '') +
+                (sosmed.tiktok ? '<a href="' + UI.esc(sosmed.tiktok) + '" target="_blank" rel="noopener noreferrer" aria-label="TikTok ' + UI.esc(nama) + '" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center">' + IKON_TT + '</a>' : '') +
+              '</div>' : '') +
+              '<p class="text-xs text-emerald-200">' + UI.esc(s.footer_teks || ('© ' + new Date().getFullYear() + ' ' + nama + ' • Ditenagai SIM-SIRFAL')) + '</p>' +
+            '</div>' +
           '</div>' +
         '</footer>' +
       '</div>';
 
     var btnSemua = document.getElementById('lp-semua');
     if (btnSemua) btnSemua.onclick = function () {
-      UI.openModal('Semua Layanan', '<div class="grid grid-cols-2 sm:grid-cols-3 gap-3">' + layanan.map(function (l) {
+      var semuaLayanan = layanan.concat([
+        tampilTesti ? { href: '#sec-alumni', ikon: 'reviews', label: 'Testimoni Alumni', warna: '#A16207' } : null,
+        adaSosmed ? { href: '#sec-sosmed', ikon: 'share', label: 'Instagram & TikTok', warna: '#BE185D' } : null,
+        tampilKunj ? { href: '#sec-kunjungan', ikon: 'monitoring', label: 'Statistik Kunjungan', warna: '#0B6B2B' } : null
+      ].filter(Boolean));
+      UI.openModal('Semua Layanan', '<div class="grid grid-cols-2 sm:grid-cols-3 gap-3">' + semuaLayanan.map(function (l) {
         return '<a href="' + l.href + '" onclick="UI.closeModal()" class="p-4 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 flex flex-col items-center gap-2 text-center hover:ring-2 hover:ring-emerald-300">' +
           '<span class="w-11 h-11 rounded-full flex items-center justify-center" style="background:' + l.warna + '14;color:' + l.warna + '"><span class="material-symbols-outlined">' + l.ikon + '</span></span><span class="text-xs font-semibold">' + UI.esc(l.label) + '</span></a>';
       }).join('') + '</div>');
@@ -322,6 +748,11 @@
         if (t) { e.preventDefault(); t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       });
     });
+
+    /* v1.13.7: efek 3D, karusel testimoni, dan penghitung kunjungan */
+    pasang3D(root, pakai3d);
+    if (tampilTesti && testimoni.length) pasangKarusel(root, testimoni.length, pakai3d);
+    mulaiKunjungan();
 
     var fKontak = document.getElementById('form-kontak-publik');
     if (fKontak) {

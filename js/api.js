@@ -63,7 +63,7 @@
   // cache layar setiap kali dibuka, sehingga semua halaman terasa lambat.
   var AKSI_BACA_TAMBAHAN = /^(berkas\.lihat|kartu\.(setting|data|ids|qr)|akun\.superList|jadwal\.saya|honor\.(setting|rekap|potonganList|kegiatanList|tambahanList)|loket\.siswa|izin\.siswaList|osis\.data|bukuInduk\.(get|list|nilaiKelas)|presensi\.rekapHadir|bayar\.konfirmasi(Data|List)|penilaian\.(data|rekap)|kas\.data|keuangan\.(riwayat|bku|kop)|bayar\.(jenisList|jenisData|list|kartu)|kenaikan\.data|profil\.get|presensi\.(guruInfo|lokasi|aturan)|cbt\.soal|soal\.(opsi|paketList|list)|ekskul\.(data|sesiList|sesiToken|presensiSesi|rekap)|finance\.(\w+List|laporan)|bos\.data|system\.(rolesList|secretsList|auditList|backupJson)|migrasi\.scan|supabase\.analitik|akun\.sandiLihat|system\.log(Info|Arsip))$/;
   // Dibaca langsung tanpa disimpan di cache (data besar / berubah tiap detik)
-  var AKSI_TANPA_CACHE = /^(profil\.get|berkas\.lihat|ekskul\.sesiToken|kartu\.(data|ids|qr)|presensi\.(guruInfo|lokasi|aturan)|system\.backupJson|migrasi\.scan|cbt\.soal|supabase\.analitik|akun\.sandiLihat|system\.log(Info|Arsip))$/;
+  var AKSI_TANPA_CACHE = /^(public\.kunjungan|profil\.get|berkas\.lihat|ekskul\.sesiToken|kartu\.(data|ids|qr)|presensi\.(guruInfo|lokasi|aturan)|system\.backupJson|migrasi\.scan|cbt\.soal|supabase\.analitik|akun\.sandiLihat|system\.log(Info|Arsip))$/;
   function isReadAction(action) {
     return AKSI_BACA_TAMBAHAN.test(action) ||
       /^(app\.boot|dashboard\.|public\.|auth\.config|auth\.me|kwitansi\.|.*\.list|.*\.mine|.*\.pending|.*\.history|.*\.eligible|.*\.summary|.*\.preview|.*\.receipt|.*\.track)/i.test(action);
@@ -613,6 +613,22 @@
         }
         case 'public.contact':
           return ok(null, 'Pesan Anda terkirim ke Tata Usaha (Mode Pratinjau).');
+        case 'public.kunjungan': {
+          // v1.13.7 Mode Pratinjau: data contoh 14 hari + kunjungan sesi ini
+          var kj = db.Kunjungan || (db.Kunjungan = { total: 4821, unik: 2310, h: {} });
+          var seriK = [], hk = new Date();
+          for (var ik = 13; ik >= 0; ik--) {
+            var dk = new Date(hk.getFullYear(), hk.getMonth(), hk.getDate() - ik);
+            var tk = dk.getFullYear() + '-' + String(dk.getMonth() + 1).padStart(2, '0') + '-' + String(dk.getDate()).padStart(2, '0');
+            if (!kj.h[tk]) kj.h[tk] = ik === 0 ? [0, 0] : [40 + ((dk.getDate() * 37) % 90), 22 + ((dk.getDate() * 19) % 50)];
+            seriK.push({ tanggal: tk, kunjungan: kj.h[tk][0], pengunjung: kj.h[tk][1] });
+          }
+          var kini = seriK[13].tanggal;
+          if (p.catat) { kj.h[kini][0]++; kj.total++; if (p.baru) { kj.h[kini][1]++; kj.unik++; } seriK[13].kunjungan = kj.h[kini][0]; seriK[13].pengunjung = kj.h[kini][1]; }
+          saveDb(db);
+          var jmlK = function (n) { return seriK.slice(14 - n).reduce(function (a, x) { return a + x.kunjungan; }, 0); };
+          return ok({ hariIni: seriK[13].kunjungan, pengunjungHariIni: seriK[13].pengunjung, kemarin: seriK[12].kunjungan, mingguIni: jmlK(7), bulanIni: jmlK(14) + 1260, total: kj.total + Number(db.settings.kunjungan_awal || 0), totalPengunjung: kj.unik, sejak: seriK[0].tanggal, seri: seriK });
+        }
         case 'kwitansi.verify': {
           var kw = String(p.kode || '').split('.')[0];
           var pb = db.Pembayaran.filter(function (x) { return x.NoKwitansi === kw; })[0];
@@ -855,6 +871,11 @@
           var pg2 = Object.assign({ PengumumanID: 'PNG-' + Date.now(), TanggalTerbit: today(), Dipublikasikan: 'Ya' }, p.row || p);
           db.Pengumuman.unshift(pg2); saveDb(db); return ok(pg2, 'Pengumuman disimpan.');
         }
+        case 'kunjungan.reset':
+          db.Kunjungan = { total: 0, unik: 0, h: {} }; saveDb(db);
+          return ok(null, 'Penghitung kunjungan dikosongkan (Mode Pratinjau).');
+        case 'cms.fotoTestimoni':
+          return ok({ url: p.fotoBase64 || '' }, 'Foto alumni siap (Mode Pratinjau).');
         case 'cms.saveLanding': {
           Object.assign(db.settings, p.settings || p);
           saveDb(db); return ok(db.settings, 'Pengaturan landing page disimpan.');

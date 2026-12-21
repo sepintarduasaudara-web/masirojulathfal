@@ -247,3 +247,130 @@ html, body {
 #sb-analitik g[data-tip] path { transition: opacity .15s; }
 #sb-analitik svg:hover g[data-tip] path { opacity: .55; }
 #sb-analitik svg:hover g[data-tip].sa-aktif path, #sb-analitik svg g[data-tip]:hover path { opacity: 1; }
+
+/* ==========================================================================
+ * v1.13.7 — LANDING PAGE 3 DIMENSI (tema hijau #0B6B2B + kuning #F2C200)
+ * Aktif bila <div class="lp-3d">. Bisa dimatikan Superadmin (Tampilan 3D = Tidak).
+ * ========================================================================== */
+.lp-3d .lp-scene { perspective: 1400px; perspective-origin: 50% 40%; }
+.lp-3d .lp-stack { position: relative; transform-style: preserve-3d; transform: rotateY(var(--ry, -10deg)) rotateX(var(--rx, 5deg)); transition: transform .6s cubic-bezier(.2,.7,.2,1); will-change: transform; }
+.lp-3d .lp-stack > .lp-foto { transform: translateZ(0); }
+.lp-slab { display: none; }
+.lp-3d .lp-slab { display: block; position: absolute; inset: 0; border-radius: 56px 56px 0 0; pointer-events: none; }
+.lp-3d .lp-slab-1 { background: #F2C200; transform: translate3d(16px, 14px, -50px); }
+.lp-3d .lp-slab-2 { background: #0B6B2B; transform: translate3d(32px, 28px, -100px); box-shadow: 0 40px 60px -20px rgba(11, 61, 28, .45); }
+.dark .lp-3d .lp-slab-2 { background: #14532D; }
+.lp-chip { display: none; }
+.lp-3d .lp-chip { display: flex; position: absolute; align-items: center; gap: .6rem; padding: .55rem .9rem .55rem .55rem; border-radius: 18px; background: #fff; color: #0B3D1C; font-weight: 700; font-size: .78rem; line-height: 1.15;
+  box-shadow: 0 2px 0 #E3EFE7, 0 6px 0 #CFE3D6, 0 20px 30px -12px rgba(11, 61, 28, .45); transform: translateZ(80px); animation: lp-melayang 6s ease-in-out infinite; }
+.dark .lp-3d .lp-chip { background: #17241C; color: #E7F7EC; box-shadow: 0 2px 0 #0F1A13, 0 6px 0 #0A140E, 0 20px 30px -12px rgba(0, 0, 0, .6); }
+.lp-3d .lp-chip small { display: block; font-weight: 600; font-size: .66rem; color: #5B7465; }
+.dark .lp-3d .lp-chip small { color: #9DB8A8; }
+.lp-3d .lp-chip .lp-chip-ikon { width: 34px; height: 34px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: #0B6B2B; color: #fff; box-shadow: inset 0 -3px 0 rgba(0,0,0,.18); }
+.lp-3d .lp-chip-a { left: -18px; bottom: 22%; animation-delay: -1.5s; }
+.lp-3d .lp-chip-b { right: -14px; top: 12%; transform: translateZ(110px); animation-delay: -3s; }
+.lp-3d .lp-chip-b .lp-chip-ikon { background: #F2C200; color: #0B3D1C; }
+@keyframes lp-melayang { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
+
+/* Koin logo berputar 3D (tebal, tepi emas) */
+.lp-koin { display: none; }
+.lp-3d .lp-koin { display: block; position: absolute; width: 92px; height: 92px; left: 50%; top: -46px; margin-left: -46px; transform: translateZ(140px); pointer-events: none; }
+.lp-3d .lp-koin-putar { position: absolute; inset: 0; transform-style: preserve-3d; animation: lp-putar 9s linear infinite; }
+.lp-3d .lp-koin-muka, .lp-3d .lp-koin-tepi { position: absolute; inset: 0; border-radius: 50%; }
+.lp-3d .lp-koin-tepi { background: #C99F00; }
+.lp-3d .lp-koin-muka { background: #fff; border: 5px solid #F2C200; display: flex; align-items: center; justify-content: center; backface-visibility: hidden; box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px rgba(11,107,43,.25); }
+.lp-3d .lp-koin-muka img { width: 64px; height: 64px; object-fit: contain; }
+.lp-3d .lp-koin-belakang { transform: rotateY(180deg) translateZ(4px); background: #0B6B2B; }
+.lp-3d .lp-koin-depan { transform: translateZ(4px); }
+@keyframes lp-putar { from { transform: rotateY(0); } to { transform: rotateY(360deg); } }
+
+/* Kubus 3D dekoratif */
+.lp-kubus { display: none; }
+.lp-3d .lp-kubus { display: block; position: absolute; width: var(--s, 44px); height: var(--s, 44px); transform-style: preserve-3d; animation: lp-kubus-putar 16s linear infinite; pointer-events: none; }
+.lp-3d .lp-kubus span { position: absolute; inset: 0; border-radius: 8px; border: 1px solid rgba(255,255,255,.35); }
+.lp-3d .lp-kubus span:nth-child(1) { transform: translateZ(calc(var(--s, 44px) / 2)); background: #F2C200; }
+.lp-3d .lp-kubus span:nth-child(2) { transform: rotateY(180deg) translateZ(calc(var(--s, 44px) / 2)); background: #D9AD00; }
+.lp-3d .lp-kubus span:nth-child(3) { transform: rotateY(90deg) translateZ(calc(var(--s, 44px) / 2)); background: #11843A; }
+.lp-3d .lp-kubus span:nth-child(4) { transform: rotateY(-90deg) translateZ(calc(var(--s, 44px) / 2)); background: #0B6B2B; }
+.lp-3d .lp-kubus span:nth-child(5) { transform: rotateX(90deg) translateZ(calc(var(--s, 44px) / 2)); background: #FFE066; }
+.lp-3d .lp-kubus span:nth-child(6) { transform: rotateX(-90deg) translateZ(calc(var(--s, 44px) / 2)); background: #095723; }
+@keyframes lp-kubus-putar { from { transform: rotateX(-24deg) rotateY(0); } to { transform: rotateX(-24deg) rotateY(360deg); } }
+
+/* Ubin layanan: tombol timbul 3D */
+.lp-3d .lp-kubus.lp-kubus-lg, .lp-3d .lp-kubus.lp-kubus-md { display: none; }
+@media (min-width: 1024px) { .lp-3d .lp-kubus.lp-kubus-lg { display: block; } }
+@media (min-width: 768px) { .lp-3d .lp-kubus.lp-kubus-md { display: block; } }
+.lp-3d .lp-ubin-wadah { perspective: 900px; }
+.lp-3d .lp-tile { box-shadow: 0 1px 0 #EEF5F0, 0 6px 0 #D3E6D9, 0 16px 24px -10px rgba(11, 61, 28, .45); transform-origin: 50% 100%; }
+.lp-3d .lp-tile:hover, .lp-3d .lp-tile:focus-visible { transform: translateY(-6px) rotateX(12deg); box-shadow: 0 1px 0 #EEF5F0, 0 10px 0 #C6DECE, 0 26px 30px -12px rgba(11, 61, 28, .5); }
+.lp-3d .lp-tile:active { transform: translateY(4px); box-shadow: 0 1px 0 #EEF5F0, 0 2px 0 #D3E6D9, 0 6px 10px -6px rgba(11, 61, 28, .4); }
+.dark .lp-3d .lp-tile { box-shadow: 0 1px 0 #1F3026, 0 6px 0 #0A140E, 0 16px 24px -10px rgba(0, 0, 0, .7); }
+.lp-3d .lp-tile > span:first-child { box-shadow: inset 0 -4px 0 rgba(0, 0, 0, .07), inset 0 3px 0 rgba(255, 255, 255, .6); }
+
+/* Kartu timbul */
+.lp-3d .lp-timbul { box-shadow: 0 2px 0 rgba(11, 107, 43, .05), 0 8px 0 -2px #DCEBE1, 0 26px 40px -22px rgba(11, 61, 28, .45); }
+.dark .lp-3d .lp-timbul { box-shadow: 0 8px 0 -2px #0A140E, 0 26px 40px -22px rgba(0, 0, 0, .7); }
+.lp-3d .lp-angkat { transition: transform .35s cubic-bezier(.2,.7,.2,1), box-shadow .35s; }
+.lp-3d .lp-angkat:hover { transform: perspective(900px) translateZ(18px) rotateX(3deg); }
+
+/* Muncul 3D saat digulir */
+.lp-3d.lp-anim .lp-muncul { opacity: 0; transform: perspective(1200px) rotateX(14deg) translateY(36px); transform-origin: 50% 0; transition: opacity .7s ease, transform .8s cubic-bezier(.2,.7,.2,1); }
+.lp-3d.lp-anim .lp-muncul.lp-in { opacity: 1; transform: none; }
+
+/* Statistik kunjungan */
+.lp-stat3d { background: #fff; border-radius: 20px; padding: 1rem 1.1rem; border: 1px solid #E2ECE5; }
+.dark .lp-stat3d { background: #121D16; border-color: rgba(255,255,255,.08); }
+.lp-3d .lp-stat3d { box-shadow: 0 1px 0 #EEF5F0, 0 7px 0 #D3E6D9, 0 20px 26px -14px rgba(11, 61, 28, .45); transition: transform .3s; }
+.lp-3d .lp-stat3d:hover { transform: translateY(-4px) rotateX(8deg); }
+.dark .lp-3d .lp-stat3d { box-shadow: 0 1px 0 #1F3026, 0 7px 0 #0A140E, 0 20px 26px -14px rgba(0,0,0,.7); }
+.lp-stat3d.lp-utama { background: #0B6B2B; color: #fff; border-color: #0B6B2B; }
+.lp-3d .lp-stat3d.lp-utama { box-shadow: 0 7px 0 #074A1D, 0 20px 26px -14px rgba(11, 61, 28, .6); }
+.lp-batang { fill: #0B6B2B; transition: opacity .15s; }
+.dark .lp-batang { fill: #34D399; }
+.lp-batang.lp-kini { fill: #F2C200; }
+.lp-grafik:hover .lp-batang { opacity: .55; }
+.lp-grafik .lp-batang:hover, .lp-grafik .lp-batang.lp-aktif { opacity: 1; }
+.lp-grafik-sumbu { stroke: #CBD5E1; }
+.dark .lp-grafik-sumbu { stroke: rgba(255,255,255,.15); }
+.lp-grafik-teks { fill: #64748B; font-size: 11px; font-family: "Instrument Sans", sans-serif; }
+.dark .lp-grafik-teks { fill: #94A3B8; }
+
+/* Testimoni alumni: karusel 3D (coverflow) */
+.lp-cf { position: relative; perspective: 1300px; touch-action: pan-y; user-select: none; }
+.lp-cf-jalur { position: relative; transform-style: preserve-3d; }
+.lp-cf-kartu { position: absolute; left: 50%; top: 0; width: min(360px, 80vw); margin-left: calc(min(360px, 80vw) / -2);
+  transition: transform .7s cubic-bezier(.2,.7,.2,1), opacity .5s, filter .5s; cursor: pointer; backface-visibility: hidden; }
+.lp-cf-kartu[data-pusat="1"] { cursor: default; }
+.lp-cf-isi { background: #fff; border-radius: 26px; padding: 1.4rem 1.4rem 1.2rem; border: 1px solid #E2ECE5; box-shadow: 0 2px 0 #EEF5F0, 0 9px 0 #D3E6D9, 0 30px 40px -24px rgba(11, 61, 28, .5); }
+.dark .lp-cf-isi { background: #121D16; border-color: rgba(255,255,255,.08); box-shadow: 0 9px 0 #0A140E, 0 30px 40px -24px rgba(0,0,0,.7); }
+.lp-cf-kartu[data-pusat="1"] .lp-cf-isi { border-color: #F2C200; }
+.lp-cf-titik { width: 9px; height: 9px; border-radius: 99px; background: #CBD5E1; transition: width .3s, background .3s; }
+.lp-cf-titik[aria-current="true"] { width: 26px; background: #0B6B2B; }
+.dark .lp-cf-titik[aria-current="true"] { background: #34D399; }
+
+/* Media sosial */
+.lp-sosmed-ig { background: linear-gradient(135deg, #FEDA75 0%, #FA7E1E 25%, #D62976 55%, #962FBF 78%, #4F5BD5 100%); }
+.lp-sosmed-tt { background: #111; }
+.lp-sosmed-kartu { transition: transform .35s cubic-bezier(.2,.7,.2,1), box-shadow .35s; }
+.lp-3d .lp-sosmed-kartu { box-shadow: 0 8px 0 rgba(0,0,0,.18), 0 26px 36px -18px rgba(0,0,0,.5); }
+.lp-3d .lp-sosmed-kartu:hover { transform: perspective(900px) translateY(-6px) rotateX(10deg); }
+.lp-sosmed-sematan { border-radius: 18px; overflow: hidden; background: #fff; border: 1px solid #E2ECE5; }
+.dark .lp-sosmed-sematan { border-color: rgba(255,255,255,.1); }
+
+@media (max-width: 1023px) {
+  .lp-3d .lp-stack { --ry: -4deg; --rx: 3deg; }
+  .lp-3d .lp-chip-a { left: 6px; }
+  .lp-3d .lp-chip-b { right: 6px; }
+  .lp-3d .lp-koin { width: 72px; height: 72px; top: -36px; margin-left: -36px; }
+  .lp-3d .lp-koin-muka img { width: 48px; height: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-3d .lp-chip, .lp-3d .lp-koin-putar, .lp-3d .lp-kubus { animation: none; }
+  .lp-3d .lp-stack, .lp-cf-kartu { transition: none; }
+  .lp-3d.lp-anim .lp-muncul { opacity: 1; transform: none; transition: none; }
+}
+@media print { .lp-chip, .lp-koin, .lp-kubus, .lp-slab { display: none !important; } }
+.lp-3d .lp-kubus.lp-kubus-lg, .lp-3d .lp-kubus.lp-kubus-md { display: none; }
+@media (min-width: 1024px) { .lp-3d .lp-kubus.lp-kubus-lg { display: block; } }
+@media (min-width: 768px) { .lp-3d .lp-kubus.lp-kubus-md { display: block; } }
+.lp-3d .lp-ubin-wadah { padding-top: 12px; margin-top: -12px; padding-bottom: 16px; }
