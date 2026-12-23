@@ -399,8 +399,15 @@
             '<h3 class="font-bold">' + esc(c.Judul) + '</h3>' +
             '<p class="text-xs text-slate-500">' + esc(c.NamaMapel || '') + ' • ' + esc(c.TanggalMulai || '-') + ' ' + esc(c.JamMulai || '') + ' • ' + (c.DurasiMenit || 90) + ' menit • ' + (c.JumlahSoal || 0) + ' soal</p>' +
             (c.eligibleKartuUjian === false ? '<p class="text-xs font-semibold text-danger">Kartu ujian tertahan: masih ada tagihan jatuh tempo.</p>' : '<p class="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Syarat administrasi terpenuhi.</p>') +
+            tombolUjianSiswa(c, u) +
           '</article>';
         }).join('') + '</div>' : '<p class="py-6 text-center">Belum ada jadwal ujian.</p>';
+        el.querySelectorAll('[data-mulai-cbt]').forEach(function (b) {
+          b.onclick = function () {
+            var c = data.filter(function (x) { return x.UjianID === b.getAttribute('data-mulai-cbt'); })[0];
+            if (c) mulaiUjianSiswa(c, c.statusSaya === 'Mengerjakan', function () { API.swr('cbt.list', {}, function (rows) { data = rows || []; gambar(); }); });
+          };
+        });
         return;
       }
       el.innerHTML = UI.responsiveTable(data, [
@@ -417,6 +424,7 @@
           if (!r.bolehKelola) return '<span class="text-xs text-slate-400">—</span>';
           return '<span class="inline-flex flex-wrap gap-1">' +
             (r.PaketID ? '<button type="button" data-lihat="' + esc(r.UjianID) + '" class="px-2.5 py-1 rounded-full bg-info-bg text-info text-xs font-semibold">Lihat Soal</button>' : '') +
+            '<button type="button" data-hasil="' + esc(r.UjianID) + '" class="px-2.5 py-1 rounded-full bg-mint-surface text-on-mint-surface text-xs font-semibold">Hasil</button>' +
             '<button type="button" data-edit="' + esc(r.UjianID) + '" class="px-2.5 py-1 rounded-full bg-warning-bg text-amber-900 text-xs font-semibold">Edit</button>' +
             '<button type="button" data-hapus="' + esc(r.UjianID) + '" class="px-2.5 py-1 rounded-full bg-danger-bg text-danger text-xs font-semibold">Hapus</button></span>';
         } }
@@ -424,6 +432,7 @@
       var cari = function (id) { return data.filter(function (c) { return c.UjianID === id; })[0]; };
       el.querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { formCbt(cari(b.getAttribute('data-edit'))); }; });
       el.querySelectorAll('[data-lihat]').forEach(function (b) { b.onclick = function () { lihatSoalCbt(b.getAttribute('data-lihat')); }; });
+      el.querySelectorAll('[data-hasil]').forEach(function (b) { b.onclick = function () { hasilCbt(b.getAttribute('data-hasil')); }; });
       el.querySelectorAll('[data-hapus]').forEach(function (b) {
         b.onclick = function () {
           var c = cari(b.getAttribute('data-hapus'));
@@ -503,6 +512,223 @@
             }).join(' &nbsp; ') + '</p></div>';
         }).join('') + '</div>');
     }
+  }
+
+
+  /* ==========================================================================
+   * v1.13.9 — SISWA MENGERJAKAN CBT
+   * ========================================================================== */
+  function jamTeks(iso) { var m = /T(\d{2}:\d{2})/.exec(String(iso || '')); return m ? m[1] : ''; }
+  function tglTeks(iso) { var m = /^(\d{4}-\d{2}-\d{2})/.exec(String(iso || '')); return m ? (global.Exporter && Exporter.tglPanjangId ? Exporter.tglPanjangId(m[1]) : m[1]) : ''; }
+  function tombolUjianSiswa(c, u) {
+    if (u.role !== 'SISWA') return c.statusSaya === 'Selesai' ? '<p class="text-xs font-semibold">Sudah dikerjakan • Nilai ' + esc(c.nilaiSaya) + '</p>' : '';
+    if (c.statusSaya === 'Selesai') return '<div class="mt-2 p-3 rounded-xl bg-mint-surface text-on-mint-surface text-sm font-bold flex items-center gap-2"><span class="material-symbols-outlined">task_alt</span>Selesai dikerjakan • Nilai ' + esc(c.nilaiSaya) + '</div>';
+    if (c.eligibleKartuUjian === false) return '';
+    if (c.statusSaya === 'Mengerjakan') return '<button type="button" data-mulai-cbt="' + esc(c.UjianID) + '" class="mt-2 btn-pill btn-primary text-sm justify-center"><span class="material-symbols-outlined text-base">play_arrow</span>Lanjutkan Ujian</button>';
+    if (c.jendela === 'dibuka') return '<button type="button" data-mulai-cbt="' + esc(c.UjianID) + '" class="mt-2 btn-pill btn-primary text-sm justify-center"><span class="material-symbols-outlined text-base">edit_note</span>Mulai Ujian</button><p class="text-[11px] text-slate-500">Bisa dimulai sampai pukul ' + esc(jamTeks(c.tutupPada)) + ' WIB. Siapkan token dari guru/pengawas.</p>';
+    if (c.jendela === 'belum') return '<p class="mt-2 text-xs font-semibold text-amber-700">Belum dibuka • mulai ' + esc(tglTeks(c.bukaPada)) + ' pukul ' + esc(jamTeks(c.bukaPada)) + ' WIB</p>';
+    if (c.jendela === 'ditutup') return '<p class="mt-2 text-xs font-semibold text-slate-500">Waktu ujian sudah ditutup' + (c.statusSaya === 'Belum' ? ' (tidak dikerjakan)' : '') + '.</p>';
+    if (c.jendela === 'dibatalkan') return '<p class="mt-2 text-xs font-semibold text-danger">Ujian dibatalkan.</p>';
+    return '';
+  }
+
+  var _ujian = null;
+  function mulaiUjianSiswa(c, lanjut, onTutup) {
+    var kirim = async function (token) {
+      var res = await API.call('cbt.mulai', { UjianID: c.UjianID, Token: token || '' });
+      if (!res.success) { UI.toast(res.message, 'error'); if (res.code === 'SELESAI' && onTutup) onTutup(); return false; }
+      UI.closeModal();
+      bukaLayarUjian(res.data, onTutup);
+      return true;
+    };
+    if (lanjut) { kirim(''); return; }
+    UI.openModal('Mulai Ujian — ' + esc(c.Judul),
+      '<form id="form-token-cbt" class="flex flex-col gap-3">' +
+        '<div class="text-sm rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 p-4 flex flex-col gap-1">' +
+          '<p><b>' + esc(c.NamaMapel || '') + '</b> • ' + (c.JumlahSoal || 0) + ' soal • ' + (c.DurasiMenit || 90) + ' menit</p>' +
+          '<p class="text-xs text-slate-500">Waktu berjalan sejak Anda menekan <b>Mulai</b>. Jawaban tersimpan otomatis; bila waktu habis, ujian selesai sendiri.</p></div>' +
+        '<label class="text-xs font-semibold flex flex-col gap-1">Token Ujian<input name="Token" required autocomplete="off" autocapitalize="characters" maxlength="12" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-lg font-mono tracking-[.3em] uppercase text-center" placeholder="••••••"></label>' +
+        '<div class="flex justify-end gap-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-primary text-xs">Mulai Ujian</button></div>' +
+      '</form>');
+    var f = document.getElementById('form-token-cbt');
+    f.Token.focus();
+    f.onsubmit = function (e) { e.preventDefault(); var b = f.querySelector('button[type="submit"]'); UI.withBusy(b, function () { return kirim(f.Token.value.trim()); }); };
+  }
+
+  function bukaLayarUjian(d, onTutup) {
+    var lama = document.getElementById('layar-ujian'); if (lama) lama.remove();
+    var kunciLokal = 'sirfal_cbt_' + d.ujian.UjianID;
+    var jaw = Object.assign({}, d.jawaban || {});
+    try { var cad = JSON.parse(localStorage.getItem(kunciLokal) || '{}'); Object.keys(cad.jaw || {}).forEach(function (k) { if (!jaw[k]) jaw[k] = cad.jaw[k]; }); } catch (e) {}
+    var ragu = {}; try { ragu = JSON.parse(localStorage.getItem(kunciLokal + '_ragu') || '{}'); } catch (e) {}
+    var selisih = new Date(d.sekarang).getTime() - Date.now();   // jam server − jam HP
+    var batas = new Date(d.batasWaktu).getTime();
+    var idx = 0, kotor = {}, kosongkan = {}, timerSimpan = null, selesai = false, pelanggaran = d.pelanggaran || 0;
+    var soal = d.soal;
+    var el = document.createElement('div');
+    el.id = 'layar-ujian';
+    el.className = 'fixed inset-0 z-[90] bg-[#F4FAF7] dark:bg-dark-bg flex flex-col';
+    // gaya langsung agar layar ujian selalu menutup penuh halaman (tidak tergantung kelas Tailwind)
+    el.style.cssText = 'position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;background:' + (document.documentElement.classList.contains('dark') ? '#0B120E' : '#F4FAF7');
+    el.innerHTML =
+      '<header class="bg-light-primary text-white px-4 py-3 flex items-center gap-3 shadow">' +
+        '<div class="flex-1 min-w-0"><p class="text-[11px] opacity-80 truncate">' + esc(d.ujian.KategoriNama || '') + ' • ' + esc(d.ujian.NamaMapel || '') + '</p><p class="font-bold truncate">' + esc(d.ujian.Judul) + '</p></div>' +
+        '<div class="text-right"><p class="text-[10px] opacity-80">Sisa waktu</p><p id="uj-waktu" class="font-mono font-extrabold text-xl tabular-nums">--:--</p></div>' +
+      '</header>' +
+      '<div class="px-4 pt-2"><div class="h-1.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden"><div id="uj-progres" class="h-full bg-emerald-500 transition-all"></div></div>' +
+        '<p id="uj-status" class="text-[11px] text-slate-500 mt-1"></p></div>' +
+      '<div class="flex-1 overflow-y-auto"><div class="max-w-3xl mx-auto w-full p-4 flex flex-col gap-4">' +
+        '<div id="uj-soal" class="sirfal-card p-5"></div>' +
+        '<div class="flex items-center justify-between gap-2">' +
+          '<button type="button" id="uj-prev" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">chevron_left</span>Sebelumnya</button>' +
+          '<label class="flex items-center gap-1.5 text-xs font-semibold text-amber-700 cursor-pointer select-none"><input type="checkbox" id="uj-ragu" class="rounded text-amber-500"> Ragu-ragu</label>' +
+          '<button type="button" id="uj-next" class="btn-pill btn-primary text-xs">Berikutnya<span class="material-symbols-outlined text-base">chevron_right</span></button>' +
+        '</div>' +
+        '<div class="sirfal-card p-4"><p class="text-xs font-semibold mb-2">Nomor Soal <span class="font-normal text-slate-500">(hijau = dijawab, kuning = ragu-ragu)</span></p><div id="uj-nav" class="grid grid-cols-6 sm:grid-cols-10 gap-1.5"></div></div>' +
+        '<button type="button" id="uj-selesai" class="btn-pill bg-danger text-white text-sm justify-center py-3"><span class="material-symbols-outlined text-base">flag</span>Selesai & Kumpulkan</button>' +
+      '</div></div>';
+    document.body.appendChild(el);
+    document.body.style.overflow = 'hidden';
+
+    var cadangan = function () { try { localStorage.setItem(kunciLokal, JSON.stringify({ jaw: jaw })); localStorage.setItem(kunciLokal + '_ragu', JSON.stringify(ragu)); } catch (e) {} };
+    var statusEl = el.querySelector('#uj-status');
+    var setStatus = function (t, warna) { statusEl.textContent = t; statusEl.className = 'text-[11px] mt-1 ' + (warna || 'text-slate-500'); };
+    async function simpan() {
+      timerSimpan = null;
+      var ids = Object.keys(kotor), kos = Object.keys(kosongkan);
+      if (!ids.length && !kos.length) return;
+      var kirim = {}; ids.forEach(function (k) { kirim[k] = jaw[k]; });
+      kotor = {}; kosongkan = {};
+      setStatus('Menyimpan jawaban…');
+      var res = await API.call('cbt.jawab', { UjianID: d.ujian.UjianID, jawaban: kirim, kosongkan: kos, pelanggaran: pelanggaran });
+      if (res.success) setStatus('Semua jawaban tersimpan ✓ (' + res.data.tersimpan + '/' + soal.length + ')', 'text-emerald-700');
+      else if (res.code === 'WAKTU_HABIS' || res.code === 'SELESAI') { tutup(res.message); }
+      else { ids.forEach(function (k) { kotor[k] = 1; }); kos.forEach(function (k) { kosongkan[k] = 1; }); setStatus('Belum tersimpan (koneksi?). Dicoba lagi otomatis…', 'text-danger'); jadwalSimpan(4000); }
+    }
+    function jadwalSimpan(ms) { if (timerSimpan) clearTimeout(timerSimpan); timerSimpan = setTimeout(simpan, ms || 1200); }
+
+    function gambar() {
+      var q = soal[idx];
+      var box = el.querySelector('#uj-soal');
+      box.innerHTML = '<p class="text-xs font-bold text-light-primary mb-2">Soal ' + q.No + ' dari ' + soal.length + '</p>' +
+        '<p class="text-[15px] leading-relaxed whitespace-pre-line mb-4">' + esc(q.Pertanyaan) + '</p>' +
+        '<div class="flex flex-col gap-2">' + Object.keys(q.Opsi).map(function (k) {
+          var aktif = jaw[q.SoalID] === k;
+          return '<button type="button" data-opsi="' + k + '" class="text-left flex items-start gap-3 p-3 rounded-2xl border-2 transition ' + (aktif ? 'border-light-primary bg-mint-surface' : 'border-slate-200 dark:border-white/10 hover:border-light-primary/50') + '">' +
+            '<span class="w-8 h-8 shrink-0 rounded-full flex items-center justify-center font-bold text-sm ' + (aktif ? 'bg-light-primary text-white' : 'bg-slate-100 dark:bg-white/10') + '">' + k + '</span>' +
+            '<span class="text-sm pt-1.5">' + esc(q.Opsi[k]) + '</span></button>';
+        }).join('') + '</div>';
+      box.querySelectorAll('[data-opsi]').forEach(function (b) {
+        b.onclick = function () {
+          var k = b.getAttribute('data-opsi');
+          if (jaw[q.SoalID] === k) { delete jaw[q.SoalID]; kosongkan[q.SoalID] = 1; delete kotor[q.SoalID]; }
+          else { jaw[q.SoalID] = k; kotor[q.SoalID] = 1; delete kosongkan[q.SoalID]; }
+          cadangan(); gambar(); jadwalSimpan();
+        };
+      });
+      el.querySelector('#uj-ragu').checked = !!ragu[q.SoalID];
+      el.querySelector('#uj-prev').disabled = idx === 0;
+      el.querySelector('#uj-prev').style.opacity = idx === 0 ? '.4' : '';
+      el.querySelector('#uj-next').style.visibility = idx === soal.length - 1 ? 'hidden' : '';
+      var n = Object.keys(jaw).filter(function (k) { return soal.some(function (s2) { return s2.SoalID === k; }); }).length;
+      el.querySelector('#uj-progres').style.width = Math.round(n / soal.length * 100) + '%';
+      el.querySelector('#uj-nav').innerHTML = soal.map(function (s2, i) {
+        var w = ragu[s2.SoalID] ? 'bg-amber-400 text-white border-amber-400' : jaw[s2.SoalID] ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-300 dark:border-white/15';
+        return '<button type="button" data-ke="' + i + '" class="h-9 rounded-lg border text-xs font-bold ' + w + (i === idx ? ' ring-2 ring-offset-1 ring-light-primary' : '') + '">' + (i + 1) + '</button>';
+      }).join('');
+      el.querySelectorAll('#uj-nav [data-ke]').forEach(function (b) { b.onclick = function () { idx = Number(b.getAttribute('data-ke')); gambar(); }; });
+    }
+    el.querySelector('#uj-prev').onclick = function () { if (idx > 0) { idx--; gambar(); } };
+    el.querySelector('#uj-next').onclick = function () { if (idx < soal.length - 1) { idx++; gambar(); } };
+    el.querySelector('#uj-ragu').onchange = function () { var id = soal[idx].SoalID; if (this.checked) ragu[id] = 1; else delete ragu[id]; cadangan(); gambar(); };
+
+    async function kumpulkan(otomatis) {
+      if (selesai) return;
+      selesai = true;
+      if (timerSimpan) clearTimeout(timerSimpan);
+      setStatus('Mengumpulkan jawaban…');
+      var kirimSemua = {}; Object.keys(jaw).forEach(function (k) { kirimSemua[k] = jaw[k]; });
+      var res = await API.call('cbt.selesai', { UjianID: d.ujian.UjianID, jawaban: kirimSemua, pelanggaran: pelanggaran });
+      if (!res.success) { selesai = false; UI.toast(res.message + ' Coba lagi.', 'error'); setStatus('Gagal mengumpulkan. Periksa koneksi lalu tekan Selesai lagi.', 'text-danger'); return; }
+      try { localStorage.removeItem(kunciLokal); localStorage.removeItem(kunciLokal + '_ragu'); } catch (e) {}
+      tutup((otomatis ? 'Waktu habis. ' : '') + 'Ujian selesai! Benar ' + res.data.Benar + ' dari ' + soal.length + ' soal • Nilai ' + res.data.Nilai + '.');
+    }
+    function tutup(pesan) {
+      selesai = true;
+      clearInterval(jam);
+      document.removeEventListener('visibilitychange', cekKeluar);
+      el.innerHTML = '<div class="flex-1 flex items-center justify-center p-6"><div class="sirfal-card p-8 max-w-md text-center flex flex-col items-center gap-3">' +
+        '<span class="material-symbols-outlined text-6xl text-emerald-600">task_alt</span><h2 class="font-title font-bold text-lg">' + esc(d.ujian.Judul) + '</h2><p class="text-sm">' + esc(pesan || 'Ujian selesai.') + '</p>' +
+        '<button type="button" id="uj-tutup" class="btn-pill btn-primary text-xs mt-2">Kembali</button></div></div>';
+      el.querySelector('#uj-tutup').onclick = function () { el.remove(); document.body.style.overflow = ''; if (onTutup) onTutup(); };
+    }
+    el.querySelector('#uj-selesai').onclick = function () {
+      var belum = soal.filter(function (s2) { return !jaw[s2.SoalID]; }).length, rg = Object.keys(ragu).length;
+      if (!confirm('Kumpulkan jawaban sekarang?' + (belum ? '\n• ' + belum + ' soal belum dijawab.' : '') + (rg ? '\n• ' + rg + ' soal ditandai ragu-ragu.' : '') + '\nSetelah dikumpulkan, jawaban tidak bisa diubah.')) return;
+      kumpulkan(false);
+    };
+    var waktuEl = el.querySelector('#uj-waktu');
+    var jam = setInterval(function () {
+      if (!document.body.contains(el)) { clearInterval(jam); return; }
+      var sisa = Math.max(0, Math.round((batas - (Date.now() + selisih)) / 1000));
+      var mm = Math.floor(sisa / 60), dd = sisa % 60;
+      waktuEl.textContent = (mm >= 60 ? Math.floor(mm / 60) + ':' + ('0' + (mm % 60)).slice(-2) : ('0' + mm).slice(-2)) + ':' + ('0' + dd).slice(-2);
+      waktuEl.parentNode.className = 'text-right' + (sisa <= 300 ? ' text-amber-200 animate-pulse' : '');
+      if (sisa <= 0 && !selesai) kumpulkan(true);
+    }, 1000);
+    function cekKeluar() { if (document.hidden && !selesai) { pelanggaran++; jadwalSimpan(500); UI.toast('Peringatan: Anda meninggalkan halaman ujian (' + pelanggaran + 'x). Tercatat untuk guru.', 'warning'); } }
+    document.addEventListener('visibilitychange', cekKeluar);
+    _ujian = el;
+    gambar();
+    if (Object.keys(jaw).some(function (k) { return !(d.jawaban || {})[k]; })) { Object.keys(jaw).forEach(function (k) { if (!(d.jawaban || {})[k]) kotor[k] = 1; }); jadwalSimpan(300); }
+    setStatus(Object.keys(jaw).length ? 'Melanjutkan: ' + Object.keys(jaw).length + ' jawaban sebelumnya dimuat.' : 'Pilih jawaban — tersimpan otomatis.');
+  }
+
+  /* ---------- Guru: hasil ujian ---------- */
+  async function hasilCbt(id) {
+    UI.openModal('Hasil Ujian', '<p class="text-sm text-slate-500 py-6 text-center">Memuat hasil…</p>');
+    var res = await API.call('cbt.hasil', { UjianID: id });
+    if (!res.success) { UI.closeModal(); UI.toast(res.message, 'error'); return; }
+    var d = res.data, uj = d.ujian;
+    var selesaiN = d.siswa.filter(function (x) { return x.Status === 'Selesai'; }), rata = selesaiN.length ? Math.round(selesaiN.reduce(function (a, x) { return a + Number(x.Nilai); }, 0) / selesaiN.length * 10) / 10 : '-';
+    var label = { dibuka: 'Sedang dibuka', belum: 'Belum dibuka', ditutup: 'Sudah ditutup', dibatalkan: 'Dibatalkan' }[uj.jendela] || uj.jendela;
+    UI.closeModal();
+    UI.openModal('Hasil — ' + esc(uj.Judul),
+      '<div class="flex flex-col gap-3">' +
+        '<div class="flex flex-wrap gap-2 text-xs">' +
+          '<span class="px-3 py-1 rounded-full bg-light-surface-low dark:bg-dark-surface-2">' + esc(uj.NamaKelas) + ' • ' + esc(uj.NamaMapel) + ' • ' + uj.JumlahSoal + ' soal</span>' +
+          '<span class="px-3 py-1 rounded-full bg-info-bg text-info font-semibold">' + esc(label) + ' (' + esc(jamTeks(uj.buka)) + '–' + esc(jamTeks(uj.tutup)) + ')</span>' +
+          '<span class="px-3 py-1 rounded-full bg-warning-bg text-amber-900 font-mono font-bold">Token: ' + esc(uj.TokenUjian) + '</span>' +
+          '<span class="px-3 py-1 rounded-full bg-mint-surface text-on-mint-surface font-semibold">' + selesaiN.length + '/' + d.siswa.length + ' selesai • rata-rata ' + rata + '</span>' +
+        '</div>' +
+        '<p class="text-[11px] text-slate-500">Nilai otomatis masuk ke <b>' + ({ NilaiTugas: 'Nilai Harian', NilaiUTS: 'Nilai UTS', NilaiUAS: 'Nilai UAS' }[uj.KolomNilai] || uj.KolomNilai) + '</b> di Nilai &amp; Raport. "Keluar" = berapa kali siswa meninggalkan halaman ujian.</p>' +
+        '<div class="max-h-[55vh] overflow-y-auto" id="cbt-hasil-tbl"></div>' +
+        '<div class="flex justify-end gap-2"><button type="button" id="cbt-hasil-xls" class="btn-pill btn-mint text-xs"><span class="material-symbols-outlined text-base">table_view</span>Excel</button><button type="button" id="cbt-hasil-muat" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">refresh</span>Muat ulang</button></div>' +
+      '</div>');
+    document.getElementById('cbt-hasil-tbl').innerHTML = UI.responsiveTable(d.siswa, [
+      { key: 'no', label: 'No', mono: true },
+      { key: 'NamaSiswa', label: 'Nama', bold: true },
+      { key: 'Status', label: 'Status', render: function (x) { return UI.statusBadge(x.Status === 'Belum' ? 'Belum Mengerjakan' : x.Status); } },
+      { key: 'Terjawab', label: 'Terjawab', mono: true, render: function (x) { return x.Status === 'Belum' ? '-' : x.Terjawab + '/' + uj.JumlahSoal; } },
+      { key: 'Benar', label: 'Benar', mono: true },
+      { key: 'Nilai', label: 'Nilai', render: function (x) { return x.Nilai === '' ? '-' : '<b>' + x.Nilai + '</b>'; } },
+      { key: 'Pelanggaran', label: 'Keluar', mono: true, render: function (x) { return x.Pelanggaran ? '<span class="text-danger font-bold">' + x.Pelanggaran + 'x</span>' : '0'; } },
+      { key: '_r', label: 'Aksi', render: function (x) { return x.HasilCBTID ? '<button type="button" data-reset-cbt="' + esc(x.HasilCBTID) + '" class="px-2.5 py-1 rounded-full bg-warning-bg text-amber-900 text-xs font-semibold">Ulang</button>' : ''; } }
+    ], { limit: 300 });
+    document.querySelectorAll('[data-reset-cbt]').forEach(function (b) {
+      b.onclick = async function () {
+        if (!confirm('Izinkan siswa ini mengerjakan ulang? Jawaban sebelumnya dihapus (nilai yang sudah masuk tetap sampai ia selesai lagi).')) return;
+        var r = await API.call('cbt.reset', { HasilCBTID: b.getAttribute('data-reset-cbt') });
+        UI.toast(r.message, r.success ? 'success' : 'error');
+        if (r.success) hasilCbt(id);
+      };
+    });
+    document.getElementById('cbt-hasil-muat').onclick = function () { hasilCbt(id); };
+    document.getElementById('cbt-hasil-xls').onclick = function () {
+      Exporter.exportExcel('hasil-cbt-' + String(uj.Judul).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40), 'Hasil CBT',
+        d.siswa.map(function (x) { return { No: x.no, Nama: x.NamaSiswa, NIS: x.NIS, Status: x.Status, Terjawab: x.Terjawab, Benar: x.Benar, Nilai: x.Nilai, Keluar: x.Pelanggaran, Mulai: x.Mulai, Selesai: x.Selesai }; }),
+        ['No', 'Nama', 'NIS', 'Status', 'Terjawab', 'Benar', 'Nilai', 'Keluar', 'Mulai', 'Selesai'].map(function (k) { return { key: k, label: k }; }));
+    };
   }
 
   global.BankSoalView = { renderBankSoal: renderBankSoal, renderCbt: renderCbt };
