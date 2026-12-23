@@ -325,7 +325,7 @@
         var kol = kolomRekap();
         var perKelas = {}; list.forEach(function (x) { (perKelas[x.NamaKelas || '-'] = perKelas[x.NamaKelas || '-'] || []).push(x); });
         isi.innerHTML = '<p class="text-[11px] text-slate-500 mb-2">' + Object.keys(KODE_ST).map(function (s) { var w = warnaSt(s); return '<span class="inline-flex items-center gap-1 mr-3"><b class="inline-flex w-5 h-5 rounded items-center justify-center text-[10px]" style="background:' + w[0] + ';color:' + w[1] + '">' + KODE_ST[s] + '</b>' + s + '</span>'; }).join('') + '</p>' +
-          Object.keys(perKelas).sort(function (a, b) { return a.localeCompare(b, 'id', { numeric: true }); }).map(function (nk) {
+          Object.keys(perKelas).sort(UI.bandingKelas).map(function (nk) {
             var rows = perKelas[nk];
             return '<section class="sirfal-card p-0 overflow-hidden mb-4"><div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-light-surface-low dark:bg-white/5"><h3 class="font-title font-bold">Kelas ' + esc(nk) + '</h3><span class="text-xs text-slate-500">' + rows.length + ' siswa • tunggakan ' + rp(rows.reduce(function (a, x) { return a + x.total.Sisa; }, 0)) + '</span></div>' +
               '<div class="overflow-x-auto"><table class="w-full text-xs" style="min-width:' + (360 + kol.length * 58) + 'px"><thead class="text-slate-500"><tr><th class="px-2 py-2 text-left sticky left-0 bg-white dark:bg-dark-surface">Nama</th>' + kol.map(function (c) { return '<th class="px-1 py-2 text-center whitespace-nowrap">' + esc(c.label) + '</th>'; }).join('') + '<th class="px-2 text-right">Sisa</th><th class="px-2">Status</th><th class="px-2">WA</th></tr></thead><tbody>' +
@@ -401,7 +401,7 @@
   async function pdfRekapKelas(list, data, kol, cariItem) {
     var kop = await Exporter.ambilKop(), doc = null, perKelas = {};
     list.forEach(function (x) { (perKelas[x.KelasID || x.NamaKelas] = perKelas[x.KelasID || x.NamaKelas] || []).push(x); });
-    var urut = Object.keys(perKelas).sort(function (a, b) { return String(perKelas[a][0].NamaKelas).localeCompare(String(perKelas[b][0].NamaKelas), 'id', { numeric: true }); });
+    var urut = Object.keys(perKelas).sort(function (a, b) { return UI.bandingKelas(perKelas[a][0].NamaKelas, perKelas[b][0].NamaKelas); });
     for (var g = 0; g < urut.length; g++) {
       var rows = perKelas[urut[g]], nk = rows[0].NamaKelas;
       var kolom = [{ key: 'no', label: 'No', w: 8, align: 'center' }, { key: 'nama', label: 'Nama Siswa', w: 42 }].concat(kol.map(function (c, ci) { return { key: 'k' + ci, label: c.label, align: 'center' }; })).concat([{ key: 'sisa', label: 'Sisa', w: 22, align: 'right' }, { key: 'st', label: 'Status', w: 20, align: 'center' }]);

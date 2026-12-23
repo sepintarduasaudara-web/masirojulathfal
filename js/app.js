@@ -183,8 +183,28 @@
     openModal(judul || d.nama, html + '<a download="' + esc(d.nama) + '" href="' + url + '" class="btn-pill btn-outline text-xs mt-3 inline-flex">Unduh</a>');
   }
 
+  /** v1.13.10: urutan kelas seragam — tingkat (VII–XII / 7–12) lalu nama rombel alami. Terima objek kelas atau nama. */
+  var ROMAWI_K = { VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12, I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6 };
+  function tingkatK(k) {
+    var t = String((k && k.Tingkat) || '').trim().toUpperCase();
+    if (/^\d+$/.test(t)) return Number(t);
+    if (ROMAWI_K[t]) return ROMAWI_K[t];
+    var n = String((k && k.NamaKelas) || '').trim().replace(/^kelas\s*/i, ''), m = /^([IVX]+)\b/i.exec(n);
+    if (m && ROMAWI_K[m[1].toUpperCase()]) return ROMAWI_K[m[1].toUpperCase()];
+    m = /^(\d{1,2})/.exec(n);
+    return m ? Number(m[1]) : 99;
+  }
+  function akhiranK(k) { return String((k && k.NamaKelas) || '').trim().replace(/^kelas\s*/i, '').replace(/^([IVX]+|\d{1,2})\s*[-.\s]?\s*/i, '').toUpperCase(); }
+  function bandingKelas(a, b) {
+    var ka = (a && typeof a === 'object') ? a : { NamaKelas: a }, kb = (b && typeof b === 'object') ? b : { NamaKelas: b };
+    var d = tingkatK(ka) - tingkatK(kb);
+    if (d) return d;
+    return akhiranK(ka).localeCompare(akhiranK(kb), 'id', { numeric: true, sensitivity: 'base' }) || String(ka.NamaKelas || '').localeCompare(String(kb.NamaKelas || ''), 'id', { numeric: true });
+  }
+
   global.UI = {
     esc: esc,
+    bandingKelas: bandingKelas,
     toast: toast,
     openModal: openModal,
     closeModal: closeModal,
@@ -559,7 +579,7 @@
     if (global.requestIdleCallback) requestIdleCallback(jalan, { timeout: 3000 }); else setTimeout(jalan, 300);
   }
   /* ---------- v1.13.1 Pengaman tampilan: tidak pernah blank ---------- */
-  var VERSI_TAMPILAN = '1.13.9';
+  var VERSI_TAMPILAN = '1.13.10';
   function tampilGagal(main, pesan, saran, groupId, subId) {
     if (!main) return;
     main.innerHTML = '<div class="max-w-xl mx-auto my-10 sirfal-card p-6 flex flex-col gap-4 view-enter" data-galat-muat role="alert">' +

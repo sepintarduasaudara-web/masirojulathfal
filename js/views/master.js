@@ -1232,7 +1232,7 @@
   function opsiTujuan(d, pilih, kecuali) {
     return '<option value=""' + (!pilih ? ' selected' : '') + '>— Tidak diproses —</option>' +
       '<option value="LULUS"' + (pilih === 'LULUS' ? ' selected' : '') + '>🎓 Lulus</option>' +
-      '<optgroup label="Naik / pindah ke kelas">' + d.kelas.slice().sort(function (a, b) { return a.Tingkat - b.Tingkat || String(a.NamaKelas).localeCompare(String(b.NamaKelas), 'id', { numeric: true }); })
+      '<optgroup label="Naik / pindah ke kelas">' + d.kelas.slice().sort(UI.bandingKelas)
         .map(function (k) { return '<option value="' + UI.esc(k.KelasID) + '"' + (pilih === k.KelasID ? ' selected' : '') + '>' + (k.KelasID === kecuali ? 'Tinggal di ' : 'Naik ke ') + UI.esc(k.NamaKelas) + '</option>'; }).join('') + '</optgroup>';
   }
   function itemKenaikan(d) {
