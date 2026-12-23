@@ -58,6 +58,8 @@
         { id: 'cbt', label: 'CBT & Ujian Online', icon: 'quiz', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA'] },
         { id: 'nilai', label: 'Nilai & Raport', icon: 'grade', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA', 'ORTU'] },
         { id: 'bank_soal', label: 'Bank Soal', icon: 'library_books', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU'] },
+        // v1.13.8: Koreksi Lembar Jawaban Komputer otomatis (scan)
+        { id: 'ljk', label: 'Koreksi LJK', icon: 'document_scanner', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU'] },
         // v1.11: Perpustakaan diganti Sumber Materi Pembelajaran (link PDF/Word/Excel/YouTube), tampil di semua akun
         { id: 'materi', label: 'Sumber Materi Pembelajaran', icon: 'video_library', roles: '*' }
       ]
@@ -79,8 +81,8 @@
     {
       id: 'kesiswaan', label: 'Kesiswaan', icon: 'fact_check', roles: GURU.concat(['SISWA', 'ORTU']),
       submenus: [
-        // v1.8: Presensi Siswa hanya untuk akun Guru Piket & Waka Kesiswaan
-        { id: 'presensi_siswa', label: 'Presensi Siswa', icon: 'qr_code_scanner', roles: ['GURU_PIKET', 'WAKA_KESISWAAN'] },
+        // v1.13.8: Presensi Siswa juga untuk Kepala Madrasah, Waka Kurikulum, Wali Kelas & Pembina OSIS
+        { id: 'presensi_siswa', label: 'Presensi Siswa', icon: 'qr_code_scanner', roles: ['GURU_PIKET', 'WAKA_KESISWAAN', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'PEMBINA_OSIS'] },
         // v1.10: pengajuan izin/sakit hanya di akun siswa; approval di akun guru
         { id: 'izin_ajukan', label: 'Pengajuan Izin & Sakit', icon: 'sick', roles: ['SISWA'] },
         { id: 'izin_approval', label: 'Approval Izin & Sakit', icon: 'fact_check', roles: ['KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WALI_KELAS', 'GURU_PIKET', 'GURU'] },

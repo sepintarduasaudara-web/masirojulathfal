@@ -34,6 +34,7 @@
     else if (active === 'cbt') BankSoalView.renderCbt(body);
     else if (active === 'nilai') renderNilai(body);
     else if (active === 'bank_soal') BankSoalView.renderBankSoal(body);
+    else if (active === 'ljk') KoreksiView.render(body);
     else MateriView.render(body);
   }
 
@@ -291,10 +292,13 @@
       '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
         '<div class="lg:col-span-4 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Isi Jurnal Mengajar</h3>' +
           '<form id="form-jurnal-save" class="flex flex-col gap-3">' +
-            '<input required name="NamaKelas" placeholder="Kelas (mis. VIII-A)" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<input required name="NamaMapel" placeholder="Mata Pelajaran" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+            // v1.13.8: kelas & mapel dari submenu Kelas / Mata Pelajaran; kehadiran dari Rekap Kehadiran Harian
+            '<label class="text-xs font-semibold flex flex-col gap-1">Tanggal Mengajar<input required type="date" name="Tanggal" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></label>' +
+            '<label class="text-xs font-semibold flex flex-col gap-1">Kelas<select required name="KelasID" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option value="">Memuat kelas…</option></select></label>' +
+            '<label class="text-xs font-semibold flex flex-col gap-1">Mata Pelajaran<select required name="MapelID" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option value="">Memuat mata pelajaran…</option></select></label>' +
             '<textarea required name="Materi" rows="3" placeholder="Materi pokok & capaian..." class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></textarea>' +
-            '<input type="number" name="JumlahHadir" value="35" placeholder="Jumlah Siswa Hadir" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+            '<div id="jrn-hadir" class="rounded-xl bg-light-surface-low dark:bg-dark-surface-2 p-3 text-xs text-slate-500">Pilih kelas & tanggal untuk mengambil kehadiran dari Rekap Kehadiran Harian.</div>' +
+            '<textarea name="Catatan" rows="2" placeholder="Catatan (opsional). Kosongkan → otomatis berisi rincian sakit/izin/alfa." class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></textarea>' +
             '<button type="submit" class="btn-pill btn-primary text-xs">Simpan Jurnal</button>' +
           '</form></div>' +
         '<div class="lg:col-span-8 sirfal-card p-5 flex flex-col gap-3">' +
@@ -308,12 +312,56 @@
           '</div><div id="jurnal-tbl">Memuat...</div></div>' +
       '</div>';
 
-    document.getElementById('form-jurnal-save').onsubmit = async function (e) {
+    var fJ = document.getElementById('form-jurnal-save');
+    var tglIso = function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+    fJ.Tanggal.value = tglIso(new Date()); fJ.Tanggal.max = tglIso(new Date());
+    var refJ = null, nomorHadir = 0;
+    function muatHadirJ() {
+      var el = document.getElementById('jrn-hadir'), k = fJ.KelasID.value, t = fJ.Tanggal.value;
+      if (!el) return;
+      if (!k) { el.innerHTML = 'Pilih kelas & tanggal untuk mengambil kehadiran dari Rekap Kehadiran Harian.'; return; }
+      var ke = ++nomorHadir;
+      el.innerHTML = 'Mengambil rekap kehadiran harian…';
+      API.call('jurnal.kehadiran', { KelasID: k, Tanggal: t }).then(function (r) {
+        if (ke !== nomorHadir || !document.getElementById('jrn-hadir')) return;
+        if (!r.success) { el.innerHTML = '<span class="text-danger">' + UI.esc(r.message) + '</span>'; return; }
+        var d = r.data;
+        el.innerHTML = '<div class="grid grid-cols-2 gap-2 text-center">' +
+            '<div class="rounded-lg bg-white dark:bg-dark-surface p-2"><p class="text-[11px] text-slate-500">Hadir</p><p class="font-headline font-extrabold text-xl text-emerald-700 dark:text-emerald-300">' + d.hadir + '</p></div>' +
+            '<div class="rounded-lg bg-white dark:bg-dark-surface p-2"><p class="text-[11px] text-slate-500">Tidak Hadir</p><p class="font-headline font-extrabold text-xl text-danger">' + d.tidakHadir + '</p></div>' +
+          '</div>' +
+          '<p class="mt-2">Sakit ' + d.sakit + ' • Izin ' + d.izin + ' • Alfa ' + d.alfa + ' • dari ' + d.jumlahSiswa + ' siswa' + (d.belumTercatat ? ' • <b class="text-amber-600">' + d.belumTercatat + ' belum tercatat</b>' : '') + '</p>' +
+          '<p class="mt-1 text-[11px]">Sumber: Rekapitulasi Kehadiran Harian (otomatis, tidak bisa diketik manual).</p>';
+      });
+    }
+    API.call('jurnal.referensi', {}).then(function (r) {
+      if (!r.success || !document.getElementById('form-jurnal-save')) return;
+      refJ = r.data;
+      var jdwHari = (refJ.jadwal || []).filter(function (j) { return j.Hari === refJ.hariIni; });
+      var kelasSaya = {}, mapelSaya = {};
+      (refJ.jadwal || []).forEach(function (j) { kelasSaya[j.KelasID] = 1; mapelSaya[j.MapelID] = 1; });
+      var opsiGrup = function (list, idKey, namaKey, saya, labelSaya) {
+        var a = list.filter(function (x) { return saya[x[idKey]]; }), b = list.filter(function (x) { return !saya[x[idKey]]; });
+        var o = function (x) { return '<option value="' + UI.esc(x[idKey]) + '">' + UI.esc(x[namaKey]) + '</option>'; };
+        return '<option value="">— Pilih —</option>' + (a.length ? '<optgroup label="' + labelSaya + '">' + a.map(o).join('') + '</optgroup><optgroup label="Semua">' + b.map(o).join('') + '</optgroup>' : b.map(o).join(''));
+      };
+      fJ.KelasID.innerHTML = opsiGrup(refJ.kelas || [], 'KelasID', 'NamaKelas', kelasSaya, 'Kelas yang Anda ajar');
+      fJ.MapelID.innerHTML = opsiGrup(refJ.mapel || [], 'MapelID', 'NamaMapel', mapelSaya, 'Mapel yang Anda ampu');
+      if (jdwHari.length) { fJ.KelasID.value = jdwHari[0].KelasID; fJ.MapelID.value = jdwHari[0].MapelID; muatHadirJ(); }
+    });
+    fJ.KelasID.onchange = function () {
+      // mapel otomatis mengikuti jadwal guru untuk kelas tersebut (bila ada)
+      var cocok = refJ && (refJ.jadwal || []).filter(function (j) { return j.KelasID === fJ.KelasID.value; });
+      if (cocok && cocok.length && !fJ.MapelID.value) fJ.MapelID.value = cocok[0].MapelID;
+      muatHadirJ();
+    };
+    fJ.Tanggal.onchange = muatHadirJ;
+    fJ.onsubmit = async function (e) {
       e.preventDefault();
-      var row = {}; new FormData(e.target).forEach(function (v, k) { row[k] = v; });
+      var row = { Tanggal: fJ.Tanggal.value, KelasID: fJ.KelasID.value, MapelID: fJ.MapelID.value, Materi: fJ.Materi.value, Catatan: fJ.Catatan.value };
       var res = await API.call('jurnal.save', { row: row });
       UI.toast(res.message, res.success ? 'success' : 'error');
-      if (res.success) { e.target.reset(); loadJ(); }
+      if (res.success) { fJ.Materi.value = ''; fJ.Catatan.value = ''; loadJ(); muatHadirJ(); }
     };
 
     var semuaJurnal = [];
@@ -352,6 +400,7 @@
             info: [['Nama Guru', ': ' + (g0.NamaGuru || '-'), 'Mata Pelajaran', ': ' + Object.keys(mapel).join(', ')], ['NUPTK/NIP', ': ' + ((kop.nipGuru || {})[g0.GuruID] || '-'), 'Jumlah Pertemuan', ': ' + rg.length + ' kali' + (kop.tahunAjaran ? '  •  ' + kop.tahunAjaran : '')]],
             kolom: kolomJ, rows: rg.map(function (r, n) { return Object.assign({}, r, { no: n + 1, Tanggal: String(r.Tanggal || '').slice(0, 10), StatusPengesahan: r.StatusPengesahan || 'Menunggu' }); }),
             tabel: { styles: { fontSize: 8, cellPadding: 1.6, overflow: 'linebreak', valign: 'top' } },
+            tempatTtd: 'kecamatan', // v1.13.8: pengesahan = kecamatan + tanggal cetak
             ttd: { kiri: { atas: 'Mengetahui,', jabatan: 'Kepala Madrasah' }, kanan: { jabatan: 'Guru Mata Pelajaran', nama: g0.NamaGuru, nip: (kop.nipGuru || {})[g0.GuruID] || '' } } });
           if (!doc) return;
         }
@@ -698,7 +747,12 @@
             '</form>' +
           '</div>' : '') +
         '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
-          '<div class="lg:col-span-7 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Presensi Siswa Hari Ini</h3><div id="pres-siswa-tbl">Memuat...</div></div>' +
+          '<div class="lg:col-span-7 sirfal-card p-5">' +
+            '<div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h3 class="font-title font-bold text-base">Riwayat Scan Presensi Siswa</h3>' +
+              '<div class="flex flex-wrap gap-2 text-xs"><input type="date" id="pres-tgl" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs py-1">' +
+              '<select id="pres-kelas" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs py-1"><option value="">Semua kelas</option></select></div></div>' +
+            '<p id="pres-ringkas" class="text-xs text-slate-500 mb-2"></p>' +
+            '<div id="pres-siswa-tbl">Memuat...</div></div>' +
           '<div class="lg:col-span-5 sirfal-card p-5 flex flex-col gap-3"><h3 class="font-title font-bold text-base">Pengajuan & Approval Izin</h3>' +
             '<form id="form-izin-submit" class="flex flex-col gap-2 pb-3 border-b border-slate-200 dark:border-white/10">' +
               '<div class="grid grid-cols-2 gap-2"><select name="JenisIzin" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-xs"><option>Sakit</option><option>Izin</option><option>Dispensasi</option></select><input required type="date" name="TanggalMulai" value="' + new Date().toISOString().slice(0, 10) + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-xs"></div>' +
@@ -713,16 +767,18 @@
     if (f) {
       f.onsubmit = async function (e) {
         e.preventDefault();
+        if (global.Suara) global.Suara.siapkan();
         var fd = new FormData(f);
         var kode = String(fd.get('NIS') || '').trim();
         var res = await API.call('presensi.catatSiswa', { NIS: kode, Status: fd.get('Status'), Metode: /SRF[12]\./.test(kode) ? 'Scan QR' : fd.get('Metode') });
+        bunyiPresensi(res);
         UI.toast(res.message, res.success ? 'success' : 'error');
         f.querySelector('[name="NIS"]').value = '';
         f.querySelector('[name="NIS"]').focus();
         if (res.success) loadP();
       };
       var btnCam = document.getElementById('btn-scan-kamera');
-      if (btnCam) btnCam.onclick = function () { mulaiScanKamera(function () { loadP(); }); };
+      if (btnCam) btnCam.onclick = function () { if (global.Suara) global.Suara.siapkan(); mulaiScanKamera(function () { loadP(); }); };
     }
 
     document.getElementById('form-izin-submit').onsubmit = async function (e) {
@@ -733,18 +789,81 @@
       if (res.success) { e.target.reset(); loadI(); }
     };
 
-    function loadP() {
-      API.swr('presensi.list', { tipe: 'siswa' }, function (rows) {
-        var el = document.getElementById('pres-siswa-tbl');
-        if (el) el.innerHTML = UI.responsiveTable(rows || [], [
-          { key: 'Tanggal', label: 'Tanggal', mono: true },
-          { key: 'NamaSiswa', label: 'Nama Siswa', bold: true },
-          { key: 'NamaKelas', label: 'Kelas' },
-          { key: 'JamMasuk', label: 'Jam', mono: true },
-          { key: 'Status', label: 'Status', render: function (r) { return UI.statusBadge(r.Status); } }
-        ]);
+    /* v1.13.8: riwayat scan per tanggal + edit / hapus */
+    var tglP = document.getElementById('pres-tgl'), klsP = document.getElementById('pres-kelas');
+    var hariIniP = (function () { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })();
+    tglP.value = hariIniP; tglP.max = hariIniP;
+    var user = API.getStoredUser() || {};
+    var kelolaSemua = Auth.hasRole(['SUPERADMIN', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN', 'WAKA_KURIKULUM', 'GURU_PIKET']);
+    var bolehUbah = function (r) {
+      if (isOrtuSiswa) return false;
+      if (kelolaSemua) return true;
+      if (Auth.hasRole(['WALI_KELAS'])) return true;      // server memeriksa kelas perwalian
+      return String(r.DicatatOleh || '').toLowerCase() === String(user.email || '').toLowerCase();
+    };
+    var barisP = [];
+    function gambarP() {
+      var el = document.getElementById('pres-siswa-tbl'); if (!el) return;
+      var k = klsP.value;
+      var rows = barisP.filter(function (r) { return !k || r.NamaKelas === k; })
+        .sort(function (a, b) { return String(b.JamMasuk || '').localeCompare(String(a.JamMasuk || '')); });
+      var rk = { Hadir: 0, Terlambat: 0, Izin: 0, Sakit: 0, Alfa: 0 };
+      rows.forEach(function (r) { if (rk[r.Status] !== undefined) rk[r.Status]++; });
+      var ring = document.getElementById('pres-ringkas');
+      if (ring) ring.textContent = rows.length + ' siswa tercatat • Hadir ' + rk.Hadir + ' • Terlambat ' + rk.Terlambat + ' • Izin ' + rk.Izin + ' • Sakit ' + rk.Sakit + ' • Alfa ' + rk.Alfa;
+      var kolom = [
+        { key: 'JamMasuk', label: 'Jam', mono: true },
+        { key: 'NamaSiswa', label: 'Nama Siswa', bold: true },
+        { key: 'NamaKelas', label: 'Kelas' },
+        { key: 'Status', label: 'Status', render: function (r) { return UI.statusBadge(r.Status); } },
+        { key: 'Metode', label: 'Metode' }
+      ];
+      if (!isOrtuSiswa) kolom.push({ key: '_aksi', label: 'Aksi', render: function (r) {
+        return bolehUbah(r) ? '<div class="flex gap-1"><button type="button" data-ps-ubah="' + UI.esc(r.PresensiID) + '" class="px-2.5 py-1 rounded-full bg-mint-surface text-on-mint-surface text-xs font-semibold">Edit</button>' +
+          '<button type="button" data-ps-hapus="' + UI.esc(r.PresensiID) + '" class="px-2.5 py-1 rounded-full bg-danger-bg text-danger text-xs font-semibold">Hapus</button></div>' : '<span class="text-xs text-slate-400">—</span>';
+      } });
+      el.innerHTML = UI.responsiveTable(rows, kolom);
+      el.querySelectorAll('[data-ps-ubah]').forEach(function (b) { b.onclick = function () { ubahP(b.getAttribute('data-ps-ubah')); }; });
+      el.querySelectorAll('[data-ps-hapus]').forEach(function (b) {
+        b.onclick = async function () {
+          var r = barisP.filter(function (x) { return x.PresensiID === b.getAttribute('data-ps-hapus'); })[0];
+          if (!r || !confirm('Hapus presensi ' + r.NamaSiswa + ' (' + r.Tanggal + ', ' + r.Status + ')? Siswa bisa scan ulang setelah dihapus.')) return;
+          var res = await API.call('presensi.siswaHapus', { PresensiID: r.PresensiID });
+          UI.toast(res.message, res.success ? 'success' : 'error');
+          if (res.success) loadP();
+        };
       });
     }
+    function ubahP(id) {
+      var r = barisP.filter(function (x) { return x.PresensiID === id; })[0]; if (!r) return;
+      UI.openModal('Edit Presensi — ' + UI.esc(r.NamaSiswa),
+        '<form id="form-ps-ubah" class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+          '<p class="sm:col-span-2 text-xs text-slate-500">' + UI.esc(r.NamaKelas || '') + ' • ' + UI.esc(r.Tanggal) + ' • dicatat ' + UI.esc(r.DicatatOleh || '-') + '</p>' +
+          '<label class="text-xs font-semibold flex flex-col gap-1">Status<select name="Status" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
+            ['Hadir', 'Terlambat', 'Izin', 'Sakit', 'Alfa'].map(function (st) { return '<option' + (st === r.Status ? ' selected' : '') + '>' + st + '</option>'; }).join('') + '</select></label>' +
+          '<label class="text-xs font-semibold flex flex-col gap-1">Jam<input type="time" name="JamMasuk" value="' + UI.esc(String(r.JamMasuk || '').replace('.', ':').slice(0, 5)) + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></label>' +
+          '<label class="sm:col-span-2 text-xs font-semibold flex flex-col gap-1">Keterangan<input name="Keterangan" maxlength="200" value="' + UI.esc(r.Keterangan || '') + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></label>' +
+          '<div class="sm:col-span-2 flex justify-end gap-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-primary text-xs">Simpan</button></div>' +
+        '</form>');
+      document.getElementById('form-ps-ubah').onsubmit = async function (e) {
+        e.preventDefault();
+        var fd = new FormData(e.target);
+        var res = await API.call('presensi.siswaEdit', { PresensiID: id, Status: fd.get('Status'), JamMasuk: fd.get('JamMasuk'), Keterangan: fd.get('Keterangan') });
+        UI.toast(res.message, res.success ? 'success' : 'error');
+        if (res.success) { UI.closeModal(); loadP(); }
+      };
+    }
+    function loadP() {
+      API.swr('presensi.list', { tipe: 'siswa', tanggal: tglP.value || hariIniP }, function (rows) {
+        if (!document.getElementById('pres-siswa-tbl')) return;
+        barisP = rows || [];
+        var ks = {}; barisP.forEach(function (r) { if (r.NamaKelas) ks[r.NamaKelas] = 1; });
+        var v = klsP.value;
+        klsP.innerHTML = '<option value="">Semua kelas</option>' + Object.keys(ks).sort(function (a, b) { return a.localeCompare(b, 'id', { numeric: true }); }).map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + UI.esc(x) + '</option>'; }).join('');
+        gambarP();
+      });
+    }
+    tglP.onchange = loadP; klsP.onchange = gambarP;
     function loadI() {
       API.swr('izin.list', {}, function (rows) {
         var el = document.getElementById('izin-mini-list');
@@ -833,6 +952,7 @@
           _scan.terakhir[kode] = Date.now();
           if (navigator.vibrate) navigator.vibrate(80);
           var res = handler ? await handler(kode) : await API.call('presensi.catatSiswa', { NIS: kode, Status: 'Hadir', Metode: 'Scan QR' });
+          if (!handler) { bunyiPresensi(res); kilatScan(video, res); }   // v1.13.8: suara BERHASIL / DITOLAK
           if (res && res.berhenti) hentikanScan();
           var item = document.createElement('div');
           item.className = 'px-3 py-2 rounded-xl ' + (res.success ? 'bg-mint-surface text-on-mint-surface' : 'bg-danger-bg text-danger');
@@ -844,6 +964,27 @@
       } catch (e) {}
       sibuk = false;
     }, 300);
+  }
+
+  /** v1.13.8: suara setelah scan presensi siswa */
+  function bunyiPresensi(res) {
+    if (!global.Suara) return;
+    if (res && res.success) global.Suara.berhasil('Berhasil');
+    else if (res && res.data && res.data.duplikat) global.Suara.ditolak('Ditolak. Sudah presensi');
+    else global.Suara.ditolak('Ditolak');
+  }
+  /** v1.13.8: kilatan BERHASIL (hijau) / DITOLAK (merah) di atas kamera */
+  function kilatScan(video, res) {
+    var wadah = video && video.parentNode; if (!wadah) return;
+    var el = document.createElement('div');
+    var ok = res && res.success;
+    el.className = 'absolute inset-0 flex flex-col items-center justify-center text-white font-headline font-extrabold text-2xl pointer-events-none transition-opacity duration-500';
+    el.style.background = ok ? 'rgba(22,163,74,.78)' : 'rgba(220,38,38,.8)';
+    el.innerHTML = '<span class="material-symbols-outlined text-6xl">' + (ok ? 'check_circle' : 'block') + '</span>' + (ok ? 'BERHASIL' : 'DITOLAK') +
+      '<span class="text-xs font-semibold px-4 text-center mt-1">' + UI.esc(String((res && res.message) || '').replace(/^(BERHASIL|DITOLAK)\s*—\s*/, '').slice(0, 90)) + '</span>';
+    wadah.appendChild(el);
+    setTimeout(function () { el.style.opacity = '0'; }, 1300);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1900);
   }
 
   var _presGuruBulan = new Date().toISOString().slice(0, 7);
