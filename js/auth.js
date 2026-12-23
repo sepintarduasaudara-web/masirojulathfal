@@ -9,14 +9,14 @@
     { kode: 'SUPERADMIN', nama: 'Superadmin', desc: 'Akses penuh seluruh modul, akun, keamanan, backup & CMS' },
     { kode: 'KEPALA_MADRASAH', nama: 'Kepala Madrasah', desc: 'Dashboard madrasah, supervisi, master data, keuangan (lihat)' },
     { kode: 'BENDAHARA', nama: 'Bendahara', desc: 'Pembayaran, kas, honorarium, laporan & BOS' },
-    { kode: 'WAKA_KURIKULUM', nama: 'Waka Kurikulum', desc: 'Jadwal, LMS, CBT, E-Raport, jurnal, bank soal, perpustakaan' },
+    { kode: 'WAKA_KURIKULUM', nama: 'Waka Kurikulum', desc: 'Jadwal, materi, CBT, E-Raport, jurnal, bank soal, perpustakaan' },
     { kode: 'WAKA_KESISWAAN', nama: 'Waka Kesiswaan', desc: 'Presensi, izin, pelanggaran, BK, PPDB, ekskul' },
     { kode: 'PEMBINA_OSIS', nama: 'Pembina OSIS', desc: 'Publikasi, kalender kegiatan, pengumuman, galeri foto' },
     { kode: 'PEMBINA_EKSKUL', nama: 'Pembina Ekstrakurikuler', desc: 'Daftar ekskul, jurnal pertemuan, presensi & nilai ekskul' },
     { kode: 'WALI_KELAS', nama: 'Wali Kelas', desc: 'Siswa binaan, rekap presensi, izin, nilai & rapor kelas' },
     { kode: 'GURU_PIKET', nama: 'Guru Piket', desc: 'Presensi siswa harian (scan QR kartu / input manual)' },
-    { kode: 'GURU', nama: 'Guru', desc: 'Jadwal, jurnal mengajar, nilai, LMS, CBT, presensi, honorarium' },
-    { kode: 'SISWA', nama: 'Siswa', desc: 'Jadwal, LMS, CBT, nilai/rapor, presensi, tagihan' },
+    { kode: 'GURU', nama: 'Guru', desc: 'Jadwal, jurnal mengajar, nilai, materi, CBT, presensi, honorarium' },
+    { kode: 'SISWA', nama: 'Siswa', desc: 'Jadwal, materi, CBT, nilai/rapor, presensi, tagihan' },
     { kode: 'ORTU', nama: 'Orang Tua / Wali Murid', desc: 'Pantau presensi, nilai/rapor, tagihan & riwayat bayar anak' }
   ];
 
@@ -54,7 +54,7 @@
       submenus: [
         { id: 'jadwal', label: 'Jadwal Pelajaran', icon: 'calendar_month', roles: GURU.concat(['SISWA', 'ORTU']) },
         { id: 'jurnal', label: 'Jurnal Mengajar', icon: 'edit_note', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU'] },
-        { id: 'lms', label: 'LMS Materi & Tugas', icon: 'laptop_chromebook', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA', 'ORTU'] },
+        // v1.13.10: submenu LMS Materi & Tugas dihapus — digantikan Sumber Materi Pembelajaran (data lama tetap tersimpan)
         { id: 'cbt', label: 'CBT & Ujian Online', icon: 'quiz', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA'] },
         { id: 'nilai', label: 'Nilai & Raport', icon: 'grade', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA', 'ORTU'] },
         { id: 'bank_soal', label: 'Bank Soal', icon: 'library_books', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU'] },

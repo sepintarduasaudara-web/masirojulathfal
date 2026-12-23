@@ -240,6 +240,7 @@
       if (grp === 'kesiswaan' && sub === 'ppdb') { grp = 'ppdb'; sub = ''; }
       if (grp === 'kesiswaan' && sub === 'presensi_guru') { grp = 'presensi_guru'; sub = ''; }
       if (grp === 'akademik' && sub === 'ekskul') { grp = 'ekskul'; sub = ''; }
+      if (grp === 'akademik' && sub === 'lms') sub = 'materi';   // v1.13.10: LMS digantikan Sumber Materi
       return { route: 'app', group: grp, sub: sub };
     }
     return { route: 'landing', param: '' };

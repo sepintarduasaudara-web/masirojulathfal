@@ -19,6 +19,7 @@
   function renderAkademik(container, subTab) {
     var tabs = Auth.subTabs('akademik');
     if (!tabs.length) { container.innerHTML = '<p class="text-sm text-slate-500">Menu tidak tersedia untuk peran ini.</p>'; return; }
+    if (subTab === 'lms') subTab = 'materi';   // v1.13.10: tautan lama LMS → Sumber Materi Pembelajaran
     var active = tabs.some(function (t) { return t.id === subTab; }) ? subTab : tabs[0].id;
 
     container.innerHTML =
@@ -855,6 +856,7 @@
     var isOrtuSiswa = u.role === 'SISWA' || u.role === 'ORTU';
     var tabs = Auth.subTabs('kesiswaan');
     if (!tabs.length) { container.innerHTML = '<p class="text-sm text-slate-500">Menu tidak tersedia untuk peran ini.</p>'; return; }
+    if (subTab === 'lms') subTab = 'materi';   // v1.13.10: tautan lama LMS → Sumber Materi Pembelajaran
     var active = tabs.some(function (t) { return t.id === subTab; }) ? subTab : tabs[0].id;
 
     container.innerHTML =
