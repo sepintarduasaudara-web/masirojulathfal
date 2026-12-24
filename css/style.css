@@ -162,6 +162,18 @@ html, body {
   -webkit-tap-highlight-color: rgba(22, 163, 74, 0.14);
   touch-action: manipulation;
 }
+/* v1.13.11b: overflow-x:hidden di html/body mematikan position:sticky (sidebar & header ikut
+   tergulir ke atas). "clip" tetap mencegah geser horizontal tanpa merusak sticky. */
+@supports (overflow-x: clip) {
+  html, body { overflow-x: clip; }
+}
+/* Peramban lama tanpa dukungan "clip": sidebar desktop dipaku (fixed) agar tetap utuh */
+@supports not (overflow-x: clip) {
+  @media (min-width: 768px) {
+    aside.sticky { position: fixed; top: 0; left: 0; z-index: 30; }
+    aside.sticky + div { margin-left: 18rem; }
+  }
+}
 
 .min-h-dvh {
   min-height: 100vh;
