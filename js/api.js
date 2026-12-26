@@ -63,7 +63,7 @@
   // cache layar setiap kali dibuka, sehingga semua halaman terasa lambat.
   var AKSI_BACA_TAMBAHAN = /^(cbt\.hasil|jurnal\.(referensi|kehadiran)|ljk\.(opsi|detail)|berkas\.lihat|kartu\.(setting|data|ids|qr)|akun\.superList|jadwal\.saya|honor\.(setting|rekap|potonganList|kegiatanList|tambahanList)|loket\.siswa|izin\.siswaList|osis\.data|bukuInduk\.(get|list|nilaiKelas)|presensi\.rekapHadir|bayar\.konfirmasi(Data|List)|penilaian\.(data|rekap)|kas\.data|keuangan\.(riwayat|bku|kop)|bayar\.(jenisList|jenisData|list|kartu)|kenaikan\.data|profil\.get|presensi\.(guruInfo|lokasi|aturan)|cbt\.soal|soal\.(opsi|paketList|list)|ekskul\.(data|sesiList|sesiToken|presensiSesi|rekap)|finance\.(\w+List|laporan)|bos\.data|system\.(rolesList|secretsList|auditList|backupJson)|migrasi\.scan|supabase\.analitik|akun\.sandiLihat|system\.log(Info|Arsip))$/;
   // Dibaca langsung tanpa disimpan di cache (data besar / berubah tiap detik)
-  var AKSI_TANPA_CACHE = /^(cbt\.(hasil|list)|jurnal\.kehadiran|ljk\.detail|public\.kunjungan|profil\.get|berkas\.lihat|ekskul\.sesiToken|kartu\.(data|ids|qr)|presensi\.(guruInfo|lokasi|aturan)|system\.backupJson|migrasi\.scan|cbt\.soal|supabase\.analitik|akun\.sandiLihat|system\.log(Info|Arsip))$/;
+  var AKSI_TANPA_CACHE = /^(cbt\.(hasil|list)|jurnal\.kehadiran|ljk\.detail|public\.(kunjungan|juaraFoto)|profil\.get|berkas\.lihat|ekskul\.sesiToken|kartu\.(data|ids|qr)|presensi\.(guruInfo|lokasi|aturan)|system\.backupJson|migrasi\.scan|cbt\.soal|supabase\.analitik|akun\.sandiLihat|system\.log(Info|Arsip))$/;
   function isReadAction(action) {
     return AKSI_BACA_TAMBAHAN.test(action) ||
       /^(app\.boot|dashboard\.|public\.|auth\.config|auth\.me|kwitansi\.|.*\.list|.*\.mine|.*\.pending|.*\.history|.*\.eligible|.*\.summary|.*\.preview|.*\.receipt|.*\.track)/i.test(action);
@@ -546,6 +546,15 @@
       };
     }
 
+    function juaraDemo(db) {
+      var a = []; try { a = JSON.parse(db.settings.juara_kelas || '[]'); } catch (e) {}
+      if (!a.length || db.settings.juara_tampil === 'Tidak') return null;
+      var per = db.settings.juara_periode || a.map(function (x) { return x.Periode; }).sort().pop();
+      return { periode: per, daftar: a.filter(function (x) { return x.Periode === per; }).map(function (x) {
+        var s = db.Siswa.filter(function (y) { return y.SiswaID === x.SiswaID; })[0] || {};
+        return { Nama: s.NamaLengkap || '', Kelas: x.NamaKelas, Kode: '' };
+      }) };
+    }
     function ok(data, message) { return { success: true, data: data, message: message || 'OK (Mode Pratinjau)' }; }
     function fail(message) { return { success: false, message: message }; }
 
@@ -601,7 +610,8 @@
             artikel: db.Artikel,
             pengumuman: db.Pengumuman,
             galeri: db.Galeri_Foto || [],
-            kalender: db.Kalender_Kegiatan || []
+            kalender: db.Kalender_Kegiatan || [],
+            juara: juaraDemo(db)
           });
         case 'public.ppdbSubmit': {
           var no = 'SPMB-2026-' + String(db.SPMB.length + 1).padStart(4, '0');

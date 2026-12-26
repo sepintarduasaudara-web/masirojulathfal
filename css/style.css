@@ -347,18 +347,21 @@ html, body {
 .lp-grafik-teks { fill: #64748B; font-size: 11px; font-family: "Instrument Sans", sans-serif; }
 .dark .lp-grafik-teks { fill: #94A3B8; }
 
-/* Testimoni alumni: karusel 3D (coverflow) */
-.lp-cf { position: relative; perspective: 1300px; touch-action: pan-y; user-select: none; }
-.lp-cf-jalur { position: relative; transform-style: preserve-3d; }
-.lp-cf-kartu { position: absolute; left: 50%; top: 0; width: min(360px, 80vw); margin-left: calc(min(360px, 80vw) / -2);
-  transition: transform .7s cubic-bezier(.2,.7,.2,1), opacity .5s, filter .5s; cursor: pointer; backface-visibility: hidden; }
-.lp-cf-kartu[data-pusat="1"] { cursor: default; }
-.lp-cf-isi { background: #fff; border-radius: 26px; padding: 1.4rem 1.4rem 1.2rem; border: 1px solid #E2ECE5; box-shadow: 0 2px 0 #EEF5F0, 0 9px 0 #D3E6D9, 0 30px 40px -24px rgba(11, 61, 28, .5); }
-.dark .lp-cf-isi { background: #121D16; border-color: rgba(255,255,255,.08); box-shadow: 0 9px 0 #0A140E, 0 30px 40px -24px rgba(0,0,0,.7); }
-.lp-cf-kartu[data-pusat="1"] .lp-cf-isi { border-color: #F2C200; }
-.lp-cf-titik { width: 9px; height: 9px; border-radius: 99px; background: #CBD5E1; transition: width .3s, background .3s; }
-.lp-cf-titik[aria-current="true"] { width: 26px; background: #0B6B2B; }
-.dark .lp-cf-titik[aria-current="true"] { background: #34D399; }
+/* v1.13.19 Juara 1 setiap kelas */
+.lp-juara { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (min-width: 640px) { .lp-juara { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; } .lp-juara-kartu { width: 192px; } }
+.lp-juara-kartu { position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: 22px; background: #fff; border: 1px solid #E8DDB0; box-shadow: 0 7px 0 #EBDFA9, 0 24px 34px -20px rgba(11, 61, 28, .5); }
+.dark .lp-juara-kartu { background: #121D16; border-color: rgba(242,194,0,.28); box-shadow: 0 7px 0 #2A2608, 0 24px 34px -20px rgba(0,0,0,.7); }
+.lp-juara-foto { position: relative; aspect-ratio: 4 / 5; overflow: hidden; display: flex; align-items: center; justify-content: center; background: radial-gradient(70% 60% at 50% 35%, #1C8A47, #0B4D22); }
+.lp-juara-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; animation: lp-juara-masuk .5s ease; }
+@keyframes lp-juara-masuk { from { opacity: 0; } }
+.lp-juara-inisial { font: 800 3rem/1 "Plus Jakarta Sans", sans-serif; color: rgba(255,255,255,.85); }
+.lp-medali { position: absolute; z-index: 1; top: 12px; left: 12px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: #6B4700; background: radial-gradient(circle at 35% 28%, #FFF3B8, #F5C518 48%, #C98F00); box-shadow: 0 0 0 3px #FFF6CF inset, 0 3px 0 #A87400, 0 9px 14px -4px rgba(0,0,0,.45); }
+.lp-medali b { font: 800 1.35rem/1 "Plus Jakarta Sans", sans-serif; }
+.lp-juara-teks { flex: 1; padding: 13px 12px 15px; text-align: center; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.lp-juara-nama { font: 700 .98rem/1.3 "Plus Jakarta Sans", sans-serif; color: #0F172A; overflow-wrap: anywhere; }
+.lp-juara-kelas { font-size: .8rem; font-weight: 600; color: #8A5A00; }
+.dark .lp-juara-nama { color: #fff; } .dark .lp-juara-kelas { color: #F5CF4B; }
 
 /* Media sosial */
 .lp-sosmed-ig { background: linear-gradient(135deg, #FEDA75 0%, #FA7E1E 25%, #D62976 55%, #962FBF 78%, #4F5BD5 100%); }
@@ -378,7 +381,8 @@ html, body {
 }
 @media (prefers-reduced-motion: reduce) {
   .lp-3d .lp-chip, .lp-3d .lp-koin-putar, .lp-3d .lp-kubus { animation: none; }
-  .lp-3d .lp-stack, .lp-cf-kartu { transition: none; }
+  .lp-3d .lp-stack { transition: none; }
+  .lp-juara-foto img { animation: none; }
   .lp-3d.lp-anim .lp-muncul { opacity: 1; transform: none; transition: none; }
 }
 @media print { .lp-chip, .lp-koin, .lp-kubus, .lp-slab { display: none !important; } }

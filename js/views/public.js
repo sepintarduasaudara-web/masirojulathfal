@@ -75,21 +75,13 @@
   }
 
   /* ==========================================================================
-   * v1.13.7 — LANDING 3D, TESTIMONI ALUMNI, INSTAGRAM & TIKTOK, VOLUME KUNJUNGAN
+   * v1.13.7 — LANDING 3D, INSTAGRAM & TIKTOK, VOLUME KUNJUNGAN
    * ========================================================================== */
   var IKON_IG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1.2" fill="currentColor" stroke="none"/></svg>';
   var IKON_TT = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M16.6 3c.3 2.4 1.7 3.9 4 4.1v3.2c-1.5.1-2.8-.4-4-1.2v6.4c0 3.3-2.6 5.8-5.8 5.8S5 18.8 5 15.6c0-3.4 2.9-6 6.4-5.6v3.3c-1.6-.4-3.2.6-3.2 2.3 0 1.4 1.1 2.4 2.5 2.4 1.5 0 2.6-1.1 2.6-2.7V3h3.3z"/></svg>';
   var REDUKSI_GERAK = !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   function sisiKubus() { return '<span></span><span></span><span></span><span></span><span></span><span></span>'; }
-
-  function ambilTestimoni(data) {
-    var list = data.testimoni;
-    if (!Array.isArray(list)) {
-      try { list = JSON.parse((data.settings || {}).testimoni_alumni || '[]'); } catch (e) { list = []; }
-    }
-    return (Array.isArray(list) ? list : []).filter(function (t) { return t && t.Nama && t.Isi && t.Tampil !== 'Tidak'; }).slice(0, 12);
-  }
 
   /** Normalisasi akun/tautan profil (cadangan bila server belum v1.13.7) */
   function urlSosmed(jenis, v) {
@@ -133,45 +125,66 @@
     return String(nama || '?').trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0); }).join('').toUpperCase();
   }
 
-  function htmlTestimoni(s, list) {
-    var kepala =
-      '<div class="flex flex-wrap items-end justify-between gap-3"><div><h2 id="judul-alumni" class="font-display text-2xl text-[#0B4D22] dark:text-emerald-200">' + UI.esc(s.testimoni_judul || 'Kata Alumni Kami') + '</h2><span class="block w-14 h-1 rounded-full bg-[#0B6B2B] mt-2"></span></div>' +
-      '<p class="text-sm text-slate-500 dark:text-slate-400 max-w-md">Cerita para lulusan ' + UI.esc(s.nama_madrasah || 'madrasah') + ' tentang pengalaman belajar dan perjalanan mereka sekarang.</p></div>';
-    if (!list.length) {
-      return '<section id="sec-alumni" class="lp-muncul flex flex-col gap-5" aria-labelledby="judul-alumni">' + kepala +
-        '<div class="lp-timbul rounded-2xl bg-white dark:bg-dark-surface border border-slate-200/70 dark:border-white/10 p-8 flex flex-col items-center gap-2 text-center">' +
-          '<span class="material-symbols-outlined text-4xl text-[#F2C200]">format_quote</span>' +
-          '<p class="text-sm text-slate-500">Testimoni alumni akan tampil di sini.</p></div></section>';
-    }
-    var kartu = list.map(function (t, i) {
-      var foto = urlGambarAman(t.Foto);
-      var ket = [t.Angkatan, t.Kegiatan].filter(Boolean).map(UI.esc).join(' • ');
-      return '<article class="lp-cf-kartu" data-i="' + i + '" role="group" aria-roledescription="slide" aria-label="Testimoni ' + (i + 1) + ' dari ' + list.length + '">' +
-        '<div class="lp-cf-isi flex flex-col gap-3">' +
-          '<span class="material-symbols-outlined text-[40px] leading-none text-[#F2C200]" aria-hidden="true">format_quote</span>' +
-          '<p class="text-[15px] leading-relaxed text-slate-700 dark:text-slate-200">' + UI.esc(t.Isi) + '</p>' +
-          '<div class="flex items-center gap-3 pt-3 mt-1 border-t border-slate-100 dark:border-white/10">' +
-            (foto ? '<img src="' + UI.esc(foto) + '" alt="" loading="lazy" class="w-12 h-12 rounded-full object-cover ring-2 ring-[#F2C200] shrink-0">'
-                  : '<span class="w-12 h-12 rounded-full bg-[#0B6B2B] text-white font-title font-bold flex items-center justify-center ring-2 ring-[#F2C200] shrink-0">' + UI.esc(inisial(t.Nama)) + '</span>') +
-            '<div class="min-w-0"><p class="font-title font-bold text-[15px] text-slate-900 dark:text-white">' + UI.esc(t.Nama) + '</p>' +
-            (ket ? '<p class="text-xs text-slate-500 dark:text-slate-400">' + ket + '</p>' : '') + '</div>' +
-          '</div>' +
-        '</div></article>';
-    }).join('');
-    var titik = list.length > 1 ? list.map(function (t, i) {
-      return '<button type="button" class="lp-cf-titik" data-ke="' + i + '" aria-label="Tampilkan testimoni ' + (i + 1) + '"></button>';
-    }).join('') : '';
-    return '<section id="sec-alumni" class="lp-muncul flex flex-col gap-5" aria-labelledby="judul-alumni" aria-roledescription="carousel">' + kepala +
-      '<div class="lp-cf overflow-hidden -mx-4 sm:mx-0 px-4 pt-3 pb-8" id="lp-cf">' +
-        '<div class="lp-cf-jalur" id="lp-cf-jalur" style="height:320px">' + kartu + '</div>' +
-      '</div>' +
-      (list.length > 1 ?
-        '<div class="flex items-center justify-center gap-4 -mt-2">' +
-          '<button type="button" id="lp-cf-kiri" aria-label="Testimoni sebelumnya" class="w-11 h-11 rounded-full bg-white dark:bg-dark-surface border border-slate-200 dark:border-white/10 shadow-sm flex items-center justify-center text-[#0B6B2B] dark:text-emerald-300 hover:bg-mint-surface"><span class="material-symbols-outlined">chevron_left</span></button>' +
-          '<div class="flex items-center gap-1.5">' + titik + '</div>' +
-          '<button type="button" id="lp-cf-kanan" aria-label="Testimoni berikutnya" class="w-11 h-11 rounded-full bg-white dark:bg-dark-surface border border-slate-200 dark:border-white/10 shadow-sm flex items-center justify-center text-[#0B6B2B] dark:text-emerald-300 hover:bg-mint-surface"><span class="material-symbols-outlined">chevron_right</span></button>' +
-        '</div>' : '') +
-    '</section>';
+  /* ---------- v1.13.19 Juara 1 setiap kelas (menggantikan testimoni alumni) ---------- */
+  var _fotoJuara = {};
+  function ambilJuara(data) {
+    var j = data.juara;
+    return j && Array.isArray(j.daftar) && j.daftar.length ? j : null;
+  }
+  function htmlJuara(s, j) {
+    return '<section id="sec-juara" class="lp-muncul flex flex-col gap-5" aria-labelledby="judul-juara">' +
+      '<div class="flex flex-wrap items-end justify-between gap-3"><div><h2 id="judul-juara" class="font-display text-2xl text-[#0B4D22] dark:text-emerald-200">' + UI.esc(s.juara_judul || 'Juara 1 Setiap Kelas') + '</h2><span class="block w-14 h-1 rounded-full bg-[#F2C200] mt-2"></span></div>' +
+        '<p class="text-sm font-semibold text-slate-600 dark:text-slate-300">Semester ' + UI.esc(String(j.periode || '').split(' ').reverse().join(' ')) + '</p></div>' +
+      '<ul class="lp-juara">' + j.daftar.map(function (x) {
+        return '<li class="lp-juara-kartu lp-angkat">' +
+          '<div class="lp-juara-foto"' + (x.Kode ? ' data-kode="' + UI.esc(x.Kode) + '"' : '') + '><span class="lp-juara-inisial" aria-hidden="true">' + UI.esc(inisial(x.Nama)) + '</span></div>' +
+          '<span class="lp-medali" aria-hidden="true"><b>1</b></span>' +
+          '<div class="lp-juara-teks"><p class="lp-juara-nama">' + UI.esc(x.Nama) + '</p><p class="lp-juara-kelas">Juara 1 Kelas ' + UI.esc(String(x.Kelas || '').replace(/^kelas\s+/i, '')) + '</p></div>' +
+        '</li>';
+      }).join('') + '</ul></section>';
+  }
+  /** Foto juara dimuat hanya saat bagian ini mendekati layar, 3 sekaligus, lalu disimpan di perangkat */
+  function pasangFotoJuara(root) {
+    var bagian = root.querySelector('#sec-juara');
+    if (!bagian) return;
+    var antre = [].slice.call(bagian.querySelectorAll('[data-kode]'));
+    var kodeAktif = antre.map(function (el) { return el.getAttribute('data-kode'); });
+    var pasang = function (el, foto) {
+      if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(foto || '')) return;
+      var g = new Image();
+      g.alt = ''; g.onload = function () { if (!el.querySelector('img')) el.appendChild(g); };
+      g.src = foto;
+    };
+    var gudang = global.caches ? caches.open('sirfal-foto-juara').catch(function () { return null; }) : Promise.resolve(null);
+    var alamat = function (k) { return global.location.origin + '/foto-juara/' + k; };
+    var ambil = async function (kode) {
+      if (_fotoJuara[kode]) return _fotoJuara[kode];
+      var g = await gudang, ada = g && await g.match(alamat(kode)).catch(function () { return null; });
+      if (ada) return (_fotoJuara[kode] = await ada.text());
+      var res = await API.call('public.juaraFoto', { kode: kode });
+      if (!res || !res.success || !res.data) return '';
+      _fotoJuara[kode] = res.data.foto;
+      if (g) g.put(alamat(kode), new Response(res.data.foto)).catch(function () {});
+      return res.data.foto;
+    };
+    var kerja = async function () {
+      while (antre.length) {
+        var el = antre.shift();
+        if (!document.body.contains(el)) return;
+        try { pasang(el, await ambil(el.getAttribute('data-kode'))); } catch (e) {}
+      }
+    };
+    var mulai = function () {
+      kerja(); kerja(); kerja();
+      // buang foto juara lama dari perangkat
+      gudang.then(function (g) {
+        return g && g.keys().then(function (ks) { ks.forEach(function (r) { if (kodeAktif.indexOf(r.url.split('/').pop()) === -1) g.delete(r); }); });
+      }).catch(function () {});
+    };
+    if (!antre.length) return;
+    if (!global.IntersectionObserver) { mulai(); return; }
+    var io = new IntersectionObserver(function (e) { if (e.some(function (x) { return x.isIntersecting; })) { io.disconnect(); mulai(); } }, { rootMargin: '600px' });
+    io.observe(bagian);
   }
 
   function htmlSosmed(x) {
@@ -392,67 +405,6 @@
     setTimeout(function () { bagian.forEach(function (b) { b.classList.add('lp-in'); }); }, 4000);
   }
 
-  /** Karusel testimoni 3D (coverflow): geser, tombol, titik, dan putar otomatis */
-  function pasangKarusel(root, n, tigaD) {
-    var cf = document.getElementById('lp-cf'), jalur = document.getElementById('lp-cf-jalur');
-    if (!cf || !jalur) return;
-    var kartu = Array.prototype.slice.call(jalur.querySelectorAll('.lp-cf-kartu'));
-    var titik = Array.prototype.slice.call(root.querySelectorAll('.lp-cf-titik'));
-    var kini = 0, jeda = false;
-    var ukur = function () {
-      var t = 0; kartu.forEach(function (k) { t = Math.max(t, k.offsetHeight); });
-      jalur.style.height = (t + 6) + 'px';
-    };
-    var atur = function () {
-      var lebar = kartu[0].offsetWidth, hp = global.innerWidth < 640;
-      kartu.forEach(function (k, i) {
-        var d = i - kini;
-        if (d > n / 2) d -= n;
-        if (d < -n / 2) d += n;
-        var a = Math.abs(d);
-        var geser = d * lebar * (hp ? 0.84 : 0.7);
-        k.style.transform = tigaD
-          ? 'translateX(' + geser + 'px) translateZ(' + (-a * 170) + 'px) rotateY(' + (-d * 32) + 'deg)'
-          : 'translateX(' + (d * (lebar + 20)) + 'px) scale(' + (a ? 0.92 : 1) + ')';
-        var sembunyi = a > 2 || (a === 2 && n <= 4);
-        k.style.opacity = sembunyi ? '0' : (a === 0 ? '1' : (a === 1 ? '0.75' : '0.35'));
-        k.style.filter = a ? 'saturate(.75)' : '';
-        k.style.zIndex = String(20 - a);
-        k.style.pointerEvents = sembunyi ? 'none' : '';
-        k.setAttribute('data-pusat', a === 0 ? '1' : '0');
-        k.setAttribute('aria-hidden', a === 0 ? 'false' : 'true');
-      });
-      titik.forEach(function (t, i) { t.setAttribute('aria-current', i === kini ? 'true' : 'false'); });
-    };
-    var ke = function (i) { kini = (i + n) % n; atur(); };
-    ukur(); atur();
-    var bKiri = document.getElementById('lp-cf-kiri'), bKanan = document.getElementById('lp-cf-kanan');
-    if (bKiri) bKiri.onclick = function () { ke(kini - 1); };
-    if (bKanan) bKanan.onclick = function () { ke(kini + 1); };
-    titik.forEach(function (t) { t.onclick = function () { ke(Number(t.getAttribute('data-ke'))); }; });
-    kartu.forEach(function (k, i) { k.addEventListener('click', function () { if (i !== kini) ke(i); }); });
-    var x0 = null;
-    cf.addEventListener('pointerdown', function (e) { x0 = e.clientX; });
-    cf.addEventListener('pointerup', function (e) {
-      if (x0 === null) return;
-      var dx = e.clientX - x0; x0 = null;
-      if (Math.abs(dx) > 40) ke(kini + (dx < 0 ? 1 : -1));
-    });
-    cf.addEventListener('mouseenter', function () { jeda = true; });
-    cf.addEventListener('mouseleave', function () { jeda = false; });
-    cf.addEventListener('focusin', function () { jeda = true; });
-    cf.addEventListener('focusout', function () { jeda = false; });
-    var ubah = function () { if (!document.body.contains(cf)) { global.removeEventListener('resize', ubah); return; } ukur(); atur(); };
-    global.addEventListener('resize', ubah);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (document.body.contains(cf)) ukur(); });
-    if (n > 1 && !REDUKSI_GERAK) {
-      var jam = setInterval(function () {
-        if (!document.body.contains(cf)) { clearInterval(jam); return; }
-        if (!jeda && !document.hidden) ke(kini + 1);
-      }, 6500);
-    }
-  }
-
   function paintLanding(root, data) {
     var s = data.settings || {};
     var st = data.stats || {};
@@ -486,11 +438,10 @@
     ];
     /* v1.13.7 */
     var pakai3d = s.tampilan_3d !== 'Tidak';
-    var testimoni = ambilTestimoni(data);
+    var juara = ambilJuara(data);
     var sosmed = ambilSosmed(data);
     var adaSosmed = !!(sosmed.instagram || sosmed.tiktok || sosmed.instagramPost.length || sosmed.tiktokVideo.length);
     var tampilKunj = s.kunjungan_tampil !== 'Tidak';
-    var tampilTesti = s.testimoni_tampil !== 'Tidak';
     var itemIndeks = indeks.map(function (x) {
       return '<span class="inline-flex items-center gap-2 text-sm"><span class="text-light-primary dark:text-emerald-300 font-semibold">' + UI.esc(x[0]) + '</span><span class="font-headline font-bold text-slate-900 dark:text-white tabular-nums">' + UI.esc(x[1]) + '</span><span class="text-slate-300">•</span></span>';
     }).join('');
@@ -665,8 +616,8 @@
               '<div class="relative flex flex-wrap gap-3 shrink-0"><a href="#ppdb" class="btn-pill bg-[#F2C200] text-[#0B3D1C] hover:bg-yellow-300 font-bold shadow-md">Isi Formulir PPDB</a><a href="#ppdb-cek" class="btn-pill bg-white/15 text-white hover:bg-white/25">Cek Status</a></div>' +
             '</section>' : '') +
 
-          /* v1.13.7 Testimoni alumni (karusel 3D) */
-          (tampilTesti ? htmlTestimoni(s, testimoni) : '') +
+          /* v1.13.19 Juara 1 setiap kelas */
+          (juara ? htmlJuara(s, juara) : '') +
 
           /* Galeri & kontak */
           '<section id="sec-galeri" class="lp-muncul flex flex-col gap-4">' +
@@ -726,7 +677,7 @@
     var btnSemua = document.getElementById('lp-semua');
     if (btnSemua) btnSemua.onclick = function () {
       var semuaLayanan = layanan.concat([
-        tampilTesti ? { href: '#sec-alumni', ikon: 'reviews', label: 'Testimoni Alumni', warna: '#A16207' } : null,
+        juara ? { href: '#sec-juara', ikon: 'emoji_events', label: 'Juara Kelas', warna: '#A16207' } : null,
         adaSosmed ? { href: '#sec-sosmed', ikon: 'share', label: 'Instagram & TikTok', warna: '#BE185D' } : null,
         tampilKunj ? { href: '#sec-kunjungan', ikon: 'monitoring', label: 'Statistik Kunjungan', warna: '#0B6B2B' } : null
       ].filter(Boolean));
@@ -743,9 +694,9 @@
       });
     });
 
-    /* v1.13.7: efek 3D, karusel testimoni, dan penghitung kunjungan */
+    /* v1.13.7: efek 3D dan penghitung kunjungan; v1.13.19: foto juara */
     pasang3D(root, pakai3d);
-    if (tampilTesti && testimoni.length) pasangKarusel(root, testimoni.length, pakai3d);
+    pasangFotoJuara(root);
     mulaiKunjungan();
 
     var fKontak = document.getElementById('form-kontak-publik');

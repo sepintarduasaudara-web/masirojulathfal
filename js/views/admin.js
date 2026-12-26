@@ -458,93 +458,89 @@
           '<div><label class="text-xs font-semibold block mb-1">Video TikTok yang ditampilkan (maks. 3, satu tautan per baris)</label><textarea name="tiktok_video" rows="3" placeholder="https://www.tiktok.com/@akun/video/1234567890123456789" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm font-mono">' + UI.esc(s.tiktok_video || '') + '</textarea></div>' +
           '<p class="sm:col-span-2 text-[11px] text-slate-500 -mt-1">Salin tautan dari tombol <b>Bagikan → Salin tautan</b>. Untuk TikTok pakai tautan lengkap yang memuat <code>/video/</code> (bukan tautan pendek vt.tiktok.com). Akun harus publik agar bisa tampil.</p>' +
 
-          '<p class="sm:col-span-2 font-bold text-xs uppercase text-light-primary pt-3 border-t border-slate-200 dark:border-white/10">8. Testimoni Alumni</p>' +
-          pilihYa('testimoni_tampil', 'Bagian Testimoni di Landing', 'Tampilkan', 'Sembunyikan') +
-          inp('testimoni_judul', 'Judul Bagian Testimoni', 'Kata Alumni Kami') +
-          '<input type="hidden" name="testimoni_alumni" id="inp-testi">' +
-          '<div class="sm:col-span-2 flex flex-col gap-2">' +
-            '<div class="flex items-center justify-between gap-2"><p class="text-xs text-slate-500">Maks. 12 alumni. Urutan di sini = urutan tampil.</p>' +
-            '<button type="button" id="btn-testi-tambah" class="btn-pill btn-mint text-xs"><span class="material-symbols-outlined text-base">add</span>Tambah Testimoni</button></div>' +
-            '<div id="testi-daftar" class="flex flex-col gap-2"></div>' +
-          '</div>' +
+          '<p class="sm:col-span-2 font-bold text-xs uppercase text-light-primary pt-3 border-t border-slate-200 dark:border-white/10">8. Juara 1 Setiap Kelas</p>' +
+          pilihYa('juara_tampil', 'Bagian Juara Kelas di Landing', 'Tampilkan', 'Sembunyikan') +
+          inp('juara_judul', 'Judul Bagian', 'Juara 1 Setiap Kelas') +
+          '<div><label class="text-xs font-semibold block mb-1" for="juara-per">Isi juara untuk semester</label><select id="juara-per" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></select></div>' +
+          '<div><label class="text-xs font-semibold block mb-1" for="juara-tayang">Semester yang tampil di halaman depan</label><select id="juara-tayang" name="juara_periode" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></select></div>' +
+          '<input type="hidden" name="juara_kelas" id="inp-juara">' +
+          '<div id="juara-daftar" class="sm:col-span-2 flex flex-col gap-2"></div>' +
+          '<p class="sm:col-span-2 text-[11px] text-slate-500">Nama dan foto diambil langsung dari <b>Data Siswa & Kartu Pelajar</b>. Bila datanya diubah di sana, halaman depan ikut berubah. Halaman ini bisa dilihat siapa saja, jadi pastikan orang tua/wali mengizinkan. Hilangkan centang <b>Foto</b> bila hanya nama yang boleh tampil.</p>' +
           '<div class="sm:col-span-2 flex justify-end pt-3"><button type="submit" class="btn-pill btn-primary text-xs">Simpan Seluruh Pengaturan Landing</button></div>' +
         '</form>' +
       '</div>';
 
-    /* v1.13.7 Testimoni alumni: daftar + tambah/ubah/hapus/urutkan (disimpan bersama tombol Simpan) */
-    var testi = [];
-    try { testi = JSON.parse(s.testimoni_alumni || '[]'); } catch (eT) { testi = []; }
-    if (!Array.isArray(testi)) testi = [];
-    var inpTesti = document.getElementById('inp-testi');
-    function gambarTesti() {
-      inpTesti.value = JSON.stringify(testi);
-      var el = document.getElementById('testi-daftar');
-      el.innerHTML = testi.length ? testi.map(function (t, i) {
-        return '<div class="flex items-start gap-3 p-3 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2' + (t.Tampil === 'Tidak' ? ' opacity-60' : '') + '">' +
-          (t.Foto ? '<img src="' + UI.esc(t.Foto) + '" alt="" class="w-11 h-11 rounded-full object-cover shrink-0">' : '<span class="w-11 h-11 rounded-full bg-light-primary text-white font-bold text-sm flex items-center justify-center shrink-0">' + UI.esc(String(t.Nama || '?').charAt(0).toUpperCase()) + '</span>') +
-          '<div class="flex-1 min-w-0"><p class="font-bold text-sm">' + UI.esc(t.Nama) + (t.Tampil === 'Tidak' ? ' <span class="text-[10px] font-semibold text-slate-500">(disembunyikan)</span>' : '') + '</p>' +
-          '<p class="text-xs text-slate-500">' + UI.esc([t.Angkatan, t.Kegiatan].filter(Boolean).join(' • ')) + '</p>' +
-          '<p class="text-xs text-slate-600 dark:text-slate-300 mt-1 line-clamp-2">' + UI.esc(t.Isi) + '</p></div>' +
-          '<div class="flex flex-wrap justify-end gap-1 shrink-0 max-w-[120px]">' +
-            '<button type="button" data-tn="naik" data-i="' + i + '" aria-label="Naikkan" class="w-8 h-8 rounded-full hover:bg-white dark:hover:bg-dark-surface flex items-center justify-center"' + (i ? '' : ' disabled') + '><span class="material-symbols-outlined text-lg">arrow_upward</span></button>' +
-            '<button type="button" data-tn="ubah" data-i="' + i + '" aria-label="Ubah" class="w-8 h-8 rounded-full hover:bg-white dark:hover:bg-dark-surface flex items-center justify-center"><span class="material-symbols-outlined text-lg">edit</span></button>' +
-            '<button type="button" data-tn="hapus" data-i="' + i + '" aria-label="Hapus" class="w-8 h-8 rounded-full hover:bg-danger-bg text-danger flex items-center justify-center"><span class="material-symbols-outlined text-lg">delete</span></button>' +
-          '</div></div>';
-      }).join('') : '<p class="text-sm text-slate-500 p-3 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2">Belum ada testimoni. Klik <b>Tambah Testimoni</b>.</p>';
-      el.querySelectorAll('[data-tn]').forEach(function (b) {
-        b.onclick = function () {
-          var i = Number(b.getAttribute('data-i')), aksi = b.getAttribute('data-tn');
-          if (aksi === 'naik' && i > 0) { var t = testi[i - 1]; testi[i - 1] = testi[i]; testi[i] = t; gambarTesti(); }
-          else if (aksi === 'ubah') formTesti(i);
-          else if (aksi === 'hapus' && confirm('Hapus testimoni ' + (testi[i].Nama || '') + '? (Klik Simpan agar tersimpan permanen)')) { testi.splice(i, 1); gambarTesti(); }
+    /* v1.13.19 Juara 1 per kelas & semester (disimpan bersama tombol Simpan) */
+    var bd = App.bootData || {}, inpJuara = document.getElementById('inp-juara');
+    var selPer = document.getElementById('juara-per'), selTayang = document.getElementById('juara-tayang');
+    var siswaPeta = {}, juara = [];
+    var siswaUrut = (bd.siswa || []).slice().sort(function (a, b) { return String(a.NamaLengkap).localeCompare(String(b.NamaLengkap), 'id'); });
+    siswaUrut.forEach(function (x) { siswaPeta[x.SiswaID] = x; });
+    function bacaJuara(teks) { try { var a = JSON.parse(teks || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+    juara = bacaJuara(s.juara_kelas);
+    var periodeAktif = (s.tahun_akademik_aktif || '') + ' ' + (s.semester_aktif || 'Ganjil');
+    function daftarPeriode() {
+      var set = {}, ok = /^\d{4}\/\d{4} (Ganjil|Genap)$/;
+      (bd.tahunAkademik || []).map(function (t) { return t.NamaTahun; }).concat(s.tahun_akademik_aktif || []).forEach(function (t) {
+        t = (String(t || '').match(/\d{4}\/\d{4}/) || [])[0];
+        if (t) { set[t + ' Ganjil'] = 1; set[t + ' Genap'] = 1; }
+      });
+      juara.forEach(function (x) { set[x.Periode] = 1; });
+      return Object.keys(set).filter(function (x) { return ok.test(x); }).sort().reverse();
+    }
+    function isiPilihanPeriode() {
+      var list = daftarPeriode(), kini = selPer.value || (list.indexOf(periodeAktif) > -1 ? periodeAktif : list[0]) || '';
+      var tayang = selTayang.options.length ? selTayang.value : (s.juara_periode || '');
+      var jml = function (p) { return juara.filter(function (x) { return x.Periode === p; }).length; };
+      selPer.innerHTML = list.map(function (p) { return '<option value="' + UI.esc(p) + '">' + UI.esc(p) + (jml(p) ? ' (' + jml(p) + ' kelas terisi)' : '') + '</option>'; }).join('');
+      selPer.value = kini;
+      selTayang.innerHTML = '<option value="">Otomatis: semester terbaru yang sudah diisi</option>' + list.filter(function (p) { return jml(p) || p === tayang; }).map(function (p) { return '<option value="' + UI.esc(p) + '">' + UI.esc(p) + '</option>'; }).join('');
+      selTayang.value = tayang;
+    }
+    function cariJuara(kelasId) { return juara.filter(function (x) { return x.Periode === selPer.value && x.KelasID === kelasId; })[0]; }
+    function gambarJuara() {
+      inpJuara.value = JSON.stringify(juara);
+      isiPilihanPeriode();
+      var kelas = (bd.kelas || []).map(function (k) { return { KelasID: k.KelasID, NamaKelas: k.NamaKelas, Tingkat: k.Tingkat }; });
+      // kelas yang sudah dihapus/diganti tetapi punya juara di semester ini tetap ditampilkan
+      juara.forEach(function (x) { if (x.Periode === selPer.value && !kelas.some(function (k) { return k.KelasID === x.KelasID; })) kelas.push({ KelasID: x.KelasID, NamaKelas: x.NamaKelas }); });
+      if (UI.bandingKelas) kelas.sort(UI.bandingKelas);
+      var el = document.getElementById('juara-daftar');
+      if (!selPer.value || !kelas.length) {
+        el.innerHTML = '<p class="text-sm text-slate-500 p-3 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2">' + (kelas.length ? 'Tahun akademik belum ada. Isi dulu di Master Data → Tahun Akademik.' : 'Data kelas belum ada. Isi dulu di Master Data → Kelas.') + '</p>';
+        return;
+      }
+      var opsi = function (x, pilih) { return '<option value="' + UI.esc(x.SiswaID) + '"' + (x.SiswaID === pilih ? ' selected' : '') + '>' + UI.esc(x.NamaLengkap) + (x.NamaKelas ? ' (' + UI.esc(x.NamaKelas) + ')' : '') + '</option>'; };
+      el.innerHTML = kelas.map(function (k) {
+        var j = cariJuara(k.KelasID) || {}, sis = siswaPeta[j.SiswaID];
+        var sekelas = siswaUrut.filter(function (x) { return x.KelasID === k.KelasID && x.Status !== 'Nonaktif'; });
+        var luar = sis && sekelas.indexOf(sis) === -1 ? '<optgroup label="Terpilih (kelas sekarang berbeda)">' + opsi(sis, j.SiswaID) + '</optgroup>' : '';
+        var ket = !j.SiswaID ? '' : !sis ? '<span class="text-danger">Siswa sudah tidak ada di Data Siswa</span>' : sis.FotoDriveID ? '<span class="text-emerald-700 dark:text-emerald-300">Foto tersedia</span>' : '<span class="text-amber-700 dark:text-amber-300">Belum ada foto, tampil inisial nama</span>';
+        return '<div class="p-3 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 grid grid-cols-1 sm:grid-cols-[7rem_minmax(0,1fr)_auto] gap-x-3 gap-y-2 sm:items-center">' +
+          '<p class="font-bold text-sm">' + UI.esc(k.NamaKelas) + '</p>' +
+          '<div class="min-w-0"><select data-jk="' + UI.esc(k.KelasID) + '" data-nama="' + UI.esc(k.NamaKelas) + '" aria-label="Juara 1 kelas ' + UI.esc(k.NamaKelas) + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option value="">— Belum dipilih —</option>' + luar +
+            '<optgroup label="Siswa kelas ini">' + sekelas.map(function (x) { return opsi(x, luar ? '' : j.SiswaID); }).join('') + '</optgroup>' +
+            '<option value="*">Cari dari kelas lain...</option></select>' +
+            (ket ? '<p class="text-[11px] mt-1 font-semibold">' + ket + '</p>' : '') + '</div>' +
+          '<label class="flex items-center gap-2 text-xs font-semibold min-h-[40px]' + (j.SiswaID ? '' : ' opacity-40') + '"><input type="checkbox" data-jf="' + UI.esc(k.KelasID) + '" class="rounded text-emerald-700"' + (j.Foto === 'Tidak' ? '' : ' checked') + (j.SiswaID ? '' : ' disabled') + '>Foto</label>' +
+        '</div>';
+      }).join('');
+      el.querySelectorAll('[data-jk]').forEach(function (b) {
+        b.onchange = function () {
+          var id = b.getAttribute('data-jk');
+          if (b.value === '*') { b.innerHTML = '<option value="">— Pilih dari semua siswa —</option>' + siswaUrut.map(function (x) { return opsi(x, ''); }).join(''); b.focus(); return; }
+          var lama = cariJuara(id);
+          juara = juara.filter(function (x) { return x !== lama; });
+          if (b.value) juara.push({ Periode: selPer.value, KelasID: id, NamaKelas: b.getAttribute('data-nama'), SiswaID: b.value, Foto: (lama && lama.Foto) || 'Ya' });
+          gambarJuara();
         };
       });
+      el.querySelectorAll('[data-jf]').forEach(function (b) {
+        b.onchange = function () { var x = cariJuara(b.getAttribute('data-jf')); if (x) { x.Foto = b.checked ? 'Ya' : 'Tidak'; inpJuara.value = JSON.stringify(juara); } };
+      });
     }
-    function formTesti(idx) {
-      var t = idx === null ? { Tampil: 'Ya' } : Object.assign({}, testi[idx]);
-      var f = function (n, l, max, ph) { return '<div><label class="text-xs font-semibold block mb-1">' + l + '</label><input name="' + n + '" maxlength="' + max + '" value="' + UI.esc(t[n] || '') + '" placeholder="' + (ph || '') + '" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></div>'; };
-      UI.openModal(idx === null ? 'Tambah Testimoni Alumni' : 'Ubah Testimoni Alumni',
-        '<form id="form-testi" class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
-          '<div class="sm:col-span-2">' + f('Nama', 'Nama Alumni *', 60, 'Contoh: Siti Aisyah').replace(/^<div>|<\/div>$/g, '') + '</div>' +
-          f('Angkatan', 'Angkatan / Tahun Lulus', 30, 'Contoh: Lulusan 2021') +
-          f('Kegiatan', 'Kegiatan Sekarang', 90, 'Contoh: Mahasiswa UIN Jakarta') +
-          '<div class="sm:col-span-2"><label class="text-xs font-semibold block mb-1">Isi Testimoni * <span class="font-normal text-slate-400">(maks. 400 huruf)</span></label><textarea name="Isi" required maxlength="400" rows="4" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' + UI.esc(t.Isi || '') + '</textarea></div>' +
-          '<div class="sm:col-span-2"><label class="text-xs font-semibold block mb-1">Foto Alumni (opsional)</label>' +
-            '<div class="flex items-center gap-3"><img id="testi-pratinjau" src="' + UI.esc(t.Foto || '') + '" alt="" class="w-14 h-14 rounded-full object-cover bg-slate-100 dark:bg-dark-surface-2' + (t.Foto ? '' : ' hidden') + '">' +
-            '<input type="file" accept="image/*" id="testi-file" class="text-xs flex-1 min-w-0"></div>' +
-            '<input name="Foto" value="' + UI.esc(t.Foto || '') + '" placeholder="atau tempel tautan foto https://..." class="mt-2 w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-xs font-mono"></div>' +
-          '<div><label class="text-xs font-semibold block mb-1">Status</label><select name="Tampil" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option value="Ya"' + (t.Tampil !== 'Tidak' ? ' selected' : '') + '>Tampilkan</option><option value="Tidak"' + (t.Tampil === 'Tidak' ? ' selected' : '') + '>Sembunyikan</option></select></div>' +
-          '<div class="sm:col-span-2 flex justify-end gap-2 pt-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-primary text-xs">Simpan ke Daftar</button></div>' +
-        '</form>');
-      var form = document.getElementById('form-testi');
-      var inFoto = form.querySelector('[name="Foto"]'), prev = document.getElementById('testi-pratinjau');
-      inFoto.addEventListener('input', function () { prev.src = inFoto.value; prev.classList.toggle('hidden', !inFoto.value); });
-      document.getElementById('testi-file').onchange = async function (ev) {
-        var file = ev.target.files && ev.target.files[0];
-        if (!file) return;
-        try {
-          var b64 = await UI.readFileAsDataUrl(file, { maxSide: 400 });
-          UI.toast('Mengunggah foto alumni...', 'info');
-          var r = await API.call('cms.fotoTestimoni', { fotoBase64: b64 });
-          if (r.success && r.data && r.data.url) { inFoto.value = r.data.url; prev.src = /^data:/.test(r.data.url) ? r.data.url : r.data.url; prev.classList.remove('hidden'); UI.toast('Foto alumni siap.', 'success'); }
-          else UI.toast(r.message || 'Foto gagal diunggah.', 'error');
-        } catch (er) { UI.toast(er.message, 'error'); }
-      };
-      form.onsubmit = function (ev) {
-        ev.preventDefault();
-        var row = {}; new FormData(form).forEach(function (v, k) { row[k] = String(v).trim(); });
-        if (!row.Nama || !row.Isi) { UI.toast('Nama dan isi testimoni wajib diisi.', 'error'); return; }
-        if (row.Foto && !/^https:\/\//i.test(row.Foto) && !/^img\//.test(row.Foto)) { UI.toast('Tautan foto harus diawali https://', 'error'); return; }
-        if (idx === null) {
-          if (testi.length >= 12) { UI.toast('Maksimal 12 testimoni.', 'error'); return; }
-          testi.push(row);
-        } else testi[idx] = row;
-        UI.closeModal(); gambarTesti();
-        UI.toast('Masuk daftar. Klik "Simpan Seluruh Pengaturan Landing" agar tampil di landing.', 'info');
-      };
-    }
-    document.getElementById('btn-testi-tambah').onclick = function () { formTesti(null); };
-    gambarTesti();
+    selPer.onchange = gambarJuara;
+    gambarJuara();
 
     /* v1.13.7 Statistik kunjungan untuk Superadmin */
     function tulisRingkas(k) {
@@ -564,12 +560,13 @@
 
     document.getElementById('form-landing-edit').onsubmit = async function (e) {
       e.preventDefault();
-      inpTesti.value = JSON.stringify(testi);
+      inpJuara.value = JSON.stringify(juara);
       var settings = {}; new FormData(e.target).forEach(function (v, k) { settings[k] = v; });
       var res = await API.call('cms.saveLanding', { settings: settings });
-      UI.toast(res.message, res.success ? 'success' : 'error');
+      if (res.success && res.data && res.data.juara_kelas === undefined) UI.toast('Pengaturan lain tersimpan, tetapi Juara Kelas BELUM: tempel Config.gs, Core.gs, Publik.gs terbaru ke Apps Script lalu terapkan Versi baru.', 'error');
+      else UI.toast(res.message, res.success ? 'success' : 'error');
       if (res.success && App.bootData) App.bootData.settings = res.data;
-      if (res.success && res.data && res.data.testimoni_alumni) { try { testi = JSON.parse(res.data.testimoni_alumni) || testi; gambarTesti(); } catch (eS) {} }
+      if (res.success && res.data && res.data.juara_kelas !== undefined) { s = res.data; juara = bacaJuara(res.data.juara_kelas); gambarJuara(); }
       if (res.success) {
         // Tampilkan akun hasil rapikan server (mis. @akun → tautan resmi)
         ['instagram_url', 'tiktok_url', 'instagram_post', 'tiktok_video', 'kunjungan_awal'].forEach(function (k) {
