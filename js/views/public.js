@@ -10,46 +10,39 @@
   var _kunj = null;          // v1.13.7 ringkasan kunjungan (sekali per sesi)
   var _kunjDiminta = false;
 
-  function renderLanding(root) {
-    paintLanding(root, _landingData || {
-      settings: {
-        nama_madrasah: 'MAS Sirojul Athfal',
-        subjudul_portal: 'Portal Resmi & SIM-SIRFAL',
-        hero_badge: 'Akreditasi A • Terintegrasi SIM-SIRFAL',
-        hero_judul: 'Yuk, Belajar di',
-        hero_judul_2: 'MAS Sirojul Athfal!',
-        hero_subjudul: 'Madrasah modern dengan kurikulum terpadu, pembinaan tahfidz, riset sains, dan keterbukaan informasi akademik serta keuangan langsung bagi orang tua.',
-        hero_cta_daftar: 'Daftar PPDB 2026/2027',
-        hero_cta_masuk: 'Masuk Portal',
-        eko_badge: 'Ekosistem Digital Madrasah',
-        eko_label: 'Transparansi Akademik & Keuangan',
-        eko_judul: 'Satu Portal 16 Peran Stakeholder',
-        eko_fitur_1_judul: 'Presensi & WA', eko_fitur_1_desc: 'Notifikasi real-time ke wali',
-        eko_fitur_2_judul: 'SPP & Kwitansi QR', eko_fitur_2_desc: 'Verifikasi HMAC anti-palsu',
-        eko_fitur_3_judul: 'E-Raport & LMS', eko_fitur_3_desc: 'Nilai, tugas & ujian CBT',
-        eko_fitur_4_judul: 'Laporan Dana BOS', eko_fitur_4_desc: 'Siap diaudit Excel/Word/PDF',
-        profil_1_judul: 'Kurikulum Terpadu', profil_1_isi: "Memadukan Kurikulum Nasional, Diniyah, dan program Tahfidz Al-Qur'an bersanad.",
-        profil_2_judul: 'Keuangan Transparan', profil_2_isi: 'Wali murid bebas mengecek tagihan SPP, unggah bukti, dan unduh kwitansi PDF ber-QR kapan saja.',
-        profil_3_judul: 'Pantau Kehadiran & Nilai', profil_3_isi: 'Presensi siswa, pengajuan izin digital, ekstrakurikuler, hingga E-Raport dalam satu portal.',
-        ppdb_banner_judul: 'Penerimaan Peserta Didik Baru Telah Dibuka',
-        ppdb_banner_subjudul: 'Daftar secara daring dari rumah, dapatkan nomor pendaftaran otomatis, dan pantau status verifikasi berkas secara real-time.',
-        footer_teks: '© 2026 MAS Sirojul Athfal • Ditenagai SIM-SIRFAL (Google Apps Script + GitHub Pages)',
-        ppdb_aktif: 'Ya',
-        alamat: 'Jl. Pendidikan Islam No. 45, Kota Nusantara',
-        telepon: '(021) 8890-4412',
-        email_resmi: 'info@sirojulathfal.sch.id'
-      },
-      stats: { siswaAktif: 0, guruTersertifikasi: 0, pendaftarPpdb: 0, kuotaPpdb: 0 },
-      artikel: [],
-      pengumuman: [],
-      galeri: [],
-      kalender: []
-    });
+  /*
+   * v1.13.16: selama data server belum ada, yang tampil hanya layar muat netral — tidak ada lagi isi contoh
+   * (akreditasi, alamat, telepon, status PPDB) yang bisa disangka data asli madrasah.
+   */
+  function paintMuatLanding(root, galat) {
+    root.innerHTML =
+      '<div id="lp-muat" class="min-h-dvh flex flex-col view-enter bg-[#F7F8F6] dark:bg-dark-bg">' +
+        '<header class="bg-white dark:bg-dark-surface border-b border-slate-200/70 dark:border-white/10">' +
+          '<div class="max-w-[1320px] mx-auto px-4 sm:px-8 h-[72px] flex items-center justify-between gap-4">' +
+            '<div class="flex items-center gap-3 min-w-0"><img src="img/logo.png" alt="" class="w-11 h-11 object-contain">' +
+              '<p class="font-title font-extrabold text-[15px] sm:text-base text-[#0B4D22] dark:text-white leading-tight">MAS Sirojul Athfal</p></div>' +
+            '<a href="#login" class="btn-pill text-sm text-white bg-[#0B6B2B] hover:bg-[#095723] shrink-0"><span class="material-symbols-outlined text-lg">login</span><span>Masuk</span></a>' +
+          '</div></header>' +
+        '<main class="flex-1 flex flex-col items-center justify-center gap-4 px-6 py-16 text-center">' +
+          '<img src="img/logo.png" alt="Logo MAS Sirojul Athfal" class="w-28 h-28 object-contain">' +
+          '<h1 class="font-display font-extrabold text-2xl sm:text-3xl text-[#0B3D1C] dark:text-white">MAS Sirojul Athfal</h1>' +
+          '<p role="status" class="text-sm text-slate-600 dark:text-slate-300 max-w-sm">' + (galat ? 'Informasi madrasah belum bisa dimuat. Periksa koneksi internet, lalu coba lagi.' : 'Memuat informasi madrasah...') + '</p>' +
+          (galat ? '<button type="button" id="lp-muat-ulang" class="btn-pill btn-primary text-sm">Coba Lagi</button>' : '') +
+        '</main></div>';
+    if (galat) document.getElementById('lp-muat-ulang').onclick = function () { renderLanding(root); };
+  }
 
+  function renderLanding(root) {
+    if (_landingData) paintLanding(root, _landingData); else paintMuatLanding(root, false);
+    var gagal = function () { if (!_landingData && App.currentRoute() === 'landing') paintMuatLanding(root, true); };
+    var batas = setTimeout(gagal, 25000);
+
+    // Kunjungan berikutnya memakai data asli terakhir (maks. 7 hari) sambil diperbarui dari server
     API.swr('public.landing', {}, function (data) {
+      clearTimeout(batas);
       _landingData = data;
       if (App.currentRoute() === 'landing') paintLanding(root, data);
-    });
+    }, { ttlMs: 7 * 864e5, onError: function () { clearTimeout(batas); gagal(); } });
   }
 
   /** Hanya gambar https:// atau berkas lokal img/ yang boleh dipakai dari pengaturan */
@@ -487,7 +480,7 @@
       ['Guru & Staf', Number(st.guruTersertifikasi || 0).toLocaleString('id-ID')],
       ['Pendaftar PPDB', (st.pendaftarPpdb || 0) + (st.kuotaPpdb ? ' / ' + st.kuotaPpdb : '')],
       ['Tahun Akademik', (s.tahun_akademik_aktif || '-') + (s.semester_aktif ? ' ' + s.semester_aktif : '')],
-      ['Akreditasi', s.akreditasi || 'A'],
+      ['Akreditasi', s.akreditasi || '-'],
       ['Berita Terbit', String(artikel.length)],
       ['Agenda Mendatang', String(kalender.length)]
     ];
@@ -559,7 +552,7 @@
                 '<span class="lp-koin-muka lp-koin-belakang"><img src="img/logo.png" alt=""></span>' +
               '</div></div>' +
               '<div class="lp-chip lp-chip-a" aria-hidden="true"><span class="lp-chip-ikon"><span class="material-symbols-outlined text-xl">groups</span></span><span><small>Siswa Aktif</small>' + Number(st.siswaAktif || 0).toLocaleString('id-ID') + '</span></div>' +
-              '<div class="lp-chip lp-chip-b" aria-hidden="true"><span class="lp-chip-ikon"><span class="material-symbols-outlined text-xl">workspace_premium</span></span><span><small>Akreditasi</small>' + UI.esc(s.akreditasi || 'A') + '</span></div>' +
+              (s.akreditasi ? '<div class="lp-chip lp-chip-b" aria-hidden="true"><span class="lp-chip-ikon"><span class="material-symbols-outlined text-xl">workspace_premium</span></span><span><small>Akreditasi</small>' + UI.esc(s.akreditasi) + '</span></div>' : '') +
               '</div>' +
             '</div>' +
           '</div>' +

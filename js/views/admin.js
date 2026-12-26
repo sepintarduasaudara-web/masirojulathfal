@@ -215,7 +215,9 @@
           '<form id="form-cms-png" class="flex flex-col gap-3">' +
             '<input required name="Judul" placeholder="Judul Pengumuman *" class="' + kelasInput + '">' +
             '<select name="Kategori" class="' + kelasInput + '">' + KATEGORI.map(function (k) { return '<option>' + k + '</option>'; }).join('') + '</select>' +
-            '<input name="TargetPeran" value="Semua" placeholder="Target (Semua / Siswa,Ortu / Guru)" class="' + kelasInput + '">' +
+            '<label class="flex flex-col gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">Ditujukan untuk' +
+              '<input name="TargetPeran" value="Semua" placeholder="Semua" class="' + kelasInput + ' font-normal">' +
+              '<span class="font-normal text-slate-500">Contoh: Semua — Siswa,Ortu — Guru (semua guru & staf) — Wali Kelas</span></label>' +
             '<textarea required name="Isi" rows="4" placeholder="Isi pengumuman..." class="' + kelasInput + '"></textarea>' +
             '<label class="flex flex-col gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">Tampil sampai tanggal' +
               '<input type="date" name="BerlakuSampai" class="' + kelasInput + ' font-normal">' +
