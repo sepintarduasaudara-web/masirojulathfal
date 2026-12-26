@@ -201,6 +201,7 @@
     if (res && res.success && res.data) {
       API.setSession(res.data.token, res.data.user);
       API.invalidate();
+      if (global.PengumumanPortal) PengumumanPortal.tandaiLogin(); // v1.13.14: tampilkan pengumuman setelah login
     }
     return res;
   }
@@ -226,6 +227,7 @@
     API.call('auth.logout', {}).catch(function () {});
     API.setSession('', null);
     API.invalidate();
+    if (global.App && App.lupakanDataAkun) App.lupakanDataAkun(); // v1.13.15
   }
 
   global.Auth = {

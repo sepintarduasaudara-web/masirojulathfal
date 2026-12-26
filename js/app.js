@@ -7,6 +7,7 @@
 
   var _currentRoute = 'landing';
   var _bootData = null;
+  var _adaDataAkun = false; // v1.13.15: halaman ini pernah memuat data sebuah akun
   var _expandedGroup = 'master';
 
   function esc(str) {
@@ -503,6 +504,7 @@
     var paintModule = function (boot) {
       sudahDigambar = true;
       _bootData = boot;
+      _adaDataAkun = true;
       global.App.bootData = boot;
       cekVersiServer();
       setTimeout(muatPustakaNanti, 700);
@@ -543,7 +545,7 @@
       paintModule(_bootData);
       if (groupId === 'dashboard') {
         API.swr('app.boot', {}, function (fresh, fromCache) {
-          if (!fromCache && parseHash().group === 'dashboard') paintModule(fresh);
+          if (!fromCache && parseHash().group === 'dashboard') { paintModule(fresh); cekPengumuman(fresh); }
         });
       }
       return;
@@ -561,7 +563,7 @@
           return;
         }
       }
-      if (parseHash().route === 'app') paintModule(boot);
+      if (parseHash().route === 'app') { paintModule(boot); if (!fromCache) cekPengumuman(boot); }
     }, { force: force, onError: function (pesan) {
       if (!sudahDigambar && parseHash().route === 'app') tampilGagal(main, pesan || 'Gagal memuat data dari server.', 'Periksa koneksi internet. Bila koneksi baik: buka Apps Script → pastikan tidak ada berkas .gs yang error (tanda merah) → Terapkan → Kelola deployment → Versi baru.', groupId, subId);
     } });
@@ -573,6 +575,12 @@
     }, 25000);
   }
 
+  /** v1.13.14: jendela pengumuman, hanya di dashboard & dari data server terbaru. Bila gagal, portal tetap jalan. */
+  function cekPengumuman(boot) {
+    if (parseHash().group !== 'dashboard') return;
+    try { if (global.PengumumanPortal) PengumumanPortal.cek(boot); } catch (e) { if (global.console) console.error(e); }
+  }
+
   var _pustakaDipicu = false;
   function muatPustakaNanti() {
     if (_pustakaDipicu) return; _pustakaDipicu = true;
@@ -580,7 +588,7 @@
     if (global.requestIdleCallback) requestIdleCallback(jalan, { timeout: 3000 }); else setTimeout(jalan, 300);
   }
   /* ---------- v1.13.1 Pengaman tampilan: tidak pernah blank ---------- */
-  var VERSI_TAMPILAN = '1.13.11';
+  var VERSI_TAMPILAN = '1.13.15';
   function tampilGagal(main, pesan, saran, groupId, subId) {
     if (!main) return;
     main.innerHTML = '<div class="max-w-xl mx-auto my-10 sirfal-card p-6 flex flex-col gap-4 view-enter" data-galat-muat role="alert">' +
@@ -664,8 +672,23 @@
     } catch (e) {}
   }
 
+  /** v1.13.15: saat logout, data akun langsung dibuang dari memori */
+  function lupakanDataAkun() { _bootData = null; global.App.bootData = null; }
+  /**
+   * v1.13.15: masuk portal setelah login. Bila halaman ini pernah memuat data akun lain, halaman dimuat ulang
+   * agar seluruh data akun sebelumnya (termasuk yang disimpan tiap menu) benar-benar bersih.
+   */
+  function masukPortal() {
+    if (!_adaDataAkun) { navigate('app/dashboard'); return; }
+    lupakanDataAkun();
+    global.history.replaceState(null, '', '#app/dashboard');
+    global.location.reload();
+  }
+
   global.App = {
     navigate: navigate,
+    masukPortal: masukPortal,
+    lupakanDataAkun: lupakanDataAkun,
     toggleTheme: toggleTheme,
     currentRoute: function () { return _currentRoute; },
     bootData: null

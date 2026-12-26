@@ -465,7 +465,8 @@
     var st = data.stats || {};
     var ppdbAktif = s.ppdb_aktif !== 'Tidak' && s.fitur_ppdb !== 'Tidak';
     var artikel = data.artikel || [];
-    var pengumuman = data.pengumuman || [];
+    // v1.13.15: yang sudah lewat tanggal berakhir tidak ditampilkan
+    var pengumuman = (data.pengumuman || []).filter(function (x) { return !global.PengumumanPortal || PengumumanPortal.berlaku(x); });
     var galeri = data.galeri || [];
     var kalender = data.kalender || [];
     var nama = s.nama_madrasah || 'MAS Sirojul Athfal';
@@ -1018,7 +1019,7 @@
       btn.disabled = false;
       if (res && res.success) {
         UI.toast(res.message, 'success');
-        App.navigate('app/dashboard');
+        if (App.masukPortal) App.masukPortal(); else App.navigate('app/dashboard');
       } else {
         UI.toast((res && res.message) || 'Gagal masuk', 'error');
         if (res && res.code === 'NEEDS_ACTIVATION') openAktivasiModal(mode);

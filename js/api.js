@@ -592,6 +592,8 @@
           var nu = Object.assign({}, u, { role: p.roleKode, roleNama: p.roleKode, refId: (p.roleKode === 'ORTU' || p.roleKode === 'SISWA') ? 'SIS-0001' : 'GRU-0001' });
           return ok({ token: 'demo-token-' + p.roleKode, user: nu }, 'Berpindah peran ke ' + p.roleKode);
         }
+        case 'public.announcements':
+          return ok((db.Pengumuman || []).filter(function (x) { return String(x.Dipublikasikan) !== 'Tidak'; }));
         case 'public.landing':
           return ok({
             settings: db.settings,
@@ -869,7 +871,9 @@
         }
         case 'cms.savePengumuman': {
           var pg2 = Object.assign({ PengumumanID: 'PNG-' + Date.now(), TanggalTerbit: today(), Dipublikasikan: 'Ya' }, p.row || p);
-          db.Pengumuman.unshift(pg2); saveDb(db); return ok(pg2, 'Pengumuman disimpan.');
+          var idxPg = db.Pengumuman.findIndex(function (x) { return x.PengumumanID === pg2.PengumumanID; });
+          if (idxPg > -1) db.Pengumuman[idxPg] = Object.assign({}, db.Pengumuman[idxPg], pg2); else db.Pengumuman.unshift(pg2);
+          saveDb(db); return ok(pg2, 'Pengumuman disimpan.');
         }
         case 'kunjungan.reset':
           db.Kunjungan = { total: 0, unik: 0, h: {} }; saveDb(db);

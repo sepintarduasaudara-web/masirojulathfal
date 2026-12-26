@@ -201,44 +201,128 @@
     };
   }
 
+  /* v1.13.15: tanggal berakhir, edit, dan hapus. "Hapus" = Dipublikasikan 'Tidak' (baris tetap ada di database). */
   function renderPengumuman(body) {
     var bisaTulis = Auth.hasRole(['KEPALA_MADRASAH', 'PEMBINA_OSIS', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN']);
+    var KATEGORI = ['Akademik', 'PPDB', 'Keuangan', 'Kesiswaan'];
+    var KOLOM = ['PengumumanID', 'Judul', 'Kategori', 'TargetPeran', 'Isi', 'TanggalTerbit', 'BerlakuSampai', 'Prioritas', 'Dipublikasikan'];
+    var kelasInput = 'rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm';
+    var daftar = [], sedangEdit = null;
+
     body.innerHTML =
       '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
-        (bisaTulis ? '<div class="lg:col-span-5 sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Buat Pengumuman Sekolah</h3>' +
+        (bisaTulis ? '<div class="lg:col-span-5 sirfal-card p-5"><h3 id="png-form-judul" class="font-title font-bold text-base mb-3">Buat Pengumuman Sekolah</h3>' +
           '<form id="form-cms-png" class="flex flex-col gap-3">' +
-            '<input required name="Judul" placeholder="Judul Pengumuman *" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<select name="Kategori" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option>Akademik</option><option>PPDB</option><option>Keuangan</option><option>Kesiswaan</option></select>' +
-            '<input name="TargetPeran" value="Semua" placeholder="Target (Semua / Siswa,Ortu / Guru)" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-            '<textarea required name="Isi" rows="4" placeholder="Isi pengumuman..." class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></textarea>' +
-            '<button type="submit" class="btn-pill btn-emerald text-xs">Terbitkan Pengumuman</button>' +
+            '<input required name="Judul" placeholder="Judul Pengumuman *" class="' + kelasInput + '">' +
+            '<select name="Kategori" class="' + kelasInput + '">' + KATEGORI.map(function (k) { return '<option>' + k + '</option>'; }).join('') + '</select>' +
+            '<input name="TargetPeran" value="Semua" placeholder="Target (Semua / Siswa,Ortu / Guru)" class="' + kelasInput + '">' +
+            '<textarea required name="Isi" rows="4" placeholder="Isi pengumuman..." class="' + kelasInput + '"></textarea>' +
+            '<label class="flex flex-col gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">Tampil sampai tanggal' +
+              '<input type="date" name="BerlakuSampai" class="' + kelasInput + ' font-normal">' +
+              '<span class="font-normal text-slate-500">Kosongkan bila tidak ada batas waktu.</span></label>' +
+            '<div class="flex flex-wrap gap-2"><button type="submit" id="png-simpan" class="btn-pill btn-emerald text-xs flex-1">Terbitkan Pengumuman</button>' +
+              '<button type="button" id="png-batal" class="btn-pill btn-outline text-xs hidden">Batal Edit</button></div>' +
           '</form></div>' : '') +
-        '<div class="' + (bisaTulis ? 'lg:col-span-7' : 'lg:col-span-12') + ' sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Daftar Pengumuman Aktif</h3><div id="png-list-tbl">Memuat...</div></div>' +
+        '<div class="' + (bisaTulis ? 'lg:col-span-7' : 'lg:col-span-12') + ' sirfal-card p-5"><h3 class="font-title font-bold text-base mb-3">Daftar Pengumuman</h3><div id="png-list-tbl">Memuat...</div></div>' +
       '</div>';
 
-    function loadP() {
-      API.swr('public.landing', {}, function (d) {
+    var form = document.getElementById('form-cms-png');
+
+    function gambar() {
+      var el = document.getElementById('png-list-tbl');
+      if (!el) return;
+      var list = bisaTulis ? daftar : daftar.filter(PengumumanPortal.berlaku);
+      el.innerHTML = list.length ? list.map(function (x) {
+        var habis = !PengumumanPortal.berlaku(x);
+        var info = [PengumumanPortal.tanggal(x.TanggalTerbit), x.Kategori, x.TargetPeran, x.BerlakuSampai ? 'Sampai ' + PengumumanPortal.tanggal(x.BerlakuSampai) : ''].filter(Boolean).join(' • ');
+        return '<div class="p-4 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 mb-2">' +
+          '<p class="text-[11px] text-slate-500">' + UI.esc(info) + (habis ? ' <span class="ml-1 px-2 py-0.5 rounded-full bg-warning-bg text-amber-900 font-semibold">Sudah berakhir</span>' : '') + '</p>' +
+          '<p class="font-bold text-sm break-words">' + UI.esc(x.Judul) + '</p>' +
+          '<p class="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line break-words">' + UI.esc(x.Isi || '') + '</p>' +
+          (bisaTulis ? '<div class="flex gap-2 mt-3">' +
+            '<button type="button" data-png-edit="' + UI.esc(x.PengumumanID) + '" class="btn-pill btn-outline text-xs">Edit</button>' +
+            '<button type="button" data-png-hapus="' + UI.esc(x.PengumumanID) + '" class="btn-pill bg-danger-bg text-danger text-xs">Hapus</button></div>' : '') +
+        '</div>';
+      }).join('') : '<p class="text-sm text-slate-500">Belum ada pengumuman.</p>';
+      el.querySelectorAll('[data-png-edit]').forEach(function (b) { b.onclick = function () { mulaiEdit(cari(b.getAttribute('data-png-edit'))); }; });
+      el.querySelectorAll('[data-png-hapus]').forEach(function (b) { b.onclick = function () { hapus(cari(b.getAttribute('data-png-hapus')), b); }; });
+    }
+    function cari(id) { return daftar.filter(function (x) { return String(x.PengumumanID) === id; })[0]; }
+
+    function muat() {
+      return API.call('public.announcements', {}, { force: true }).then(function (res) {
+        if (res && res.success) { daftar = res.data || []; gambar(); return; }
+        throw new Error((res && res.message) || 'Gagal memuat pengumuman.');
+      }).catch(function (err) {
         var el = document.getElementById('png-list-tbl');
-        var list = ((d && d.pengumuman) || []).concat(((App.bootData && App.bootData.pengumuman) || []));
-        var unik = {};
-        list = list.filter(function (x) { if (unik[x.PengumumanID]) return false; unik[x.PengumumanID] = true; return true; });
-        if (el) el.innerHTML = list.length ? list.map(function (x) {
-          return '<div class="p-4 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 mb-2">' +
-            '<p class="text-[11px] text-slate-500">' + UI.esc(x.TanggalTerbit) + ' • ' + UI.esc(x.Kategori || '') + (x.TargetPeran ? ' • ' + UI.esc(x.TargetPeran) : '') + '</p>' +
-            '<p class="font-bold text-sm">' + UI.esc(x.Judul) + '</p>' +
-            '<p class="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line">' + UI.esc(x.Isi || '') + '</p></div>';
-        }).join('') : '<p class="text-sm text-slate-500">Belum ada pengumuman.</p>';
+        if (el && !daftar.length) el.innerHTML = '<p class="text-sm text-danger">' + UI.esc(err.message || 'Gagal memuat pengumuman.') + '</p>';
       });
     }
-    loadP();
 
-    var fPng = document.getElementById('form-cms-png');
-    if (fPng) fPng.onsubmit = async function (e) {
+    /** Baris lengkap untuk disimpan: kolom lain (tanggal terbit, prioritas) tidak ikut berubah */
+    function baris(x, ubah) {
+      var r = {};
+      KOLOM.forEach(function (k) { if (x[k] !== undefined && x[k] !== null) r[k] = x[k]; });
+      return Object.assign(r, ubah);
+    }
+    async function simpan(row) {
+      try {
+        var res = await API.call('cms.savePengumuman', { row: row });
+        return res || { success: false, message: 'Server tidak menjawab.' };
+      } catch (e) { return { success: false, message: 'Gagal terhubung ke server. Periksa koneksi internet.' }; }
+    }
+
+    function modeForm(x) {
+      sedangEdit = x || null;
+      form.reset();
+      var sel = form.elements.Kategori;
+      sel.querySelectorAll('[data-lama]').forEach(function (o) { o.remove(); });
+      if (x) {
+        if (x.Kategori && KATEGORI.indexOf(x.Kategori) === -1) {
+          var o = document.createElement('option'); o.textContent = x.Kategori; o.setAttribute('data-lama', '1'); sel.appendChild(o);
+        }
+        form.elements.Judul.value = x.Judul || '';
+        if (x.Kategori) sel.value = x.Kategori;
+        form.elements.TargetPeran.value = x.TargetPeran || 'Semua';
+        form.elements.Isi.value = x.Isi || '';
+        form.elements.BerlakuSampai.value = String(x.BerlakuSampai || '').slice(0, 10);
+      }
+      document.getElementById('png-form-judul').textContent = x ? 'Edit Pengumuman' : 'Buat Pengumuman Sekolah';
+      document.getElementById('png-simpan').textContent = x ? 'Simpan Perubahan' : 'Terbitkan Pengumuman';
+      document.getElementById('png-batal').classList.toggle('hidden', !x);
+    }
+    function mulaiEdit(x) {
+      if (!x) return;
+      modeForm(x);
+      form.scrollIntoView({ block: 'center' });
+      form.elements.Judul.focus({ preventScroll: true });
+    }
+    async function hapus(x, btn) {
+      if (!x || !confirm('Hapus pengumuman "' + String(x.Judul || '').trim() + '"?\n\nPengumuman tidak akan tampil lagi di portal dan halaman depan.')) return;
+      btn.disabled = true;
+      var res = await simpan(baris(x, { Dipublikasikan: 'Tidak' }));
+      UI.toast(res.success ? 'Pengumuman dihapus.' : res.message, res.success ? 'success' : 'error');
+      if (!res.success) { btn.disabled = false; return; }
+      if (sedangEdit && sedangEdit.PengumumanID === x.PengumumanID && document.body.contains(form)) modeForm(null);
+      daftar = daftar.filter(function (y) { return y.PengumumanID !== x.PengumumanID; });
+      gambar();
+    }
+
+    muat();
+
+    if (!form) return;
+    document.getElementById('png-batal').onclick = function () { modeForm(null); };
+    form.onsubmit = async function (e) {
       e.preventDefault();
-      var row = {}; new FormData(e.target).forEach(function (v, k) { row[k] = v; });
-      var res = await API.call('cms.savePengumuman', { row: row });
+      var btn = document.getElementById('png-simpan');
+      var isi = {}; new FormData(form).forEach(function (v, k) { isi[k] = v; });
+      btn.disabled = true;
+      var res = await simpan(sedangEdit ? baris(sedangEdit, isi) : isi);
+      btn.disabled = false;
       UI.toast(res.message, res.success ? 'success' : 'error');
-      if (res.success) { e.target.reset(); loadP(); }
+      if (!res.success || !document.body.contains(form)) return;
+      modeForm(null);
+      muat();
     };
   }
 
