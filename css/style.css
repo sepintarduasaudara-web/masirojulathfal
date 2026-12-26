@@ -386,3 +386,51 @@ html, body {
 @media (min-width: 1024px) { .lp-3d .lp-kubus.lp-kubus-lg { display: block; } }
 @media (min-width: 768px) { .lp-3d .lp-kubus.lp-kubus-md { display: block; } }
 .lp-3d .lp-ubin-wadah { padding-top: 12px; margin-top: -12px; padding-bottom: 16px; }
+
+/* ---------- v1.13.18 Halaman masuk: latar benda 3D ---------- */
+/* .lg-halaman ditulis dua kali agar mengalahkan padding bawaan Tailwind yang dimuat belakangan */
+.lg-halaman.lg-halaman { position: relative; isolation: isolate; overflow: hidden; align-items: flex-start; padding-top: 142px;
+  background: radial-gradient(60% 55% at 12% 18%, #FFF6D8 0%, transparent 70%), radial-gradient(55% 60% at 90% 12%, #CFEFE0 0%, transparent 72%), radial-gradient(80% 60% at 50% 110%, #A9DDBF 0%, transparent 70%), linear-gradient(180deg, #EAF8F0, #D3EEDF); }
+.dark .lg-halaman { background: radial-gradient(60% 55% at 12% 18%, rgba(242,183,5,.12) 0%, transparent 70%), radial-gradient(80% 60% at 50% 110%, rgba(22,163,74,.28) 0%, transparent 70%), linear-gradient(180deg, #0B120E, #0F1F16); }
+.lg-latar { position: absolute; inset: 0; z-index: -1; pointer-events: none; user-select: none; }
+.lg-kartu { box-shadow: 0 2px 0 rgba(255,255,255,.6) inset, 0 40px 70px -28px rgba(9, 60, 30, .45), 0 12px 26px -14px rgba(9, 60, 30, .28); }
+.dark .lg-kartu { box-shadow: 0 40px 70px -28px rgba(0, 0, 0, .8); }
+.lg-panel { position: relative; isolation: isolate; }
+.lg-panel::after { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .09;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' fill='none' stroke='%23fff' stroke-width='1.5'%3E%3Crect x='18' y='18' width='36' height='36'/%3E%3Crect x='18' y='18' width='36' height='36' transform='rotate(45 36 36)'/%3E%3Cpath d='M0 36h10.5M61.5 36H72M36 0v10.5M36 61.5V72'/%3E%3C/svg%3E");
+  -webkit-mask-image: linear-gradient(200deg, #000, transparent 75%); mask-image: linear-gradient(200deg, #000, transparent 75%); }
+.lg-benda { position: absolute; display: none; opacity: 0; transition: opacity .7s ease, transform .5s cubic-bezier(.2,.7,.2,1); }
+.lg-benda.lg-siap { opacity: 1; }
+.lg-benda img { position: relative; display: block; width: 100%; height: auto; animation: lg-apung 8s ease-in-out var(--tunda, 0s) infinite; }
+.lg-benda::before { content: ""; position: absolute; left: 4%; right: 4%; bottom: -5%; height: 13%; border-radius: 50%; background: radial-gradient(closest-side, rgba(8, 62, 32, .38), transparent); }
+.dark .lg-benda::before { background: radial-gradient(closest-side, rgba(0,0,0,.6), transparent); }
+.dark .lg-benda img { filter: brightness(.88); }
+.lg-quran img { animation: none; }
+.lg-quran::after { content: ""; position: absolute; z-index: -1; inset: -22% -45%; background: radial-gradient(closest-side, rgba(255, 214, 92, .5), transparent); }
+@keyframes lg-apung { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-9px) rotate(1.2deg); } }
+
+/* HP & tablet: barisan benda di atas kartu */
+.lg-quran { display: block; width: 66px; top: 16px; left: calc(50% - 33px); }
+.lg-tumpuk { display: block; width: 98px; top: 38px; left: 6%; }
+.lg-globe { display: block; width: 70px; top: 32px; right: 8%; }
+@media (min-width: 640px) {
+  .lg-kaca { display: block; width: 74px; top: 40px; left: 31%; }
+  .lg-mikro { display: block; width: 58px; top: 26px; right: 30%; }
+}
+/* Laptop & layar lebar: benda mengelilingi kartu (kartu selebar 1024px) */
+@media (min-width: 1200px) {
+  .lg-halaman.lg-halaman { --sisi: calc((100vw - 1024px) / 2); align-items: center; padding-top: 2rem; }
+  .lg-benda { display: block; }
+  .lg-quran { width: min(250px, var(--sisi) * .78, 24vh); top: 7%; left: calc(var(--sisi) * .12); }
+  .lg-tumpuk { width: min(320px, var(--sisi) * .9, 31vh); top: auto; bottom: 7%; left: calc(var(--sisi) * .05); }
+  .lg-globe { width: min(220px, var(--sisi) * .74, 23vh); top: 6%; right: calc(var(--sisi) * .14); }
+  .lg-labu { width: min(290px, var(--sisi) * .86, 29vh); top: 40%; right: calc(var(--sisi) * .06); }
+  .lg-mikro { width: min(170px, var(--sisi) * .62, 15.5vh); top: auto; bottom: 5%; right: calc(var(--sisi) * .26); }
+  .lg-kaca { width: 12vh; max-width: 130px; top: 3%; left: 34%; }
+  .lg-alat { width: 11.5vh; max-width: 130px; bottom: 2.5%; left: calc(var(--sisi) + 40px); }
+  .lg-buka { width: 23vh; max-width: 270px; bottom: 3%; left: calc(50% - 11.5vh); }
+  .lg-penggaris { width: 14vh; max-width: 160px; bottom: 2.5%; right: calc(var(--sisi) + 40px); }
+}
+/* layar pendek: benda di atas & bawah kartu disembunyikan agar tidak terpotong */
+@media (min-width: 1200px) and (max-height: 690px) { .lg-kaca, .lg-alat, .lg-buka, .lg-penggaris { display: none; } }
+@media (prefers-reduced-motion: reduce) { .lg-benda, .lg-benda img { transition: none; animation: none; } }

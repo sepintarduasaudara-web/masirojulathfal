@@ -885,6 +885,36 @@
    * HALAMAN MASUK: KODE PEGAWAI (GURU) • NISN (SISWA/WALI) • ADMIN DARURAT
    * (Tanpa Google Authentication)
    * ========================================================================== */
+  /* v1.13.18: benda 3D di latar halaman masuk (gambar jadi, bukan render langsung, agar ringan di HP).
+   * Angka = kedalaman gerak saat kursor digeser. Al-Qur'an selalu di atas, tidak tertutup kartu, dan tidak diayun. */
+  var BENDA_LOGIN = [['kaca', 10], ['globe', 18], ['labu', 26], ['mikro', 20], ['penggaris', 14], ['buka', 24], ['alat', 16], ['tumpuk', 22], ['quran', 8]];
+  function htmlLatarLogin() {
+    return '<div class="lg-latar" aria-hidden="true">' + BENDA_LOGIN.map(function (b, i) {
+      return '<div class="lg-benda lg-' + b[0] + '" data-dalam="' + b[1] + '" style="--tunda:' + (-i * 1.3) + 's"><img src="img/login/' + b[0] + '.webp" alt="" decoding="async" draggable="false"></div>';
+    }).join('') + '</div>';
+  }
+  function hidupkanLatarLogin(root) {
+    var wadah = root.querySelector('.lg-halaman');
+    if (!wadah) return;
+    wadah.querySelectorAll('.lg-benda img').forEach(function (g) {
+      var siap = function () { g.parentNode.classList.add('lg-siap'); };
+      if (g.complete && g.naturalWidth) siap(); else g.onload = siap;
+    });
+    if (REDUKSI_GERAK || !global.matchMedia || !global.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    var benda = [].slice.call(wadah.querySelectorAll('.lg-benda')), raf = 0, x = 0, y = 0;
+    wadah.addEventListener('pointermove', function (e) {
+      x = e.clientX / global.innerWidth - .5; y = e.clientY / global.innerHeight - .5;
+      if (raf) return;
+      raf = requestAnimationFrame(function () {
+        raf = 0;
+        benda.forEach(function (b) {
+          var d = Number(b.getAttribute('data-dalam'));
+          b.style.transform = 'translate3d(' + (-x * d).toFixed(1) + 'px,' + (-y * d).toFixed(1) + 'px,0)';
+        });
+      });
+    }, { passive: true });
+  }
+
   function renderLogin(root) {
     var mode = 'guru'; // 'guru' | 'siswa' | 'admin'
     var demoBanner = API.isDemoMode()
@@ -895,10 +925,10 @@
       : '';
 
     root.innerHTML =
-      '<div class="min-h-dvh flex items-center justify-center p-4 sm:p-8 view-enter">' +
-        '<main class="w-full max-w-5xl rounded-3xl bg-white dark:bg-dark-surface shadow-xl border border-slate-200/60 dark:border-white/10 overflow-hidden grid grid-cols-1 lg:grid-cols-12">' +
+      '<div class="lg-halaman min-h-dvh flex justify-center p-4 sm:p-8 view-enter">' + htmlLatarLogin() +
+        '<main class="lg-kartu w-full max-w-5xl rounded-3xl bg-white dark:bg-dark-surface border border-slate-200/60 dark:border-white/10 overflow-hidden grid grid-cols-1 lg:grid-cols-12">' +
           /* Panel Hijau Kiri */
-          '<section class="lg:col-span-5 sirfal-hero-card rounded-none p-7 sm:p-9 flex flex-col justify-between gap-6">' +
+          '<section class="lg-panel lg:col-span-5 sirfal-hero-card rounded-none p-7 sm:p-9 flex flex-col justify-between gap-6">' +
             '<div class="flex flex-col gap-5">' +
               '<a href="#landing" class="self-start btn-pill bg-white/15 text-white hover:bg-white/25 text-xs min-h-[40px] px-4">' +
                 '<span class="material-symbols-outlined text-base">arrow_back</span><span>Kembali ke Beranda</span>' +
@@ -908,9 +938,9 @@
                 '<div><p class="font-title font-bold text-lg">MAS Sirojul Athfal</p><p class="text-xs text-emerald-100">Sistem Informasi Manajemen Madrasah</p></div>' +
               '</div>' +
               '<h1 class="font-headline font-bold text-2xl leading-snug">Masuk Portal dengan Kode Pegawai atau NISN</h1>' +
-              '<p class="text-sm text-emerald-100 leading-relaxed">Guru dan staf masuk menggunakan Kode Pegawai atau NIK, sedangkan siswa dan wali murid masuk menggunakan NISN.</p>' +
+              '<p class="hidden sm:block text-sm text-emerald-100 leading-relaxed">Guru dan staf masuk menggunakan Kode Pegawai atau NIK, sedangkan siswa dan wali murid masuk menggunakan NISN.</p>' +
             '</div>' +
-            '<div class="pt-5 border-t border-white/20 flex flex-col gap-2 text-xs text-emerald-100">' +
+            '<div class="pt-5 border-t border-white/20 hidden sm:flex flex-col gap-2 text-xs text-emerald-100">' +
               '<div class="flex items-center gap-2"><span class="material-symbols-outlined text-base">badge</span><span>Guru/Staf: Kode Pegawai (contoh: GRU-0003 / NIK)</span></div>' +
               '<div class="flex items-center gap-2"><span class="material-symbols-outlined text-base">school</span><span>Siswa/Wali: Nomor Induk Siswa Nasional (NISN)</span></div>' +
             '</div>' +
@@ -964,6 +994,8 @@
           '</section>' +
         '</main>' +
       '</div>';
+
+    hidupkanLatarLogin(root);
 
     function switchMode(newMode) {
       mode = newMode;
