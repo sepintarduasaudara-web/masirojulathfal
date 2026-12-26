@@ -1,7 +1,8 @@
 /**
  * pengumuman.js — Jendela pengumuman setelah login (semua akun) — v1.13.14
- * - Setelah login: semua pengumuman yang masih berlaku ditampilkan.
- * - Masuk portal tanpa login ulang: tampil hanya bila ada pengumuman yang belum pernah dibaca akun ini di perangkat ini.
+ * - v1.13.17: hanya SATU pengumuman terakhir yang masih berlaku; pengumuman sebelumnya tidak dimunculkan.
+ * - Setelah login: selalu tampil.
+ * - Masuk portal tanpa login ulang: tampil hanya bila pengumuman terakhir itu belum dibaca akun ini di perangkat ini.
  * - Data memakai boot.pengumuman (app.boot), jadi tidak ada permintaan tambahan ke server.
  */
 (function (global) {
@@ -59,12 +60,21 @@
     return !s || s[0] >= hariIni();
   }
 
+  /** Terakhir = tanggal terbit paling baru; bila sama, nomor pengumuman terbesar */
+  function terakhir(list) {
+    var tgl = function (x) { return String(x.TanggalTerbit || '').slice(0, 10); };
+    var no = function (x) { return Number((String(x.PengumumanID || '').match(/(\d+)$/) || [])[1] || 0); };
+    return list.slice().sort(function (a, b) {
+      return tgl(a) === tgl(b) ? no(b) - no(a) : (tgl(a) < tgl(b) ? 1 : -1);
+    }).slice(0, 1);
+  }
+
   function cek(boot) {
     if (_tutup || !boot) return;
     var u = API.getStoredUser();
     if (!u) return;
     var dibaca = bacaDibaca();
-    var aktif = (boot.pengumuman || []).filter(berlaku);
+    var aktif = terakhir((boot.pengumuman || []).filter(berlaku));
     var belum = aktif.filter(function (x) { return dibaca.indexOf(sidik(x)) === -1; });
     var list = ambilTandaLogin() ? aktif : belum;
     if (list.length) tampil(list, belum, u);
