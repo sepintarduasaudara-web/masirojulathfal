@@ -133,6 +133,16 @@
         { id: 'jadwal', label: 'Jadwal Ujian/Ulangan', icon: 'calendar_month', roles: '*' }
       ]
     },
+    // v1.17.0: TPG Guru, hanya akun guru
+    {
+      id: 'tpg', label: 'TPG Guru', icon: 'card_membership', roles: GURU,
+      submenus: [
+        { id: 'kinerja', label: 'Laporan Kinerja', icon: 'edit_note', roles: '*' },
+        { id: 'spj', label: 'SPJ TPG', icon: 'receipt_long', roles: '*' },
+        { id: 'rekap', label: 'Rekap Laporan Kinerja', icon: 'fact_check', roles: '*' },
+        { id: 'grafik', label: 'Rekapitulasi Penginputan', icon: 'monitoring', roles: '*' }
+      ]
+    },
     // v1.11: Penilaian kepribadian bintang 1–5
     {
       id: 'penilaian', label: 'Penilaian Kepribadian', icon: 'star_rate', roles: GURU.concat(['SISWA', 'ORTU']),

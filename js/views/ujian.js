@@ -77,8 +77,9 @@
     return k;
   }
   function svg(k, maks) {
+    var L = k.L || 210, T = k.T || 297;
     return k.hal.slice(0, maks || 99).map(function (ops, i) {
-      return '<svg class="adm-kertas" viewBox="0 0 210 297" role="img" aria-label="Pratinjau halaman ' + (i + 1) + '"><rect width="210" height="297" fill="#fff"/>' + ops.map(function (o) {
+      return '<svg class="adm-kertas" viewBox="0 0 ' + L + ' ' + T + '" role="img" aria-label="Pratinjau halaman ' + (i + 1) + '"><rect width="' + L + '" height="' + T + '" fill="#fff"/>' + ops.map(function (o) {
         if (o.t === 'l') return '<line x1="' + o.a[0] + '" y1="' + o.a[1] + '" x2="' + o.a[2] + '" y2="' + o.a[3] + '" stroke="' + o.c + '" stroke-width="' + o.w + '"/>';
         if (o.t === 'r') return '<rect x="' + o.a[0] + '" y="' + o.a[1] + '" width="' + o.a[2] + '" height="' + o.a[3] + '" fill="' + o.c + '"' + (o.g ? ' stroke="' + o.g + '" stroke-width="' + o.w + '"' : '') + '/>';
         if (o.t === 'g') return '<image href="' + o.s + '" x="' + o.a[0] + '" y="' + o.a[1] + '" width="' + o.a[2] + '" height="' + o.a[3] + '" preserveAspectRatio="none"/>';
@@ -586,5 +587,6 @@
   };
   function tambahJam(dari, m, s) { var n = function (v) { var p = v.split(':'); return Number(p[0]) * 60 + Number(p[1]); }, t = Math.min(1439, n(dari) + Math.max(0, n(s) - n(m))); return ('0' + Math.floor(t / 60)).slice(-2) + ':' + ('0' + t % 60).slice(-2); }
 
-  global.UjianAdmView = { render: render };
+  // v1.17.0: mesin kertas dipakai bersama menu TPG Guru
+  global.UjianAdmView = { render: render, alat: { buatKertas: buatKertas, svg: svg } };
 })(window);
