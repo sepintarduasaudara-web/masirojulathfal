@@ -118,6 +118,21 @@
         { id: 'keterangan', label: 'Surat Keterangan', icon: 'verified', roles: '*' }
       ]
     },
+    // v1.16.0: Administrasi Ujian/Ulangan
+    {
+      id: 'ujian_adm', label: 'Administrasi Ujian/Ulangan', icon: 'assignment', roles: ['WAKA_KURIKULUM'],
+      submenus: [
+        { id: 'pengaturan', label: 'Pengaturan Ujian/Ulangan', icon: 'tune', roles: '*' },
+        { id: 'ruang', label: 'Ruang Ujian/Ulangan', icon: 'meeting_room', roles: '*' },
+        { id: 'berita_acara', label: 'Berita Acara', icon: 'description', roles: '*' },
+        { id: 'peserta', label: 'Daftar Peserta', icon: 'groups', roles: '*' },
+        { id: 'hadir_peserta', label: 'Daftar Hadir Peserta', icon: 'fact_check', roles: '*' },
+        { id: 'hadir_pengawas', label: 'Daftar Hadir Pengawas', icon: 'how_to_reg', roles: '*' },
+        { id: 'kartu', label: 'Kartu Peserta', icon: 'badge', roles: '*' },
+        { id: 'tatib', label: 'Tata Tertib', icon: 'gavel', roles: '*' },
+        { id: 'jadwal', label: 'Jadwal Ujian/Ulangan', icon: 'calendar_month', roles: '*' }
+      ]
+    },
     // v1.11: Penilaian kepribadian bintang 1–5
     {
       id: 'penilaian', label: 'Penilaian Kepribadian', icon: 'star_rate', roles: GURU.concat(['SISWA', 'ORTU']),

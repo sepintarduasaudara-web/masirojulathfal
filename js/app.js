@@ -510,7 +510,7 @@
       setTimeout(muatPustakaNanti, 700);
       if (boot && boot.berkasUsang && boot.berkasUsang.length) setTimeout(function () { bannerBerkasUsang(main, boot.berkasUsang); }, 0);
       // v1.13.1: file tampilan yang belum termuat → pesan jelas, bukan layar kosong
-      var butuh = { dashboard: 'DashboardView', master: 'MasterView', akademik: 'AkademikViews', ekskul: 'EkskulView', presensi_guru: 'AkademikViews', ppdb: 'AdminViews', kesiswaan: 'AkademikViews', keuangan: 'KeuanganView', osis: 'OsisView', administrasi: 'AdministrasiView', bukuinduk: 'BukuIndukView', penilaian: 'PenilaianView', informasi: 'AdminViews', sistem: 'AdminViews', profil: 'ProfilView' }[groupId] || 'DashboardView';
+      var butuh = { dashboard: 'DashboardView', master: 'MasterView', akademik: 'AkademikViews', ekskul: 'EkskulView', presensi_guru: 'AkademikViews', ppdb: 'AdminViews', kesiswaan: 'AkademikViews', keuangan: 'KeuanganView', osis: 'OsisView', administrasi: 'AdministrasiView', ujian_adm: 'UjianAdmView', bukuinduk: 'BukuIndukView', penilaian: 'PenilaianView', informasi: 'AdminViews', sistem: 'AdminViews', profil: 'ProfilView' }[groupId] || 'DashboardView';
       if (typeof global[butuh] === 'undefined') {
         tampilGagal(main, 'Berkas tampilan untuk menu ini belum termuat (' + butuh + ').', 'Kemungkinan berkas di folder frontend/js/views/ belum terunggah, salah folder, atau browser masih memakai cache lama. Klik "Bersihkan cache & muat ulang". Bila tetap, unggah ulang seluruh folder frontend dari paket terbaru.', groupId, subId);
         return;
@@ -533,6 +533,7 @@
         case 'keuangan':   KeuanganView.render(main, subId); break;
         case 'osis':       OsisView.render(main, subId); break;
         case 'administrasi': AdministrasiView.render(main, subId); break;
+        case 'ujian_adm':  UjianAdmView.render(main, subId); break;
         case 'bukuinduk':  BukuIndukView.render(main, subId); break;
         case 'penilaian':  PenilaianView.render(main, subId); break;
         case 'informasi':  AdminViews.renderInformasi(main, subId); break;
@@ -589,7 +590,7 @@
     if (global.requestIdleCallback) requestIdleCallback(jalan, { timeout: 3000 }); else setTimeout(jalan, 300);
   }
   /* ---------- v1.13.1 Pengaman tampilan: tidak pernah blank ---------- */
-  var VERSI_TAMPILAN = '1.15.0';
+  var VERSI_TAMPILAN = '1.16.0';
   function tampilGagal(main, pesan, saran, groupId, subId) {
     if (!main) return;
     main.innerHTML = '<div class="max-w-xl mx-auto my-10 sirfal-card p-6 flex flex-col gap-4 view-enter" data-galat-muat role="alert">' +

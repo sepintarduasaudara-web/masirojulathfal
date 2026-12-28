@@ -770,5 +770,6 @@
     segar();
   }
 
-  global.AdministrasiView = { render: render };
+  // v1.16.0: kop, tanda tangan & mesin kertas dipakai bersama menu Administrasi Ujian/Ulangan
+  global.AdministrasiView = { render: render, mesin: { Kertas: Kertas, kop: kopSurat, judul: judul, ttd: tandaTangan, gambarTtd: gambarTtd, bersih: bersih, logo: function () { return _logo; }, pakai: function (d) { _d = d; return siapkanPdf(); } } };
 })(window);
