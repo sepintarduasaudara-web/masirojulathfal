@@ -97,7 +97,8 @@
       submenus: [
         { id: 'saya', label: 'Buku Induk Saya', icon: 'badge', roles: ['SISWA', 'ORTU'] },
         { id: 'daftar', label: 'Daftar & Edit Siswa', icon: 'list_alt', roles: ['WAKA_KURIKULUM', 'KEPALA_MADRASAH'] },
-        { id: 'rekap', label: 'Rekapitulasi', icon: 'donut_large', roles: ['WAKA_KURIKULUM', 'KEPALA_MADRASAH'] }
+        { id: 'rekap', label: 'Rekapitulasi', icon: 'donut_large', roles: ['WAKA_KURIKULUM', 'KEPALA_MADRASAH'] },
+        { id: 'cetak_data', label: 'Cetak Data Siswa', icon: 'print', roles: ['WAKA_KURIKULUM', 'KEPALA_MADRASAH'] }
       ]
     },
     // v1.11: OSIS (Pembina OSIS mengelola; Kepala Madrasah & Waka Kesiswaan melihat)

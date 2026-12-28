@@ -301,6 +301,7 @@
       doc.autoTable({ startY: y, body: opts.ringkasan, theme: 'plain', styles: { fontSize: 9, cellPadding: 1 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 60 } }, margin: { left: M } });
       y = doc.lastAutoTable.finalY + 6;
     }
+    if (opts.penutup) { opts.penutup(doc, y, W, H, M); return selesaiPdf(doc, opts, W, H); }   // rekap & tanda tangan khusus
     // Tanda tangan
     if (y > H - 50) { doc.addPage(); y = 25; }
     var kiri = M + 32, kanan = W - M - 38, hari = new Date(); var iso = hari.getFullYear() + '-' + ('0' + (hari.getMonth() + 1)).slice(-2) + '-' + ('0' + hari.getDate()).slice(-2);

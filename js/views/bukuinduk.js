@@ -27,6 +27,7 @@
       if (u.role !== 'SISWA' && u.role !== 'ORTU') { body.innerHTML = '<div class="sirfal-card p-6 text-sm text-slate-500">Menu ini untuk akun siswa / orang tua. Buka <a class="underline text-light-primary font-semibold" href="#app/bukuinduk/daftar">Daftar & Edit Siswa</a>.</div>'; return; }
       return muatForm(body, null, function () { render(main, aktif); });
     }
+    if (aktif === 'cetak_data') return CetakSiswaView.render(body);
     if (aktif === 'rekap') return rekap(body, main);
     if (_st.edit) return muatForm(body, _st.edit, function () { render(main, aktif); }, function () { _st.edit = null; render(main, aktif); });
     daftar(body, main, aktif);
