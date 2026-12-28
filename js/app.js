@@ -226,6 +226,7 @@
   function parseHash() {
     var h = (global.location.hash || '#landing').replace(/^#/, '');
     if (h.indexOf('kwitansi=') === 0) return { route: 'kwitansi', param: decodeURIComponent(h.slice(9)) };
+    if (h.indexOf('surat=') === 0) return { route: 'surat', param: h.slice(6) };
     if (h === 'kwitansi') return { route: 'kwitansi', param: '' };
     if (h === 'ppdb') return { route: 'ppdb', param: 'daftar' };
     if (h === 'ppdb-cek') return { route: 'ppdb', param: 'cek' };
@@ -591,7 +592,7 @@
     if (global.requestIdleCallback) requestIdleCallback(jalan, { timeout: 3000 }); else setTimeout(jalan, 300);
   }
   /* ---------- v1.13.1 Pengaman tampilan: tidak pernah blank ---------- */
-  var VERSI_TAMPILAN = '1.18.0';
+  var VERSI_TAMPILAN = '1.19.0';
   function tampilGagal(main, pesan, saran, groupId, subId) {
     if (!main) return;
     main.innerHTML = '<div class="max-w-xl mx-auto my-10 sirfal-card p-6 flex flex-col gap-4 view-enter" data-galat-muat role="alert">' +
@@ -657,6 +658,7 @@
     if (parsed.route === 'landing') PublicViews.renderLanding(root);
     else if (parsed.route === 'ppdb') PublicViews.renderPpdb(root, parsed.param);
     else if (parsed.route === 'kwitansi') PublicViews.renderKwitansiVerify(root, parsed.param);
+    else if (parsed.route === 'surat') AdministrasiView.renderTautan(root, parsed.param);
     else if (parsed.route === 'login') PublicViews.renderLogin(root);
     else renderAppShell(parsed.group, parsed.sub);
   }

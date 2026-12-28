@@ -22,6 +22,7 @@
 
   // Semua akun guru & staf (akun GURU + jabatan tambahannya)
   var GURU = ['SUPERADMIN', 'KEPALA_MADRASAH', 'BENDAHARA', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN', 'PEMBINA_OSIS', 'PEMBINA_EKSKUL', 'WALI_KELAS', 'GURU_PIKET', 'GURU'];
+  var PENGELOLA_SURAT = ['BENDAHARA', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN', 'PEMBINA_OSIS'];
   var PIMPINAN = ['SUPERADMIN', 'KEPALA_MADRASAH'];
 
   /*
@@ -107,15 +108,16 @@
         { id: 'kalender', label: 'Kalender Program Kerja', icon: 'calendar_month', roles: '*' }
       ]
     },
-    // v1.14.0: Administrasi (SK & surat ber-kop)
+    // v1.14.0: Administrasi (SK & surat ber-kop); v1.19.0: SK Saya untuk semua akun guru
     {
-      id: 'administrasi', label: 'Administrasi', icon: 'folder_managed', roles: ['BENDAHARA', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN', 'PEMBINA_OSIS'],
+      id: 'administrasi', label: 'Administrasi', icon: 'folder_managed', roles: GURU,
       submenus: [
-        { id: 'sk_guru', label: 'SK Guru', icon: 'workspace_premium', roles: '*' },
-        { id: 'sk_yayasan', label: 'SK Yayasan', icon: 'account_balance', roles: '*' },
-        { id: 'keluar', label: 'Surat Keluar', icon: 'outgoing_mail', roles: '*' },
-        { id: 'tugas', label: 'Surat Tugas', icon: 'assignment_ind', roles: '*' },
-        { id: 'keterangan', label: 'Surat Keterangan', icon: 'verified', roles: '*' }
+        { id: 'sk_guru', label: 'SK Guru', icon: 'workspace_premium', roles: PENGELOLA_SURAT },
+        { id: 'sk_yayasan', label: 'SK Yayasan', icon: 'account_balance', roles: PENGELOLA_SURAT },
+        { id: 'keluar', label: 'Surat Keluar', icon: 'outgoing_mail', roles: PENGELOLA_SURAT },
+        { id: 'tugas', label: 'Surat Tugas', icon: 'assignment_ind', roles: PENGELOLA_SURAT },
+        { id: 'keterangan', label: 'Surat Keterangan', icon: 'verified', roles: PENGELOLA_SURAT },
+        { id: 'sk_saya', label: 'SK Saya', icon: 'badge', roles: '*' }
       ]
     },
     // v1.16.0: Administrasi Ujian/Ulangan

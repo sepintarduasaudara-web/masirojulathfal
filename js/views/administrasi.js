@@ -1,5 +1,6 @@
 /**
- * administrasi.js — v1.15.0 Menu Administrasi: SK Guru, SK Yayasan, Surat Keluar, Surat Tugas, Surat Keterangan
+ * administrasi.js — v1.19.0 Menu Administrasi: SK Guru, SK Yayasan, Surat Keluar, Surat Tugas, Surat Keterangan,
+ * SK Saya (semua akun guru), dan kirim surat lewat WhatsApp
  * Isian di kiri, desain surat A4 di kanan. Pratinjau dan PDF digambar oleh mesin tata letak yang SAMA
  * (kelas Kertas), jadi pemenggalan baris & halaman di layar sama dengan hasil cetak.
  */
@@ -16,6 +17,8 @@
     tugas: { kode: 'TUGAS', nama: 'Surat Tugas', ikon: 'assignment_ind' },
     keterangan: { kode: 'KETERANGAN', nama: 'Surat Keterangan', ikon: 'verified' }
   };
+  var IKON_WA = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="#fff"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.9-4.45 9.9-9.91A9.86 9.86 0 0 0 12.04 2zm0 18.15h-.01a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24a8.2 8.2 0 0 1 5.83 2.42 8.18 8.18 0 0 1 2.41 5.83c0 4.54-3.7 8.23-8.24 8.23zm4.52-6.17c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.13-.16.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.01-.38.11-.51.11-.11.25-.29.37-.43.13-.15.17-.25.25-.42.08-.16.04-.31-.02-.43-.06-.13-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.22.25-.86.85-.86 2.07 0 1.22.89 2.4 1.01 2.56.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.08.15-1.18-.07-.1-.23-.16-.48-.28z"/></svg>';
+  var BISA_WA = ['KELUAR', 'TUGAS', 'KETERANGAN'];
   var _d = null;        // data dari server untuk submenu aktif
   var _edit = null;     // { tab, id, no, f, templat, kotor } — bertahan bila halaman digambar ulang
   var _cari = '', _logo = '';
@@ -365,6 +368,7 @@
     if (!tabs.length) { main.innerHTML = '<p class="text-sm text-slate-500">Menu tidak tersedia untuk peran ini.</p>'; return; }
     var tab = tabs.some(function (t) { return t.id === sub; }) ? sub : tabs[0].id;
     if (_edit && _edit.tab !== tab) _edit = null;
+    if (tab === 'sk_saya') { skSaya(main); return; }
     main.innerHTML = '<div id="adm-akar" class="view-enter"><div class="sirfal-card p-6 text-sm text-slate-500">Memuat ' + esc(JENIS[tab].nama) + '...</div></div>';
     var akar = document.getElementById('adm-akar');
     API.call('surat.list', { Jenis: JENIS[tab].kode }).then(function (res) {
@@ -399,14 +403,16 @@
         var b = function (a, ikon, l, x) { return '<button type="button" data-a="' + a + '" data-id="' + esc(r.SuratID) + '" title="' + l + '" aria-label="' + l + ' ' + esc(r.NoSurat) + '" class="w-10 h-10 rounded-full flex items-center justify-center hover:bg-light-surface-low dark:hover:bg-dark-surface-2 ' + (x || 'text-slate-600 dark:text-slate-300') + '"><span class="material-symbols-outlined text-xl">' + ikon + '</span></button>'; };
         return '<div class="py-3 border-t border-slate-200 dark:border-white/10 flex flex-wrap items-center gap-x-4 gap-y-1">' +
           '<div class="flex-1 min-w-[220px]"><p class="font-bold text-sm text-slate-900 dark:text-white break-words">' + esc(r.Tujuan) + '</p><p class="text-sm text-slate-600 dark:text-slate-300 break-words">' + esc(r.Perihal) + '</p>' +
-          '<p class="text-xs text-slate-500 mt-0.5">' + esc([r.NoSurat, tgl(r.TanggalSurat), 'oleh ' + r.NamaPembuat].join(' • ')) + '</p></div>' +
-          '<div class="flex items-center">' + b('buka', r.boleh ? 'edit' : 'visibility', r.boleh ? 'Ubah' : 'Lihat') + b('pdf', 'picture_as_pdf', 'Unduh PDF', 'text-light-primary dark:text-dark-primary') + b('salin', 'content_copy', 'Salin jadi surat baru') + (r.boleh ? b('hapus', 'delete', 'Hapus', 'text-danger') : '') + '</div></div>';
+          '<p class="text-xs text-slate-500 mt-0.5">' + esc([r.NoSurat, tgl(r.TanggalSurat), 'oleh ' + r.NamaPembuat].join(' • ')) + '</p>' +
+          (r.terhubung === false ? '<p class="text-xs font-semibold text-amber-700 dark:text-amber-400 mt-0.5">Belum tampil di akun guru: nama tidak cocok dengan Data Guru &amp; Staf.' + (r.boleh ? ' Klik Ubah, lalu pilih namanya di "Ambil dari Data Guru &amp; Staf".' : '') + '</p>' : '') + '</div>' +
+          '<div class="flex items-center">' + b('buka', r.boleh ? 'edit' : 'visibility', r.boleh ? 'Ubah' : 'Lihat') + b('pdf', 'picture_as_pdf', 'Unduh PDF', 'text-light-primary dark:text-dark-primary') + (BISA_WA.indexOf(J.kode) > -1 ? '<button type="button" data-a="wa" data-id="' + esc(r.SuratID) + '" title="Kirim WhatsApp" aria-label="Kirim WhatsApp ' + esc(r.NoSurat) + '" class="w-10 h-10 rounded-full flex items-center justify-center hover:bg-light-surface-low dark:hover:bg-dark-surface-2"><span class="w-7 h-7 rounded-full flex items-center justify-center" style="background:#25D366">' + IKON_WA.replace(/width="20" height="20"/, 'width="16" height="16"') + '</span></button>' : '') + b('salin', 'content_copy', 'Salin jadi surat baru') + (r.boleh ? b('hapus', 'delete', 'Hapus', 'text-danger') : '') + '</div></div>';
       }).join('') : '<p class="text-sm text-slate-500 py-6 text-center">' + (_d.rows.length ? 'Tidak ada surat yang cocok.' : 'Belum ada surat. Klik <b>Buat ' + esc(J.nama) + '</b> untuk memulai.') + '</p>';
       el.querySelectorAll('[data-a]').forEach(function (b) {
         b.onclick = async function () {
           var r = _d.rows.filter(function (x) { return x.SuratID === b.getAttribute('data-id'); })[0], a = b.getAttribute('data-a');
           var f = Object.assign(isianKosong(tab), JSON.parse(JSON.stringify(r.Data)), { TanggalSurat: a === 'salin' ? isoHariIni() : r.TanggalSurat });
           if (a === 'pdf') { b.disabled = true; await keluarkan(tab, f, r.NoSurat, r.Tujuan, false); b.disabled = false; }
+          else if (a === 'wa') { b.disabled = true; await formWa(tab, r.SuratID, f, r.NoSurat, r.Tujuan); b.disabled = false; }
           else if (a === 'hapus') {
             if (!confirm('Hapus surat No. ' + r.NoSurat + ' untuk ' + r.Tujuan + '?\n\nSurat akan hilang dari arsip dan tidak bisa dikembalikan.')) return;
             b.disabled = true; var h = await kirim('surat.hapus', { SuratID: r.SuratID }); UI.toast(h.message, h.success ? 'success' : 'error');
@@ -445,19 +451,20 @@
   async function siapkanPdf() {
     if (!(await Exporter.muatLib('pdf'))) return false;
     if (!_logo) _logo = await Exporter.logoDataUrl();
-    var info = _d.gambar || { versi: '' };
-    if (info.versi !== _gbrVersi) {
-      var r = await kirim('surat.gambar', {}), baru = {}; if (!r.success) return false;
+    var info = _d.gambar || { versi: '', slot: {} }, versi = (_d.isiGambar ? 'luar:' : '') + info.versi;
+    if (versi !== _gbrVersi) {
+      var r = _d.isiGambar ? { success: true, data: { gambar: _d.isiGambar } } : await kirim('surat.gambar', {}), baru = {}; if (!r.success) return false;
       for (var n in r.data.gambar) { var u = await ukuran(r.data.gambar[n]); if (u) baru[n] = { src: r.data.gambar[n], w: u.w, h: u.h }; }
       if (Object.keys(info.slot).some(function (n) { return !baru[n]; })) UI.toast('Sebagian gambar tanda tangan/stempel gagal dimuat. Periksa hasil surat sebelum dipakai.', 'error');
-      _gbr = baru; _gbrVersi = info.versi;
+      _gbr = baru; _gbrVersi = versi;
     }
     return true;
   }
+  function namaBerkas(tab, tujuan) { return (JENIS[tab].nama + '-' + (tujuan || '')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) + '.pdf'; }
   async function keluarkan(tab, f, no, tujuan, cetak) {
     var jendela = cetak ? global.open('', '_blank') : null;   // dibuka saat klik agar tidak diblokir browser
     if (!(await siapkanPdf())) { if (jendela) jendela.close(); UI.toast('Library PDF gagal dimuat. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
-    var k = susun(tab, f, no), nama = (JENIS[tab].nama + '-' + (tujuan || '')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) + '.pdf';
+    var k = susun(tab, f, no), nama = namaBerkas(tab, tujuan);
     k.doc.setProperties({ title: JENIS[tab].nama + ' ' + no });
     if (cetak && jendela) { k.doc.autoPrint(); jendela.location.href = URL.createObjectURL(k.doc.output('blob')); }
     else k.doc.save(nama);
@@ -487,6 +494,7 @@
       '<div class="flex flex-wrap items-center justify-between gap-3 mb-4"><div class="flex items-center gap-2"><button type="button" id="adm-kembali" aria-label="Kembali ke daftar" class="w-11 h-11 rounded-full bg-white dark:bg-dark-surface border border-slate-200 dark:border-white/10 flex items-center justify-center"><span class="material-symbols-outlined">arrow_back</span></button>' +
         '<h2 class="font-title font-bold text-lg">' + (E.massal ? 'Generate ' + esc(J.nama) + ' Semua Guru' : (E.baca ? 'Lihat ' : E.id ? 'Ubah ' : 'Buat ') + esc(J.nama)) + '</h2></div>' +
         (E.massal ? '<button type="button" id="adm-generate" class="btn-pill btn-primary text-xs"></button></div>' : '<div class="flex flex-wrap gap-2"><button type="button" id="adm-cetak" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">print</span>Cetak</button><button type="button" id="adm-pdf" class="btn-pill btn-mint text-xs"><span class="material-symbols-outlined text-base">picture_as_pdf</span>Unduh PDF</button>' +
+        (BISA_WA.indexOf(J.kode) > -1 ? '<button type="button" id="adm-wa" class="btn-pill btn-outline text-xs"><span class="w-5 h-5 rounded-full flex items-center justify-center" style="background:#25D366">' + IKON_WA.replace(/width="20" height="20"/, 'width="12" height="12"') + '</span>WhatsApp</button>' : '') +
         (E.baca ? '' : '<button type="button" id="adm-simpan" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">save</span>Simpan</button>') + '</div></div>') +
       '<div class="adm-tab xl:hidden mb-4" role="tablist"><button type="button" role="tab" data-panel="isian" aria-selected="true">Isian Data</button><button type="button" role="tab" data-panel="desain" aria-selected="false">Desain Surat</button></div>' +
       '<div class="adm-dua" data-aktif="isian">' +
@@ -518,10 +526,10 @@
         pra.innerHTML = k.svg() + '<p class="text-xs text-slate-500 text-center">' + k.hal.length + ' halaman A4</p>';
       }, 120);
     }
-    function ubah(k, v) { f[k] = v; E.kotor = true; gambar(); }
+    function ubah(k, v) { if (k === 'Nama') f.OrangID = ''; f[k] = v; E.kotor = true; gambar(); }
     function setKolom(k, v) { f[k] = v; var el = form.querySelector('[data-k="' + k + '"]'); if (el) el.value = v; }
     form.addEventListener('input', function (e) { var k = e.target.getAttribute('data-k'); if (k) ubah(k, e.target.value); });
-    form.addEventListener('change', function (e) { if (e.target.getAttribute('data-k') === 'Tipe') { E.kotor = true; editor(akar, tab); } });
+    form.addEventListener('change', function (e) { if (e.target.getAttribute('data-k') === 'Tipe') { f.OrangID = ''; E.kotor = true; editor(akar, tab); } });
     form.onsubmit = function (e) { e.preventDefault(); };
     inNo.oninput = function () { E.no = inNo.value.trim(); E.kotor = true; gambar(); };
 
@@ -530,7 +538,7 @@
       var lama = T[f.Templat] || {}, baru = T[tpl.value], diubah = Object.keys(baru).some(function (k) { return k !== 'Tipe' && f[k] && f[k] !== lama[k]; });
       if (diubah && !confirm('Teks surat yang sudah Anda ubah akan diganti dengan contoh "' + tpl.value + '". Lanjutkan?')) { tpl.value = f.Templat; return; }
       f.Templat = tpl.value; E.kotor = true; var tp = f.Tipe; Object.assign(f, baru);
-      if (tp !== f.Tipe) { ['Nama', 'TempatLahir', 'TanggalLahir', 'NomorInduk', 'Jabatan', 'NamaOrtu', 'Alamat'].forEach(function (k) { f[k] = ''; }); }
+      if (tp !== f.Tipe) { ['Nama', 'TempatLahir', 'TanggalLahir', 'NomorInduk', 'Jabatan', 'NamaOrtu', 'Alamat'].forEach(function (k) { f[k] = ''; }); f.OrangID = ''; }
       editor(akar, tab);
     };
     var org = document.getElementById('adm-orang');
@@ -539,13 +547,14 @@
       org.disabled = true; var r = await kirim('surat.orang', { tipe: org.getAttribute('data-tipe'), id: x.id }); org.disabled = false;
       if (!r.success) { UI.toast(r.message, 'error'); return; }
       ['Nama', 'TempatLahir', 'TanggalLahir', 'NomorInduk', 'Jabatan', 'Alamat', 'NamaOrtu'].forEach(function (k) { if (k in f || form.querySelector('[data-k="' + k + '"]')) setKolom(k, String(r.data[k] || '').slice(0, k === 'TanggalLahir' ? 10 : 6000)); });
+      f.OrangID = x.id;   // penghubung ke akun guru / nomor WhatsApp
       if (adalahSK(J.kode) && r.data.Mapel) setKolom('Tugas', r.data.Mapel);
       E.kotor = true; gambar();
     };
     if (J.kode === 'TUGAS') petugas();
     if (E.massal) { tandaiAda(); daftarGuru(); form.addEventListener('change', function (e) { if (e.target.getAttribute('data-k') === 'TahunPelajaran') { tandaiAda(); daftarGuru(); gambar(); } }); document.getElementById('adm-generate').onclick = generate; }
     function dipilih() { return (E.orang || []).filter(function (o) { return o.pilih; }); }
-    function gabung(o) { return Object.assign({}, f, { Nama: String(o.Nama || '').trim(), TempatLahir: o.TempatLahir || '', TanggalLahir: o.TanggalLahir || '', NomorInduk: o.NomorInduk || '', Jabatan: o.Jabatan || '', Tugas: o.Tugas || '' }); }
+    function gabung(o) { return Object.assign({}, f, { OrangID: o.GuruID || '', Nama: String(o.Nama || '').trim(), TempatLahir: o.TempatLahir || '', TanggalLahir: o.TanggalLahir || '', NomorInduk: o.NomorInduk || '', Jabatan: o.Jabatan || '', Tugas: o.Tugas || '' }); }
     /** Guru yang sudah punya SK jenis & tahun pelajaran sama tidak dicentang lagi, supaya tidak kembar */
     function tandaiAda() {
       var kunci = function (n, d) { return samakan(n) + '|' + d.Templat + '|' + samakan(d.TahunPelajaran); }, ada = {};
@@ -596,7 +605,7 @@
       }).join('') +
         '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><input id="adm-p-guru" list="adm-dl-guru" autocomplete="off" aria-label="Tambah guru atau staf" placeholder="+ Ketik nama guru/staf" class="' + INPUT + '"><input id="adm-p-siswa" list="adm-dl-siswa" autocomplete="off" aria-label="Tambah siswa" placeholder="+ Ketik nama siswa" class="' + INPUT + '"></div>' + daftarOrang('adm-dl-guru', 'guru') + daftarOrang('adm-dl-siswa', 'siswa') +
         '<button type="button" id="adm-p-manual" class="mt-2 text-xs font-semibold text-light-primary dark:text-dark-primary underline min-h-[32px]">Tambah nama di luar data</button>';
-      el.querySelectorAll('[data-p]').forEach(function (b) { b.oninput = function () { f.Petugas[Number(b.getAttribute('data-p'))][b.getAttribute('data-pk')] = b.value; E.kotor = true; gambar(); }; });
+      el.querySelectorAll('[data-p]').forEach(function (b) { b.oninput = function () { var pt = f.Petugas[Number(b.getAttribute('data-p'))]; if (b.getAttribute('data-pk') === 'Nama') pt.ID = ''; pt[b.getAttribute('data-pk')] = b.value; E.kotor = true; gambar(); }; });
       el.querySelectorAll('[data-ph]').forEach(function (b) { b.onclick = function () { f.Petugas.splice(Number(b.getAttribute('data-ph')), 1); E.kotor = true; petugas(); gambar(); }; });
       ['guru', 'siswa'].forEach(function (tp) {
         var b = document.getElementById('adm-p-' + tp);
@@ -604,7 +613,7 @@
           var x = cocok(b.value, tp); if (!x) return; if (f.Petugas.length >= 40) { UI.toast('Maksimal 40 petugas per surat.', 'error'); return; }
           b.value = '';   // kosongkan dulu: peristiwa change kedua dari browser tidak menambah nama dua kali
           b.disabled = true; var r = await kirim('surat.orang', { tipe: tp, id: x.id });
-          if (r.success) { f.Petugas.push({ Nama: r.data.Nama, Nomor: r.data.NomorInduk, Jabatan: tp === 'siswa' ? 'Siswa ' + r.data.Jabatan : r.data.Jabatan }); E.kotor = true; petugas(); gambar(); document.getElementById('adm-p-' + tp).focus(); }
+          if (r.success) { f.Petugas.push({ ID: x.id, Nama: r.data.Nama, Nomor: r.data.NomorInduk, Jabatan: tp === 'siswa' ? 'Siswa ' + r.data.Jabatan : r.data.Jabatan }); E.kotor = true; petugas(); gambar(); document.getElementById('adm-p-' + tp).focus(); }
           else { b.disabled = false; b.value = labelOrang(x); UI.toast(r.message, 'error'); }
         };
       });
@@ -642,16 +651,139 @@
     /** Surat harus tersimpan dulu supaya nomornya resmi dan tidak dipakai surat lain */
     var keluar = function (cetak) {
       return async function () {
-        if (!E.baca && (!E.id || E.kotor)) { if (kurang()) return; if (!confirm('Surat akan disimpan dulu agar mendapat nomor resmi. Lanjutkan?')) return; if (!(await simpan())) return; if (cetak) { UI.toast('Tersimpan. Klik Cetak sekali lagi untuk mencetak.', 'info'); return; } }
+        if (!E.baca && (!E.id || E.kotor)) { if (kurang()) return; if (!confirm('Surat akan disimpan dulu agar mendapat nomor resmi. Lanjutkan?')) return; if (!(await simpan())) return; if (cetak === true) { UI.toast('Tersimpan. Klik Cetak sekali lagi untuk mencetak.', 'info'); return; } }
+        if (cetak === 'wa') { formWa(tab, E.id, f, E.no, ringkas().t); return; }
         keluarkan(tab, f, E.no, ringkas().t, cetak);
       };
     };
     if (!E.massal) document.getElementById('adm-pdf').onclick = keluar(false); if (!E.massal) document.getElementById('adm-cetak').onclick = keluar(true);
+    var bw = document.getElementById('adm-wa'); if (bw) bw.onclick = keluar('wa');
     document.getElementById('adm-kembali').onclick = function () {
       if (E.kotor && !E.baca && !confirm('Perubahan belum disimpan. Tinggalkan halaman ini?')) return;
       _edit = null; akar.innerHTML = '<div class="sirfal-card p-6 text-sm text-slate-500">Memuat...</div>'; muatUlang(akar, tab);
     };
     gambar();
+  }
+
+  /* ====================================================================
+   * 4b. KIRIM LEWAT WHATSAPP (Surat Keluar, Surat Tugas, Surat Keterangan)
+   * ==================================================================== */
+  function nomorWa(v) { var d = String(v || '').replace(/\D/g, ''); if (d.charAt(0) === '0') d = '62' + d.slice(1); else if (d.charAt(0) === '8') d = '62' + d; return /^628\d{8,12}$/.test(d) ? d : ''; }
+  function sapaan(k) { return k.tipe === 'siswa' ? (k.wali ? 'Bapak/Ibu ' + k.wali + ', orang tua/wali dari ' + k.nama : 'Bapak/Ibu orang tua/wali dari ' + k.nama) : (k.nama ? 'Bapak/Ibu ' + k.nama : 'Bapak/Ibu'); }
+  async function formWa(tab, id, f, no, tujuan) {
+    var r = await kirim('surat.kontak', { SuratID: id });
+    if (!r.success) { UI.toast(/tidak dikenal|aksi/i.test(r.message) ? 'Apps Script belum versi 1.19.0.' : r.message, 'error'); return; }
+    var W = r.data, daftar = W.kontak, kelas = {}, berkas = null;
+    _d.siswa.forEach(function (s) { if (s.ket) kelas[s.ket] = 1; });
+    var BLOK = '\n\nSurat dapat dibuka dan diunduh di sini:\n{tautan}\n(berlaku sampai ' + tgl(W.tautan.sampai) + ')';
+    var pesan = "Assalamu'alaikum Warahmatullahi Wabarakatuh.\n\nYth. {nama}\n\nKami dari " + W.madrasah + ' menyampaikan *' + W.surat.Jenis + '* nomor ' + W.surat.NoSurat + ' perihal *' + W.surat.Perihal + '*.' + BLOK + "\n\nTerima kasih.\nWassalamu'alaikum Warahmatullahi Wabarakatuh.";
+    var url = global.location.origin + global.location.pathname + '#surat=' + W.tautan.token;
+    UI.openModal('Kirim Surat lewat WhatsApp', '<div class="flex flex-col gap-4">' +
+      '<p class="text-sm text-slate-600 dark:text-slate-300"><b class="text-slate-900 dark:text-white">' + esc(W.surat.Jenis) + '</b> No. ' + esc(no) + '</p>' +
+      '<section><h4 class="font-title font-bold text-sm mb-1">Penerima</h4><p class="text-xs text-slate-500 mb-2">Nomor diambil dari Data Guru &amp; Staf dan nomor wali di Data Siswa &amp; Kartu Pelajar. Nomor yang diubah di sini hanya dipakai untuk pengiriman ini.</p><div id="wa-list"></div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3"><input id="wa-guru" list="wa-dl-guru" autocomplete="off" aria-label="Tambah guru atau staf" placeholder="+ Ketik nama guru/staf" class="' + INPUT + '"><input id="wa-siswa" list="wa-dl-siswa" autocomplete="off" aria-label="Tambah siswa" placeholder="+ Ketik nama siswa" class="' + INPUT + '">' +
+        '<select id="wa-kelas" aria-label="Tambah satu kelas" class="' + INPUT + '"><option value="">+ Tambah wali satu kelas</option>' + Object.keys(kelas).sort(function (a, b) { return a.localeCompare(b, 'id', { numeric: true }); }).map(function (k) { return '<option>' + esc(k) + '</option>'; }).join('') + '</select><button type="button" id="wa-manual" class="btn-pill btn-outline text-xs">Nomor lain</button></div>' + daftarOrang('wa-dl-guru', 'guru') + daftarOrang('wa-dl-siswa', 'siswa') + '</section>' +
+      '<section><label class="' + LABEL + '" for="wa-pesan">Isi pesan</label><textarea id="wa-pesan" rows="10" class="' + INPUT + '">' + esc(pesan) + '</textarea><p class="text-xs text-slate-500 mt-1"><b>{nama}</b> diganti nama penerima, <b>{tautan}</b> diganti alamat surat.</p>' +
+        '<label class="flex items-start gap-2 text-sm mt-3"><input type="checkbox" id="wa-taut" checked class="rounded mt-0.5 w-5 h-5 text-green-700"><span>Sertakan tautan surat<span class="block text-xs text-slate-500">Siapa pun yang memegang tautan bisa membuka surat ini tanpa login sampai ' + esc(tgl(W.tautan.sampai)) + '. Hilangkan centang untuk surat yang rahasia, lalu lampirkan PDF-nya sendiri.</span></span></label></section>' +
+      '<div class="flex flex-wrap gap-2 border-t border-slate-200 dark:border-white/10 pt-3"><button type="button" id="wa-berkas" class="btn-pill btn-outline text-xs" disabled><span class="material-symbols-outlined text-base">hourglass_empty</span>Menyiapkan PDF...</button><a id="wa-lihat" href="' + esc(url) + '" target="_blank" rel="noopener" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">open_in_new</span>Lihat tautan</a></div></div>');
+    var el = document.getElementById('wa-list'), ta = document.getElementById('wa-pesan');
+    function gambar() {
+      el.innerHTML = (W.belum.length ? '<p class="text-xs rounded-xl bg-warning-bg text-amber-900 p-3 mb-2">Tidak ditemukan di data madrasah: <b>' + esc(W.belum.join(', ')) + '</b>. Tambahkan lewat "Nomor lain".</p>' : '') +
+        (daftar.length ? daftar.map(function (k, i) {
+          return '<div class="py-3 border-t border-slate-200 dark:border-white/10 grid grid-cols-[1fr_auto] gap-2 items-center"><div class="min-w-0">' +
+            (k.tipe === 'lain' ? '<input data-wn="' + i + '" value="' + esc(k.nama) + '" placeholder="Nama penerima" aria-label="Nama penerima ' + (i + 1) + '" class="' + INPUT + ' mb-1.5">' : '<p class="text-sm font-bold text-slate-900 dark:text-white break-words">' + esc(k.nama) + '</p><p class="text-xs text-slate-500 mb-1.5">' + esc(k.tipe === 'siswa' ? 'Siswa ' + k.ket + ' • ke nomor wali' + (k.wali ? ': ' + k.wali : '') : k.ket) + '</p>') +
+            '<input data-wa="' + i + '" value="' + esc(k.wa ? '0' + k.wa.slice(2) : k.ketik || '') + '" inputmode="tel" placeholder="Nomor belum ada, isi 08..." aria-label="Nomor WhatsApp ' + esc(k.nama || 'penerima ' + (i + 1)) + '" class="' + INPUT + '"></div>' +
+            '<div class="flex items-center gap-1"><button type="button" data-kirim="' + i + '" class="btn-pill text-xs ' + (k.sudah ? 'btn-outline' : 'text-white') + '"' + (k.sudah ? '' : ' style="background:#128C4A"') + '>' + (k.sudah ? 'Buka lagi' : 'Kirim') + '</button><button type="button" data-buang="' + i + '" aria-label="Keluarkan ' + esc(k.nama || 'penerima ' + (i + 1)) + '" class="w-10 h-10 rounded-full flex items-center justify-center text-slate-500"><span class="material-symbols-outlined">close</span></button></div></div>';
+        }).join('') : '<p class="text-sm text-slate-500 py-3">Belum ada penerima. Tambahkan guru, siswa, atau nomor lain di bawah.</p>');
+      el.querySelectorAll('[data-wn]').forEach(function (b) { b.oninput = function () { daftar[b.getAttribute('data-wn')].nama = b.value; }; });
+      el.querySelectorAll('[data-wa]').forEach(function (b) { b.oninput = function () { var k = daftar[b.getAttribute('data-wa')]; k.ketik = b.value; k.wa = nomorWa(b.value); }; });
+      el.querySelectorAll('[data-buang]').forEach(function (b) { b.onclick = function () { daftar.splice(Number(b.getAttribute('data-buang')), 1); gambar(); }; });
+      el.querySelectorAll('[data-kirim]').forEach(function (b) {
+        b.onclick = function () {
+          var i = Number(b.getAttribute('data-kirim')), k = daftar[i];
+          if (!k.wa) { UI.toast('Isi nomor WhatsApp yang benar dulu, contoh: 081234567890.', 'error'); el.querySelector('[data-wa="' + i + '"]').focus(); return; }
+          var isi = ta.value.replace(/\{nama\}/g, function () { return sapaan(k); }).replace(/\{tautan\}/g, function () { return document.getElementById('wa-taut').checked ? url : ''; });
+          global.open('https://wa.me/' + k.wa + '?text=' + encodeURIComponent(isi.trim()), '_blank', 'noopener'); k.sudah = true; gambar();
+        };
+      });
+    }
+    gambar();
+    async function tambah(data) {
+      var x = await kirim('surat.kontak', data); if (!x.success) { UI.toast(x.message, 'error'); return; }
+      var baru = x.data.kontak.filter(function (k) { return !daftar.some(function (y) { return y.id && y.id === k.id; }); });
+      if (!baru.length) UI.toast('Penerima itu sudah ada di daftar.', 'info');
+      daftar = daftar.concat(baru); if (document.body.contains(el)) gambar();
+    }
+    ['guru', 'siswa'].forEach(function (tp) { var b = document.getElementById('wa-' + tp); b.onchange = function () { var x = cocok(b.value, tp); if (!x) return; b.value = ''; var o = {}; o[tp] = x.id; tambah(o); }; });
+    var kl = document.getElementById('wa-kelas'); kl.onchange = function () { var v = kl.value; kl.value = ''; if (v) tambah({ kelas: v }); };
+    document.getElementById('wa-manual').onclick = function () { daftar.push({ tipe: 'lain', id: '', nama: '', wa: '' }); gambar(); var a = el.querySelectorAll('[data-wn]'); a[a.length - 1].focus(); };
+    document.getElementById('wa-taut').onchange = function () {
+      if (this.checked) { if (ta.value.indexOf('{tautan}') === -1) ta.value = ta.value.indexOf('\n\nTerima kasih.') > -1 ? ta.value.replace('\n\nTerima kasih.', function (s) { return BLOK + s; }) : ta.value + BLOK; }
+      else ta.value = ta.value.replace(BLOK, '').replace(/\{tautan\}/g, '');
+      document.getElementById('wa-lihat').classList.toggle('hidden', !this.checked);
+    };
+    // PDF disiapkan lebih dulu supaya tombol bagikan langsung jalan saat disentuh
+    var bb = document.getElementById('wa-berkas');
+    if (!(await siapkanPdf())) { if (document.body.contains(bb)) bb.innerHTML = 'PDF gagal disiapkan'; return; }
+    var kt = susun(tab, f, no); kt.doc.setProperties({ title: JENIS[tab].nama + ' ' + no });
+    try { berkas = new File([kt.doc.output('blob')], namaBerkas(tab, tujuan), { type: 'application/pdf' }); } catch (e) {}
+    if (!document.body.contains(bb)) return;
+    var bagi = !!(berkas && global.navigator.canShare && global.navigator.canShare({ files: [berkas] }) && global.matchMedia('(pointer: coarse)').matches);
+    bb.disabled = false; bb.innerHTML = '<span class="material-symbols-outlined text-base">' + (bagi ? 'share' : 'picture_as_pdf') + '</span>' + (bagi ? 'Bagikan berkas PDF' : 'Unduh PDF');
+    bb.onclick = function () { if (bagi) global.navigator.share({ files: [berkas] }).catch(function (e) { if (e && e.name !== 'AbortError') kt.doc.save(berkas.name); }); else kt.doc.save(namaBerkas(tab, tujuan)); };
+  }
+
+  /* ====================================================================
+   * 4c. SK SAYA (semua akun guru) & SURAT DARI TAUTAN WHATSAPP (tanpa login)
+   * ==================================================================== */
+  var KE_TAB = {}; Object.keys(JENIS).forEach(function (t) { KE_TAB[JENIS[t].kode] = t; });
+  function isiLuar(r) { return Object.assign(isianKosong(KE_TAB[r.Jenis]), r.Data, { TanggalSurat: r.TanggalSurat }); }
+  function tombolSurat() { return '<button type="button" data-s="pdf" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">picture_as_pdf</span>Unduh PDF</button><button type="button" data-s="cetak" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">print</span>Cetak</button>'; }
+  function pasangSurat(kotak, r) {
+    kotak.querySelectorAll('[data-s]').forEach(function (b) {
+      b.onclick = async function () { b.disabled = true; await keluarkan(KE_TAB[r.Jenis], isiLuar(r), r.NoSurat, r.Tujuan, b.getAttribute('data-s') === 'cetak'); b.disabled = false; };
+    });
+  }
+  async function pratinjau(el, r) {
+    if (!(await siapkanPdf())) { el.innerHTML = '<p class="text-sm text-danger p-6 text-center">Surat belum bisa ditampilkan. Periksa koneksi internet lalu muat ulang halaman.</p>'; return; }
+    if (document.body.contains(el)) el.innerHTML = susun(KE_TAB[r.Jenis], isiLuar(r), r.NoSurat).svg();
+  }
+  function skSaya(main) {
+    main.innerHTML = '<div id="adm-akar" class="view-enter"><div class="sirfal-card p-6 text-sm text-slate-500">Memuat SK Saya...</div></div>';
+    var akar = document.getElementById('adm-akar');
+    kirim('surat.saya', {}).then(function (res) {
+      if (!document.body.contains(akar)) return;
+      if (!res.success) {
+        akar.innerHTML = '<div class="sirfal-card p-6 flex flex-col gap-3 items-start"><p class="text-sm text-danger">' + esc(/tidak dikenal|aksi/i.test(res.message) ? 'SK Saya belum aktif di server. Pastikan Apps Script sudah versi 1.19.0.' : res.message) + '</p><button type="button" id="adm-ulang" class="btn-pill btn-outline text-xs">Coba Lagi</button></div>';
+        document.getElementById('adm-ulang').onclick = function () { skSaya(main); }; return;
+      }
+      _d = res.data; daftar();
+    });
+    function daftar() {
+      var rows = _d.rows;
+      akar.innerHTML = '<div class="sirfal-card p-5 flex flex-col gap-3"><div><h2 class="font-title font-bold text-lg">SK Saya</h2><p class="text-xs text-slate-500">' + (rows.length ? rows.length + ' SK atas nama ' + esc(_d.nama) : 'SK Guru dan SK Yayasan atas nama Anda tampil di sini.') + '</p></div>' +
+        (_d.ttdDibatasi && rows.some(function (r) { return r.Data.PakaiTtd === 'Ya' || r.Data.PakaiStempel === 'Ya'; }) ? '<p class="text-xs rounded-xl bg-info-bg text-info p-3">Tanda tangan dan stempel tidak ikut tercetak karena pemakaiannya dibatasi Superadmin. Mintalah tanda tangan basah atau berkas bertanda tangan ke madrasah.</p>' : '') +
+        (rows.length ? '<div class="flex flex-col">' + rows.map(function (r, i) {
+          return '<div data-sk="' + i + '" class="py-4 border-t border-slate-200 dark:border-white/10 flex flex-wrap items-center gap-x-4 gap-y-3"><div class="flex-1 min-w-[220px]"><p class="text-xs font-semibold text-light-primary dark:text-dark-primary">' + esc(JENIS[KE_TAB[r.Jenis]].nama) + '</p><p class="font-bold text-sm text-slate-900 dark:text-white break-words">' + esc(r.Perihal) + '</p><p class="text-xs text-slate-500 mt-0.5">' + esc([r.NoSurat, tgl(r.TanggalSurat)].join(' • ')) + '</p></div>' +
+            '<div class="flex flex-wrap gap-2"><button type="button" data-lihat="' + i + '" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">visibility</span>Lihat</button>' + tombolSurat() + '</div></div>';
+        }).join('') + '</div>' : '<p class="text-sm text-slate-500 py-6 text-center">' + (_d.terhubung ? 'Belum ada SK atas nama Anda. SK muncul otomatis setelah dibuat di menu Administrasi.' : 'Akun ini belum terhubung ke Data Guru &amp; Staf, jadi SK belum bisa ditampilkan.') + '</p>') + '</div>';
+      akar.querySelectorAll('[data-sk]').forEach(function (k) { pasangSurat(k, rows[Number(k.getAttribute('data-sk'))]); });
+      akar.querySelectorAll('[data-lihat]').forEach(function (b) { b.onclick = function () { lihat(rows[Number(b.getAttribute('data-lihat'))]); }; });
+    }
+    function lihat(r) {
+      akar.innerHTML = '<div class="flex flex-wrap items-center justify-between gap-3 mb-4"><div class="flex items-center gap-2 min-w-0"><button type="button" id="adm-kembali" aria-label="Kembali ke daftar" class="w-11 h-11 shrink-0 rounded-full bg-white dark:bg-dark-surface border border-slate-200 dark:border-white/10 flex items-center justify-center"><span class="material-symbols-outlined">arrow_back</span></button><h2 class="font-title font-bold text-lg break-words min-w-0">' + esc(JENIS[KE_TAB[r.Jenis]].nama) + '</h2></div><div class="flex flex-wrap gap-2">' + tombolSurat() + '</div></div><div id="adm-pratinjau"><p class="text-sm text-slate-500 p-6 text-center">Menyiapkan SK...</p></div>';
+      pasangSurat(akar, r); document.getElementById('adm-kembali').onclick = daftar; pratinjau(document.getElementById('adm-pratinjau'), r); global.scrollTo(0, 0);
+    }
+  }
+  async function renderTautan(root, token) {
+    var kartu = function (h) { return '<main class="min-h-dvh py-8 px-4 max-w-3xl mx-auto flex flex-col gap-5 view-enter">' + h + '</main>'; };
+    root.innerHTML = kartu('<div class="sirfal-card p-6 text-sm text-slate-500 text-center">Membuka surat...</div>');
+    var r = await kirim('public.surat', { t: token });
+    if (global.location.hash !== '#surat=' + token) return;   // sudah pindah halaman
+    if (!r.success) { root.innerHTML = kartu('<div class="sirfal-card p-6 flex flex-col items-center gap-4 text-center"><span class="material-symbols-outlined text-4xl text-slate-400">link_off</span><p class="text-sm">' + esc(r.message) + '</p><a href="#landing" class="btn-pill btn-outline text-xs">Ke halaman madrasah</a></div>'); return; }
+    _d = r.data; _edit = null; var s = r.data.surat;
+    root.innerHTML = kartu('<header class="sirfal-card p-5 flex flex-wrap items-center justify-between gap-4"><div class="flex-1 min-w-[220px]"><p class="text-xs text-slate-500">' + esc(_d.kop.nama) + '</p><h1 class="font-headline font-bold text-lg text-slate-900 dark:text-white break-words">' + esc(JENIS[KE_TAB[s.Jenis]].nama) + ': ' + esc(s.Perihal) + '</h1><p class="text-xs text-slate-500 mt-1">No. ' + esc(s.NoSurat) + ' • ' + esc(tgl(s.TanggalSurat)) + '</p></div><div class="flex flex-wrap gap-2">' + tombolSurat() + '</div></header><div id="adm-pratinjau"><p class="text-sm text-slate-500 p-6 text-center">Menyiapkan surat...</p></div><p class="text-xs text-slate-500 text-center">Tautan ini berlaku sampai ' + esc(tgl(r.data.sampai)) + '.</p>');
+    pasangSurat(root, s); pratinjau(document.getElementById('adm-pratinjau'), s);
   }
 
   function formSetelan(akar, tab) {
@@ -771,5 +903,5 @@
   }
 
   // v1.16.0: kop, tanda tangan & mesin kertas dipakai bersama menu Administrasi Ujian/Ulangan
-  global.AdministrasiView = { render: render, mesin: { Kertas: Kertas, kop: kopSurat, judul: judul, ttd: tandaTangan, gambarTtd: gambarTtd, bersih: bersih, logo: function () { return _logo; }, pakai: function (d) { _d = d; return siapkanPdf(); } } };
+  global.AdministrasiView = { render: render, renderTautan: renderTautan, mesin: { Kertas: Kertas, kop: kopSurat, judul: judul, ttd: tandaTangan, gambarTtd: gambarTtd, bersih: bersih, logo: function () { return _logo; }, pakai: function (d) { _d = d; return siapkanPdf(); } } };
 })(window);
