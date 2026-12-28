@@ -1,0 +1,537 @@
+/**
+ * administrasi.js — v1.14.0 Menu Administrasi: SK Guru, Surat Keluar, Surat Tugas, Surat Keterangan
+ * Isian di kiri, desain surat A4 di kanan. Pratinjau dan PDF digambar oleh mesin tata letak yang SAMA
+ * (kelas Kertas), jadi pemenggalan baris & halaman di layar sama dengan hasil cetak.
+ */
+(function (global) {
+  'use strict';
+  var esc = function (s) { return UI.esc(s); };
+  var INPUT = 'w-full rounded-xl border-slate-300 dark:border-white/10 dark:bg-dark-surface-2 text-sm';
+  var LABEL = 'text-xs font-semibold block mb-1 text-slate-600 dark:text-slate-300';
+  var HARI = ['Ahad', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  var JENIS = {
+    sk_guru: { kode: 'SK_GURU', nama: 'SK Guru', ikon: 'workspace_premium' },
+    keluar: { kode: 'KELUAR', nama: 'Surat Keluar', ikon: 'outgoing_mail' },
+    tugas: { kode: 'TUGAS', nama: 'Surat Tugas', ikon: 'assignment_ind' },
+    keterangan: { kode: 'KETERANGAN', nama: 'Surat Keterangan', ikon: 'verified' }
+  };
+  var _d = null;        // data dari server untuk submenu aktif
+  var _edit = null;     // { tab, id, no, f, templat, kotor } — bertahan bila halaman digambar ulang
+  var _cari = '', _logo = '';
+
+  function isoHariIni() { var d = new Date(), p = function (n) { return ('0' + n).slice(-2); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+  function tgl(v) { return /^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? Exporter.tglPanjangId(String(v).slice(0, 10)) : String(v || ''); }
+  function hariTgl(v) { var d = new Date(String(v).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? tgl(v) : HARI[d.getDay()] + ', ' + tgl(v); }
+  function rentang(a, b) { return !a ? '' : (!b || a === b ? hariTgl(a) : hariTgl(a) + ' s.d. ' + hariTgl(b)); }
+  function ttl(f) { return [f.TempatLahir, f.TanggalLahir ? tgl(f.TanggalLahir) : ''].filter(Boolean).join(', '); }
+  function baris(v) { return String(v || '').split('\n').map(function (x) { return x.replace(/^\s*(?:[a-z0-9]{1,2}[.)]|[-•])\s+/i, '').trim(); }).filter(Boolean); }
+  /** {nama}, {tugas}, dst. diganti isi formulir, sehingga teks bawaan ikut berubah saat data berubah */
+  function isiKan(teks, f) {
+    var m = {
+      nama: f.Nama, tugas: f.Tugas, jabatan: f.Jabatan, tp: f.TahunPelajaran, mulai: tgl(f.Mulai), sampai: tgl(f.Selesai), keperluan: f.Keperluan,
+      madrasah: _d.kop.nama, kelas: String(f.Jabatan || '').replace(/^kelas\s+/i, ''), tujuan: f.SekolahTujuan
+    };
+    return String(teks || '').replace(/\{(\w+)\}/g, function (s, k) { return k in m ? (m[k] || '..........') : s; });
+  }
+
+  /* ====================================================================
+   * 1. MESIN TATA LETAK: satu kali hitung → PDF (jsPDF) + pratinjau (SVG)
+   * ==================================================================== */
+  var KIRI = 25, KANAN = 190, BAWAH = 278, UK = 12;
+  function bersih(s) {
+    return String(s === undefined || s === null ? '' : s).replace(/[\u02BB\u02BC\u02BF]/g, "'").split('').map(function (c) {
+      return c.charCodeAt(0) < 256 || /[‘’“”–—•…]/.test(c) ? c : (c.normalize('NFD').charAt(0).charCodeAt(0) < 256 ? c.normalize('NFD').charAt(0) : '');
+    }).join('');
+  }
+  function Kertas() { this.doc = new global.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }); this.hal = [[]]; this.y = 20; }
+  Kertas.prototype = {
+    huruf: function (o) { this.doc.setFont('times', o.b ? (o.i ? 'bolditalic' : 'bold') : (o.i ? 'italic' : 'normal')); this.doc.setFontSize(o.uk || UK); },
+    lebar: function (s, o) { this.huruf(o); return this.doc.getTextWidth(s); },
+    op: function (x) { this.hal[this.hal.length - 1].push(x); },
+    baru: function () { this.doc.addPage('a4', 'portrait'); this.hal.push([]); this.y = 24; },
+    ruang: function (h) { if (this.y + h > BAWAH) this.baru(); },
+    /** Satu potong teks di posisi tetap */
+    tulis: function (s, x, y, o) {
+      o = o || {}; s = bersih(s); if (!s) return 0;
+      var w = this.lebar(s, o), c = o.warna || '#000000';
+      x = o.rata === 'tengah' ? x - w / 2 : o.rata === 'kanan' ? x - w : x;
+      this.doc.setTextColor(c); this.doc.text(s, x, y);
+      this.op({ t: 't', s: s, x: x, y: y, w: w, uk: o.uk || UK, b: o.b, i: o.i, c: c });
+      if (o.garis) this.garis(x, y + 0.9, x + w, y + 0.9, 0.3, c);
+      return w;
+    },
+    garis: function (x1, y1, x2, y2, tebal, c) { this.doc.setDrawColor(c || '#000000'); this.doc.setLineWidth(tebal); this.doc.line(x1, y1, x2, y2); this.op({ t: 'l', a: [x1, y1, x2, y2], w: tebal, c: c || '#000000' }); },
+    gambar: function (src, x, y, w, h) { if (!src) return; try { this.doc.addImage(src, 'PNG', x, y, w, h, 'logo', 'FAST'); this.op({ t: 'g', s: src, a: [x, y, w, h] }); } catch (e) {} },
+    /** Paragraf rata kiri-kanan. **tebal** didukung; baris baru dihormati. */
+    para: function (teks, o) {
+      o = o || {};
+      var x = o.x || KIRI, w = o.w || KANAN - x, uk = o.uk || UK, lh = uk * 0.3528 * (o.lh || 1.4), saya = this;
+      String(teks || '').split('\n').forEach(function (par, ip) {
+        var kata = [], tebal = !!o.b;
+        bersih(par).split('**').forEach(function (seg, i) {
+          if (i) tebal = !tebal;
+          seg.split(/(\s+)/).forEach(function (k) {
+            if (!k) return;
+            if (/^\s+$/.test(k)) { if (kata.length) kata[kata.length - 1].sp = true; return; }
+            // kata sangat panjang dipotong agar tidak keluar kertas
+            while (saya.lebar(k, { b: tebal, i: o.i, uk: uk }) > w) { var n = k.length; while (n > 1 && saya.lebar(k.slice(0, n), { b: tebal, i: o.i, uk: uk }) > w) n--; kata.push({ s: k.slice(0, n), b: tebal, w: saya.lebar(k.slice(0, n), { b: tebal, i: o.i, uk: uk }), sp: true }); k = k.slice(n); }
+            kata.push({ s: k, b: tebal, w: saya.lebar(k, { b: tebal, i: o.i, uk: uk }), sp: false });
+          });
+        });
+        if (!kata.length) { if (ip) saya.y += lh * 0.6; return; }
+        var spasi = saya.lebar(' ', { i: o.i, uk: uk }), brs = [[]], pj = o.masuk || 0;
+        kata.forEach(function (k) {
+          var ini = brs[brs.length - 1], sblm = ini[ini.length - 1], tambah = (sblm && sblm.sp ? spasi : 0) + k.w;
+          if (ini.length && sblm.sp && pj + tambah > w + 0.01) { brs.push([k]); pj = k.w; } else { ini.push(k); pj += tambah; }
+        });
+        brs.forEach(function (b, i) {
+          saya.ruang(lh);
+          var masuk = i === 0 ? (o.masuk || 0) : 0, isi = b.reduce(function (a, k) { return a + k.w; }, 0), sela = b.filter(function (k, j) { return k.sp && j < b.length - 1; }).length;
+          var jarak = !o.rata && i < brs.length - 1 && sela ? (w - masuk - isi) / sela : spasi, total = isi + sela * jarak;
+          var cx = o.rata === 'tengah' ? x + (w - total) / 2 : x + masuk, by = saya.y + uk * 0.3528 * 0.8;
+          b.forEach(function (k, j) { saya.tulis(k.s, cx, by, { uk: uk, b: k.b, i: o.i, warna: o.warna }); cx += k.w + (k.sp && j < b.length - 1 ? jarak : 0); });
+          saya.y += lh;
+        });
+      });
+      this.y += o.jarak === undefined ? 2 : o.jarak;
+    },
+    /** Label : isi (kolom titik dua sejajar) */
+    pasangan: function (list, o) {
+      o = o || {}; var x = o.x || KIRI, lb = o.label || 42, saya = this;
+      list.forEach(function (p) {
+        if (!p || !p[1]) return;
+        saya.ruang(6); var y0 = saya.y, h0 = saya.hal.length;
+        saya.tulis(p[0], x, y0 + UK * 0.3528 * 0.8); saya.tulis(':', x + lb, y0 + UK * 0.3528 * 0.8);
+        saya.para(p[1], { x: x + lb + 3.5, rata: 'kiri', b: p[2], jarak: 0 });
+        if (saya.hal.length === h0) saya.y = Math.max(saya.y, y0 + 5.9);
+      });
+      this.y += o.jarak === undefined ? 3 : o.jarak;
+    },
+    /** Butir bernomor dengan isi menjorok */
+    butir: function (list, o) {
+      o = o || {}; var x = o.x || KIRI, saya = this;
+      list.forEach(function (s, i) {
+        saya.ruang(6);
+        if (o.nomor !== false && list.length > 1 || o.nomor) saya.tulis(o.huruf ? String.fromCharCode(97 + i % 26) + '.' : (i + 1) + '.', x, saya.y + UK * 0.3528 * 0.8);
+        saya.para(s, { x: x + (list.length > 1 || o.nomor ? 6.5 : 0), jarak: 0.8 });
+      });
+      this.y += 1.5;
+    },
+    tabel: function (kolom, rows) {
+      var x = KIRI, saya = this, P = 1.8, uk = 11, lh = 5;
+      var pecah = function (s, w, b) { saya.huruf({ b: b, uk: uk }); return saya.doc.splitTextToSize(bersih(s) || ' ', w - 2 * P); };
+      var gbr = function (sel, b) {
+        var pc = sel.map(function (s, i) { return pecah(s, kolom[i].w, b); }), h = Math.max.apply(null, pc.map(function (p) { return p.length; })) * lh + 2.4;
+        saya.ruang(h); var cx = x, y = saya.y;
+        kolom.forEach(function (k, i) {
+          pc[i].forEach(function (s, j) { saya.tulis(s, b || k.tengah ? cx + k.w / 2 : cx + P, y + 4.6 + j * lh, { uk: uk, b: b, rata: b || k.tengah ? 'tengah' : '' }); });
+          saya.garis(cx, y, cx, y + h, 0.25); cx += k.w;
+        });
+        saya.garis(cx, y, cx, y + h, 0.25); saya.garis(x, y, cx, y, 0.25); saya.garis(x, y + h, cx, y + h, 0.25); saya.y += h;
+      };
+      gbr(kolom.map(function (k) { return k.l; }), true); rows.forEach(function (r) { gbr(r, false); }); this.y += 4;
+    },
+    svg: function () {
+      return this.hal.map(function (ops, i, a) {
+        return '<svg class="adm-kertas" viewBox="0 0 210 297" role="img" aria-label="Pratinjau halaman ' + (i + 1) + ' dari ' + a.length + '"><rect width="210" height="297" fill="#fff"/>' + ops.map(function (o) {
+          if (o.t === 'l') return '<line x1="' + o.a[0] + '" y1="' + o.a[1] + '" x2="' + o.a[2] + '" y2="' + o.a[3] + '" stroke="' + o.c + '" stroke-width="' + o.w + '"/>';
+          if (o.t === 'g') return '<image href="' + o.s + '" x="' + o.a[0] + '" y="' + o.a[1] + '" width="' + o.a[2] + '" height="' + o.a[3] + '"/>';
+          return '<text x="' + o.x.toFixed(2) + '" y="' + o.y.toFixed(2) + '" font-size="' + (o.uk * 0.3528).toFixed(3) + '" fill="' + o.c + '"' + (o.b ? ' font-weight="700"' : '') + (o.i ? ' font-style="italic"' : '') + (o.s.length > 1 ? ' textLength="' + o.w.toFixed(2) + '" lengthAdjust="spacingAndGlyphs"' : '') + '>' + esc(o.s) + '</text>';
+        }).join('') + '</svg>';
+      }).join('');
+    }
+  };
+
+  /* ====================================================================
+   * 2. DESAIN: kop, tanda tangan, dan empat jenis surat
+   * ==================================================================== */
+  function kopSurat(k) {
+    var K = _d.kop, st = _d.setelan, modern = st.gaya === 'modern', warna = st.gaya === 'klasik' ? '#000000' : '#0B5A2A';
+    var x = modern ? 45 : 116, o = function (e) { return Object.assign({ rata: modern ? '' : 'tengah' }, e); }, y = 14;
+    if (modern) k.garis(0, 1.5, 210, 1.5, 3, '#0B5A2A');
+    if (st.barisAtas) { k.tulis(st.barisAtas.toUpperCase(), x, y, o({ uk: 12, b: true })); y += 6.4; } else y += 2;
+    var nama = K.nama.toUpperCase(), uk = 18; while (uk > 12 && k.lebar(bersih(nama), { b: true, uk: uk }) > 142) uk--;
+    k.tulis(nama, x, y + 1, o({ uk: uk, b: true, warna: warna })); y += 6.6;
+    if (st.barisBawah) { k.tulis(st.barisBawah, x, y, o({ uk: 10, b: true })); y += 4.6; }
+    k.huruf({ uk: 10 });
+    k.doc.splitTextToSize(bersih(K.alamat), 145).slice(0, 2).forEach(function (s) { k.tulis(s, x, y, o({ uk: 10 })); y += 4.4; });
+    var kontak = [K.telepon ? 'Telp. ' + K.telepon : '', K.email ? 'Email: ' + K.email : ''].filter(Boolean).join('   ');
+    if (kontak) { k.tulis(kontak, x, y, o({ uk: 10 })); y += 4.4; }
+    k.gambar(_logo, 19, 10 + Math.max(0, (y - 12 - 24) / 2), 23, 23);
+    y = Math.max(y - 0.5, 36);
+    if (st.gaya === 'klasik') { k.garis(18, y, 192, y, 1); k.garis(18, y + 1.2, 192, y + 1.2, 0.3); }
+    else { k.garis(18, y, 192, y, 1.1, '#0B5A2A'); k.garis(18, y + 1.3, 192, y + 1.3, 0.5, '#D9A400'); }
+    k.y = y + 8;
+  }
+  function judul(k, s, no) {
+    k.tulis(s, 107.5, k.y + 4, { b: true, uk: 14, rata: 'tengah', garis: true }); k.y += 10;
+    k.tulis('Nomor: ' + no, 107.5, k.y, { rata: 'tengah' }); k.y += 9;
+  }
+  function tandaTangan(k, f, o) {
+    o = o || {}; var X = 122, kedua = f.TtdKiriJabatan || f.TtdKiriNama;
+    k.ruang(o.sk ? 52 : 46); k.y += 4; var y = k.y + 4, tempat = f.Tempat || _d.kop.tempat;
+    if (o.sk) { k.tulis('Ditetapkan di', X, y); k.tulis(': ' + (tempat || '....................'), X + 26, y); y += 5.6; k.tulis('Pada tanggal', X, y); k.tulis(': ' + tgl(f.TanggalSurat), X + 26, y); y += 7; }
+    else if (!o.tanpaTgl) { k.tulis((tempat ? tempat + ', ' : '') + tgl(f.TanggalSurat), X, y); y += 5.6; }
+    var sisi = function (x, jab, nama, nip) {
+      k.huruf({}); var j = k.doc.splitTextToSize(bersih(jab || '') + (jab ? ',' : ''), 66); j.forEach(function (s, i) { k.tulis(s, x, y + i * 5.6); });
+      var yn = y + (j.length - 1) * 5.6 + 27;
+      k.tulis(nama || '......................................', x, yn, { b: true, garis: !!nama }); if (nip) k.tulis('NUPTK/NIP. ' + nip, x, yn + 5.6, { uk: 11 });
+      return yn + 8;
+    };
+    var a = sisi(X, f.TtdJabatan, f.TtdNama, f.TtdNip), b = kedua ? sisi(KIRI, f.TtdKiriJabatan, f.TtdKiriNama, f.TtdKiriNip) : 0;
+    k.y = Math.max(a, b) + 2;
+  }
+  function tembusan(k, v) {
+    var l = baris(v); if (!l.length) return;
+    k.ruang(6 + Math.min(l.length, 3) * 5); k.tulis('Tembusan:', KIRI, k.y + 4, { uk: 10.5, garis: true }); k.y += 6;
+    l.forEach(function (s, i) { k.para((i + 1) + '. ' + s, { uk: 10.5, jarak: 0, rata: 'kiri' }); });
+  }
+
+  var DESAIN = {
+    SK_GURU: function (k, f, no) {
+      var tengah = function (s, o) { k.para(s, Object.assign({ rata: 'tengah', b: true, jarak: 0.5 }, o)); };
+      tengah('KEPUTUSAN ' + String(f.Pejabat || '').toUpperCase(), { uk: 13 }); tengah('NOMOR: ' + no, { jarak: 3 });
+      tengah('TENTANG', { jarak: 1.5 }); tengah(isiKan(f.Tentang, f).toUpperCase(), { x: 38, w: 139, jarak: 4 });
+      tengah(String(f.Pejabat || '').toUpperCase() + ',', { jarak: 3 });
+      var bagian = function (l, v, huruf) {
+        var b = baris(isiKan(v, f)); if (!b.length) return;
+        k.ruang(8); k.tulis(l, KIRI, k.y + UK * 0.3528 * 0.8); k.tulis(':', KIRI + 28, k.y + UK * 0.3528 * 0.8); k.butir(b, { x: KIRI + 31.5, huruf: huruf });
+      };
+      bagian('Menimbang', f.Menimbang, true); bagian('Mengingat', f.Mengingat); bagian('Memperhatikan', f.Memperhatikan);
+      k.ruang(30); k.y += 1; tengah('MEMUTUSKAN:', { jarak: 2.5 });
+      var KE = ['KESATU', 'KEDUA', 'KETIGA', 'KEEMPAT', 'KELIMA', 'KEENAM', 'KETUJUH', 'KEDELAPAN', 'KESEMBILAN', 'KESEPULUH'];
+      k.tulis('Menetapkan', KIRI, k.y + UK * 0.3528 * 0.8); k.tulis(':', KIRI + 28, k.y + UK * 0.3528 * 0.8);
+      k.para(('KEPUTUSAN ' + (f.Pejabat || '') + ' TENTANG ' + isiKan(f.Tentang, f)).toUpperCase() + '.', { x: KIRI + 31.5, b: true, jarak: 2.5 });
+      baris(isiKan(f.Diktum, f)).slice(0, 10).forEach(function (s, i) {
+        k.ruang(12); k.tulis(KE[i], KIRI, k.y + UK * 0.3528 * 0.8); k.tulis(':', KIRI + 28, k.y + UK * 0.3528 * 0.8); k.para(s, { x: KIRI + 31.5, jarak: 1.5 });
+        if (i === 0) k.pasangan([['Nama', f.Nama, true], ['Tempat, tanggal lahir', ttl(f)], ['NUPTK/NIP', f.NomorInduk], ['Jabatan', f.Jabatan], ['Tugas', f.Tugas], ['Tahun pelajaran', f.TahunPelajaran]], { x: KIRI + 31.5, label: 39, jarak: 2.5 });
+      });
+      tandaTangan(k, f, { sk: true }); tembusan(k, f.Tembusan);
+    },
+    KELUAR: function (k, f, no) {
+      k.tulis((f.Tempat || _d.kop.tempat ? (f.Tempat || _d.kop.tempat) + ', ' : '') + tgl(f.TanggalSurat), KANAN, k.y + UK * 0.3528 * 0.8, { rata: 'kanan' });
+      var w = k.y; k.pasangan([['Nomor', no], ['Lampiran', f.Lampiran || '-']], { label: 20, jarak: 0 }); k.y = Math.max(k.y, w + 11.8);
+      k.pasangan([['Perihal', f.Perihal, true]], { label: 20, jarak: 5 });
+      k.para('Yth. **' + String(f.Kepada || '').split('\n').join('**\n**') + '**', { rata: 'kiri', jarak: 0 });
+      if (f.Alamat) k.para(f.Alamat, { rata: 'kiri', jarak: 5 }); else k.y += 5;
+      if (f.Salam !== 'Tidak') k.para("Assalamu'alaikum Warahmatullahi Wabarakatuh", { i: true, rata: 'kiri', jarak: 2.5 });
+      var isi = function (v) { isiKan(v, f).split(/\n\s*\n/).filter(function (s) { return s.trim(); }).forEach(function (s) { k.para(s.trim(), { masuk: 10, jarak: 2 }); }); };
+      isi(f.Pembuka);
+      if (f.AcaraMulai || f.AcaraWaktu || f.AcaraTempat || f.Acara) k.pasangan([['Hari, tanggal', rentang(f.AcaraMulai, f.AcaraSelesai)], ['Waktu', f.AcaraWaktu], ['Tempat', f.AcaraTempat], ['Acara', f.Acara]], { x: KIRI + 10, label: 28 });
+      isi(f.Penutup);
+      if (f.Salam !== 'Tidak') k.para("Wassalamu'alaikum Warahmatullahi Wabarakatuh", { i: true, rata: 'kiri', jarak: 1 });
+      tandaTangan(k, f, { tanpaTgl: true }); tembusan(k, f.Tembusan); // tanggal sudah ada di kanan atas
+    },
+    TUGAS: function (k, f, no) {
+      judul(k, 'SURAT TUGAS', no);
+      if (f.Dasar) { k.para('Dasar:', { jarak: 0.5, rata: 'kiri' }); k.butir(baris(f.Dasar), { nomor: true }); }
+      k.para('Yang bertanda tangan di bawah ini:', { jarak: 1.5 });
+      k.pasangan([['Nama', f.TtdNama, true], ['NUPTK/NIP', f.TtdNip], ['Jabatan', f.TtdJabatan ? f.TtdJabatan + (/madrasah$/i.test(f.TtdJabatan) ? ' ' + _d.kop.nama : '') : '']], { x: KIRI + 6 });
+      k.para('dengan ini menugaskan kepada:', { jarak: 2 });
+      var o = f.Petugas || [];
+      if (o.length === 1) k.pasangan([['Nama', o[0].Nama, true], ['NUPTK/NIS/NISN', o[0].Nomor], ['Jabatan', o[0].Jabatan]], { x: KIRI + 6 });
+      else k.tabel([{ l: 'No.', w: 11, tengah: true }, { l: 'Nama', w: 65 }, { l: 'NUPTK/NIS/NISN', w: 45, tengah: true }, { l: 'Jabatan', w: 44 }], (o.length ? o : [{}, {}]).map(function (x, i) { return [String(i + 1), x.Nama || '', x.Nomor || '-', x.Jabatan || '']; }));
+      k.para('untuk melaksanakan tugas sebagai berikut:', { jarak: 1.5 });
+      k.pasangan([['Tugas', f.Tugas], ['Hari, tanggal', rentang(f.Mulai, f.Selesai)], ['Waktu', f.Waktu], ['Tempat', f.TempatTugas]], { x: KIRI + 6 });
+      k.para(isiKan(f.Penutup, f)); tandaTangan(k, f); tembusan(k, f.Tembusan);
+    },
+    KETERANGAN: function (k, f, no) {
+      judul(k, String(f.JudulSurat || 'SURAT KETERANGAN').toUpperCase(), no);
+      k.para('Yang bertanda tangan di bawah ini:', { jarak: 1.5 });
+      k.pasangan([['Nama', f.TtdNama, true], ['NUPTK/NIP', f.TtdNip], ['Jabatan', f.TtdJabatan], ['Unit kerja', _d.kop.nama]], { x: KIRI + 6 });
+      k.para('dengan ini menerangkan bahwa:', { jarak: 1.5 });
+      var sis = f.Tipe !== 'guru';
+      k.pasangan([['Nama', f.Nama, true], ['Tempat, tanggal lahir', ttl(f)], [sis ? 'NIS/NISN' : 'NUPTK/NIP', f.NomorInduk], [sis ? 'Kelas' : 'Jabatan', sis ? String(f.Jabatan || '').replace(/^kelas\s+/i, '') : f.Jabatan], ['Nama orang tua/wali', sis ? f.NamaOrtu : ''], ['Alamat', f.Alamat]], { x: KIRI + 6, label: 44 });
+      isiKan(f.Isi, f).split(/\n\s*\n/).filter(function (s) { return s.trim(); }).forEach(function (s) { k.para(s.trim(), { jarak: 2.5 }); });
+      k.para(isiKan(f.Penutup, f)); tandaTangan(k, f); tembusan(k, f.Tembusan);
+    }
+  };
+  function susun(tab, f, no) { var k = new Kertas(); kopSurat(k); DESAIN[JENIS[tab].kode](k, f, no); return k; }
+
+  /* ====================================================================
+   * 3. TEKS BAWAAN (semua dapat diedit di formulir)
+   * ==================================================================== */
+  var MENGINGAT = 'Undang-Undang Nomor 20 Tahun 2003 tentang Sistem Pendidikan Nasional;\nUndang-Undang Nomor 14 Tahun 2005 tentang Guru dan Dosen;\nPeraturan Pemerintah Nomor 74 Tahun 2008 tentang Guru sebagaimana telah diubah dengan Peraturan Pemerintah Nomor 19 Tahun 2017;\nPeraturan Menteri Agama Nomor 90 Tahun 2013 tentang Penyelenggaraan Pendidikan Madrasah sebagaimana telah diubah terakhir dengan Peraturan Menteri Agama Nomor 66 Tahun 2016.';
+  var DIKTUM_AKHIR = '\nKeputusan ini berlaku mulai tanggal {mulai} dengan ketentuan apabila di kemudian hari terdapat kekeliruan akan diperbaiki sebagaimana mestinya.';
+  var sk = function (tentang, timbang, diktum) { return { Tentang: tentang, Menimbang: timbang + '\nbahwa nama yang tercantum dalam keputusan ini dipandang cakap dan mampu melaksanakan tugas tersebut;\nbahwa berdasarkan pertimbangan di atas perlu ditetapkan dengan keputusan.', Diktum: diktum + '\nMelaksanakan tugas dengan penuh tanggung jawab dan melaporkan hasilnya kepada Kepala Madrasah.' + DIKTUM_AKHIR }; };
+  var TEMPLAT = {
+    SK_GURU: {
+      'Pembagian Tugas Mengajar': sk('Pembagian Tugas Mengajar Guru Tahun Pelajaran {tp}', 'bahwa untuk kelancaran kegiatan belajar mengajar di {madrasah} Tahun Pelajaran {tp} perlu ditetapkan pembagian tugas guru;', 'Menetapkan tugas mengajar kepada:'),
+      'Pengangkatan Guru': sk('Pengangkatan Guru {madrasah}', 'bahwa untuk memenuhi kebutuhan tenaga pendidik di {madrasah} perlu mengangkat guru;', 'Mengangkat sebagai guru di {madrasah}:'),
+      'Penetapan Wali Kelas': sk('Penetapan Wali Kelas Tahun Pelajaran {tp}', 'bahwa untuk kelancaran pembinaan dan administrasi kelas Tahun Pelajaran {tp} perlu ditetapkan wali kelas;', 'Menetapkan sebagai wali kelas:'),
+      'Penetapan Pembina Ekstrakurikuler': sk('Penetapan Pembina Ekstrakurikuler Tahun Pelajaran {tp}', 'bahwa untuk pengembangan minat dan bakat siswa Tahun Pelajaran {tp} perlu ditetapkan pembina ekstrakurikuler;', 'Menetapkan sebagai pembina ekstrakurikuler:'),
+      'Lainnya': sk('', 'bahwa untuk kelancaran kegiatan di {madrasah} perlu menetapkan petugas;', 'Menetapkan:')
+    },
+    KELUAR: {
+      'Undangan': { Perihal: 'Undangan', Pembuka: 'Puji syukur kita panjatkan ke hadirat Allah SWT. Selawat dan salam semoga tercurah kepada Nabi Muhammad SAW.\n\nDengan ini kami mengundang Bapak/Ibu untuk hadir pada kegiatan yang akan dilaksanakan pada:', Penutup: 'Mengingat pentingnya acara tersebut, kami mohon Bapak/Ibu hadir tepat waktu. Atas perhatian dan kehadirannya, kami ucapkan terima kasih.' },
+      'Pemberitahuan': { Perihal: 'Pemberitahuan', Pembuka: 'Dengan hormat, melalui surat ini kami memberitahukan bahwa ', Penutup: 'Demikian pemberitahuan ini kami sampaikan. Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih.' },
+      'Permohonan': { Perihal: 'Permohonan', Pembuka: 'Dengan hormat, sehubungan dengan akan dilaksanakannya kegiatan di {madrasah}, kami bermaksud mengajukan permohonan ', Penutup: 'Demikian permohonan ini kami sampaikan. Atas perhatian dan bantuan Bapak/Ibu, kami ucapkan terima kasih.' },
+      'Kosong': { Perihal: '', Pembuka: '', Penutup: '' }
+    },
+    KETERANGAN: {
+      'Siswa Aktif': { Tipe: 'siswa', JudulSurat: 'Surat Keterangan Siswa Aktif', Isi: 'adalah benar siswa {madrasah} yang masih aktif mengikuti kegiatan belajar pada Tahun Pelajaran {tp}.\n\nSurat keterangan ini dibuat untuk keperluan {keperluan}.' },
+      'Berkelakuan Baik': { Tipe: 'siswa', JudulSurat: 'Surat Keterangan Berkelakuan Baik', Isi: 'adalah benar siswa {madrasah}. Selama menjadi siswa, yang bersangkutan berkelakuan baik dan menaati tata tertib madrasah.\n\nSurat keterangan ini dibuat untuk keperluan {keperluan}.' },
+      'Siswa Pindah': { Tipe: 'siswa', JudulSurat: 'Surat Keterangan Pindah', Isi: 'adalah benar siswa {madrasah} yang mengajukan pindah ke {tujuan} atas permintaan orang tua/wali dengan alasan {keperluan}.' },
+      'Guru Aktif Mengajar': { Tipe: 'guru', JudulSurat: 'Surat Keterangan Aktif Mengajar', Isi: 'adalah benar guru/staf {madrasah} yang aktif melaksanakan tugas pada Tahun Pelajaran {tp}.\n\nSurat keterangan ini dibuat untuk keperluan {keperluan}.' },
+      'Lainnya': { Tipe: 'siswa', JudulSurat: 'Surat Keterangan', Isi: '' }
+    }
+  };
+  var PENUTUP = 'Demikian surat ini dibuat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.';
+
+  /* Kolom formulir: [kunci, label, tipe, opsi]. tipe: teks | area | tanggal | pilih | templat | orang | petugas | judul */
+  var TTD = [['', 'Tanggal & Penanda Tangan', 'judul'], ['TanggalSurat', 'Tanggal surat *', 'tanggal'], ['Tempat', 'Tempat', 'teks'], ['TtdJabatan', 'Jabatan penanda tangan', 'teks'], ['TtdNama', 'Nama penanda tangan', 'teks'], ['TtdNip', 'NUPTK/NIP', 'teks'], ['Tembusan', 'Tembusan (satu per baris, boleh kosong)', 'area', { r: 2 }]];
+  var FORM = {
+    SK_GURU: [['Templat', 'Jenis SK', 'templat'], ['Orang', 'Ambil dari Data Guru & Staf', 'orang', { tipe: 'guru' }],
+      ['', 'Data Guru', 'judul'], ['Nama', 'Nama guru *', 'teks', { l: 1 }], ['TempatLahir', 'Tempat lahir', 'teks'], ['TanggalLahir', 'Tanggal lahir', 'tanggal'], ['NomorInduk', 'NUPTK/NIP', 'teks'], ['Jabatan', 'Jabatan', 'teks'], ['Tugas', 'Tugas / mata pelajaran / kelas', 'teks', { l: 1, ph: 'Contoh: Fikih kelas X, XI, XII (12 jam)' }], ['TahunPelajaran', 'Tahun pelajaran', 'teks'], ['Mulai', 'Berlaku mulai *', 'tanggal'],
+      ['', 'Isi Keputusan', 'judul'], ['Pejabat', 'Pejabat yang menetapkan *', 'teks', { l: 1 }], ['Tentang', 'Tentang *', 'area', { r: 2 }], ['Menimbang', 'Menimbang (satu butir per baris)', 'area', { r: 5 }], ['Mengingat', 'Mengingat (satu butir per baris)', 'area', { r: 6 }], ['Memperhatikan', 'Memperhatikan (boleh kosong)', 'area', { r: 2 }], ['Diktum', 'Memutuskan (baris pertama = KESATU, diikuti data guru)', 'area', { r: 5 }]].concat(TTD),
+    KELUAR: [['Templat', 'Contoh isi surat', 'templat'], ['', 'Tujuan Surat', 'judul'], ['Perihal', 'Perihal *', 'teks', { l: 1 }], ['Kepada', 'Kepada Yth. *', 'area', { r: 2, ph: 'Contoh: Bapak/Ibu Wali Murid Kelas XII' }], ['Alamat', 'Alamat tujuan', 'area', { r: 2 }], ['Lampiran', 'Lampiran', 'teks', { ph: 'Contoh: 1 berkas' }], ['Salam', 'Salam pembuka & penutup', 'pilih', { o: [['Ya', 'Pakai salam'], ['Tidak', 'Tanpa salam']] }],
+      ['', 'Isi Surat', 'judul'], ['Pembuka', 'Isi / pembuka *', 'area', { r: 6 }], ['AcaraMulai', 'Tanggal acara', 'tanggal'], ['AcaraSelesai', 'Sampai tanggal', 'tanggal'], ['AcaraWaktu', 'Waktu', 'teks', { ph: 'Contoh: 08.00 WIB s.d. selesai' }], ['AcaraTempat', 'Tempat acara', 'teks'], ['Acara', 'Nama acara', 'teks', { l: 1 }], ['Penutup', 'Penutup', 'area', { r: 3 }]].concat(TTD, [['', 'Penanda Tangan Kedua (boleh kosong, tampil di kiri)', 'judul'], ['TtdKiriJabatan', 'Jabatan', 'teks', { ph: 'Contoh: Ketua Panitia' }], ['TtdKiriNama', 'Nama', 'teks']]),
+    TUGAS: [['', 'Petugas', 'judul'], ['Petugas', 'Yang ditugaskan *', 'petugas'], ['', 'Rincian Tugas', 'judul'], ['Tugas', 'Tugas yang dilaksanakan *', 'area', { r: 2, ph: 'Contoh: Mengikuti pelatihan Kurikulum Merdeka' }], ['Mulai', 'Mulai tanggal *', 'tanggal'], ['Selesai', 'Sampai tanggal', 'tanggal'], ['Waktu', 'Waktu', 'teks'], ['TempatTugas', 'Tempat tugas', 'teks'], ['Dasar', 'Dasar penugasan (satu per baris, boleh kosong)', 'area', { r: 2 }], ['Penutup', 'Penutup', 'area', { r: 3 }]].concat(TTD),
+    KETERANGAN: [['Templat', 'Jenis keterangan', 'templat'], ['Tipe', 'Untuk', 'pilih', { o: [['siswa', 'Siswa'], ['guru', 'Guru/Staf']], ulang: 1 }], ['Orang', 'Ambil dari data madrasah', 'orang'],
+      ['', 'Data yang Diterangkan', 'judul'], ['Nama', 'Nama *', 'teks', { l: 1 }], ['TempatLahir', 'Tempat lahir', 'teks'], ['TanggalLahir', 'Tanggal lahir', 'tanggal'], ['NomorInduk', 'NIS/NISN atau NUPTK', 'teks'], ['Jabatan', 'Kelas / jabatan', 'teks'], ['NamaOrtu', 'Nama orang tua/wali', 'teks'], ['TahunPelajaran', 'Tahun pelajaran', 'teks'], ['Alamat', 'Alamat', 'area', { r: 2 }],
+      ['', 'Isi Keterangan', 'judul'], ['JudulSurat', 'Judul surat *', 'teks', { l: 1 }], ['Keperluan', 'Keperluan / alasan', 'teks', { l: 1, ph: 'Contoh: pengajuan beasiswa' }], ['SekolahTujuan', 'Sekolah tujuan (khusus siswa pindah)', 'teks', { l: 1 }], ['Isi', 'Isi keterangan *', 'area', { r: 6 }], ['Penutup', 'Penutup', 'area', { r: 2 }]].concat(TTD)
+  };
+  var WAJIB = { SK_GURU: ['Nama', 'Mulai', 'Pejabat', 'Tentang', 'Diktum'], KELUAR: ['Perihal', 'Kepada', 'Pembuka'], TUGAS: ['Petugas', 'Tugas', 'Mulai'], KETERANGAN: ['Nama', 'JudulSurat', 'Isi'] };
+
+  function isianAwal(tab) {
+    var kode = JENIS[tab].kode, K = _d.kop, f = { TanggalSurat: isoHariIni(), Tempat: K.tempat, TtdJabatan: 'Kepala Madrasah', TtdNama: K.kepala, TtdNip: K.nipKepala, TahunPelajaran: _d.tahunPelajaran, Tembusan: '' };
+    if (kode === 'SK_GURU') Object.assign(f, { Pejabat: 'Kepala ' + K.nama, Mulai: isoHariIni(), Mengingat: MENGINGAT, Memperhatikan: '' });
+    if (kode === 'KELUAR') Object.assign(f, { Salam: 'Ya', Lampiran: '-', Alamat: 'di Tempat' });
+    if (kode === 'TUGAS') Object.assign(f, { Petugas: [], Penutup: 'Demikian surat tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab. Setelah selesai, petugas menyampaikan laporan kepada Kepala Madrasah.' });
+    if (kode === 'KETERANGAN') f.Penutup = PENUTUP;
+    var T = TEMPLAT[kode]; if (T) { f.Templat = Object.keys(T)[0]; Object.assign(f, T[f.Templat]); }
+    return f;
+  }
+
+  /* ====================================================================
+   * 4. HALAMAN: arsip & editor
+   * ==================================================================== */
+  function render(main, sub) {
+    var tabs = Auth.subTabs('administrasi');
+    if (!tabs.length) { main.innerHTML = '<p class="text-sm text-slate-500">Menu tidak tersedia untuk peran ini.</p>'; return; }
+    var tab = tabs.some(function (t) { return t.id === sub; }) ? sub : tabs[0].id;
+    if (_edit && _edit.tab !== tab) _edit = null;
+    main.innerHTML = '<div id="adm-akar" class="view-enter"><div class="sirfal-card p-6 text-sm text-slate-500">Memuat ' + esc(JENIS[tab].nama) + '...</div></div>';
+    var akar = document.getElementById('adm-akar');
+    API.call('surat.list', { Jenis: JENIS[tab].kode }).then(function (res) {
+      if (!document.body.contains(akar)) return;
+      if (!res || !res.success) throw new Error((res && res.message) || 'Gagal memuat data.');
+      _d = res.data; _d.tab = tab;
+      if (_edit) editor(akar, tab); else arsip(akar, tab);
+    }).catch(function (e) {
+      if (document.body.contains(akar)) akar.innerHTML = '<div class="sirfal-card p-6 flex flex-col gap-3 items-start"><p class="text-sm text-danger">' + esc(/aksi|tidak dikenal/i.test(e.message) ? e.message + ' Pastikan Apps Script sudah versi 1.14.0.' : e.message) + '</p><button type="button" id="adm-ulang" class="btn-pill btn-outline text-xs">Coba Lagi</button></div>';
+      var b = document.getElementById('adm-ulang'); if (b) b.onclick = function () { render(main, tab); };
+    });
+  }
+
+  function arsip(akar, tab) {
+    var J = JENIS[tab];
+    akar.innerHTML =
+      '<div class="sirfal-card p-5 flex flex-col gap-4">' +
+        '<div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-title font-bold text-lg">' + esc(J.nama) + '</h2><p class="text-xs text-slate-500">' + _d.rows.length + ' surat tersimpan. Nomor berikutnya: <b>' + esc(_d.nomorBerikut) + '</b></p></div>' +
+          '<div class="flex flex-wrap gap-2">' + (_d.bolehSetelan ? '<button type="button" id="adm-setelan" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">tune</span>Kop & Nomor</button>' : '') +
+          '<button type="button" id="adm-baru" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">add</span>Buat ' + esc(J.nama) + '</button></div></div>' +
+        (_d.rows.length ? '<input id="adm-cari" type="search" value="' + esc(_cari) + '" placeholder="Cari nomor, nama, atau perihal..." aria-label="Cari surat" class="' + INPUT + '">' : '') +
+        '<div id="adm-list" class="flex flex-col"></div>' +
+      '</div>';
+    function gambar() {
+      var q = _cari.toLowerCase(), list = _d.rows.filter(function (r) { return !q || [r.NoSurat, r.Perihal, r.Tujuan, r.NamaPembuat].join(' ').toLowerCase().indexOf(q) > -1; });
+      var el = document.getElementById('adm-list');
+      el.innerHTML = list.length ? list.slice(0, 200).map(function (r) {
+        var b = function (a, ikon, l, x) { return '<button type="button" data-a="' + a + '" data-id="' + esc(r.SuratID) + '" title="' + l + '" aria-label="' + l + ' ' + esc(r.NoSurat) + '" class="w-10 h-10 rounded-full flex items-center justify-center hover:bg-light-surface-low dark:hover:bg-dark-surface-2 ' + (x || 'text-slate-600 dark:text-slate-300') + '"><span class="material-symbols-outlined text-xl">' + ikon + '</span></button>'; };
+        return '<div class="py-3 border-t border-slate-200 dark:border-white/10 flex flex-wrap items-center gap-x-4 gap-y-1">' +
+          '<div class="flex-1 min-w-[220px]"><p class="font-bold text-sm text-slate-900 dark:text-white break-words">' + esc(r.Tujuan) + '</p><p class="text-sm text-slate-600 dark:text-slate-300 break-words">' + esc(r.Perihal) + '</p>' +
+          '<p class="text-xs text-slate-500 mt-0.5">' + esc([r.NoSurat, tgl(r.TanggalSurat), 'oleh ' + r.NamaPembuat].join(' • ')) + '</p></div>' +
+          '<div class="flex items-center">' + b('buka', r.boleh ? 'edit' : 'visibility', r.boleh ? 'Ubah' : 'Lihat') + b('pdf', 'picture_as_pdf', 'Unduh PDF', 'text-light-primary dark:text-dark-primary') + b('salin', 'content_copy', 'Salin jadi surat baru') + (r.boleh ? b('hapus', 'delete', 'Hapus', 'text-danger') : '') + '</div></div>';
+      }).join('') : '<p class="text-sm text-slate-500 py-6 text-center">' + (_d.rows.length ? 'Tidak ada surat yang cocok.' : 'Belum ada surat. Klik <b>Buat ' + esc(J.nama) + '</b> untuk memulai.') + '</p>';
+      el.querySelectorAll('[data-a]').forEach(function (b) {
+        b.onclick = async function () {
+          var r = _d.rows.filter(function (x) { return x.SuratID === b.getAttribute('data-id'); })[0], a = b.getAttribute('data-a');
+          var f = Object.assign(isianKosong(tab), JSON.parse(JSON.stringify(r.Data)), { TanggalSurat: a === 'salin' ? isoHariIni() : r.TanggalSurat });
+          if (a === 'pdf') { b.disabled = true; await keluarkan(tab, f, r.NoSurat, r.Tujuan, false); b.disabled = false; }
+          else if (a === 'hapus') {
+            if (!confirm('Hapus surat No. ' + r.NoSurat + ' untuk ' + r.Tujuan + '?\n\nSurat akan hilang dari arsip dan tidak bisa dikembalikan.')) return;
+            b.disabled = true; var h = await kirim('surat.hapus', { SuratID: r.SuratID }); UI.toast(h.message, h.success ? 'success' : 'error');
+            if (h.success) muatUlang(akar, tab); else b.disabled = false;
+          } else { _edit = { tab: tab, id: a === 'salin' ? '' : r.SuratID, no: a === 'salin' ? '' : r.NoSurat, baca: a !== 'salin' && !r.boleh, f: f }; editor(akar, tab); }
+        };
+      });
+    }
+    gambar();
+    var c = document.getElementById('adm-cari'); if (c) c.oninput = function () { _cari = c.value; gambar(); };
+    document.getElementById('adm-baru').onclick = function () { _edit = { tab: tab, id: '', no: '', f: isianAwal(tab) }; editor(akar, tab); };
+    if (_d.bolehSetelan) document.getElementById('adm-setelan').onclick = function () { formSetelan(akar, tab); };
+  }
+  function isianKosong(tab) { var o = {}; FORM[JENIS[tab].kode].forEach(function (k) { if (k[0]) o[k[0]] = k[2] === 'petugas' ? [] : ''; }); return o; }
+  async function kirim(aksi, data) { try { return (await API.call(aksi, data)) || { success: false, message: 'Server tidak menjawab.' }; } catch (e) { return { success: false, message: 'Gagal terhubung ke server. Periksa koneksi internet.' }; } }
+  async function muatUlang(akar, tab) { var r = await kirim('surat.list', { Jenis: JENIS[tab].kode }); if (r.success && document.body.contains(akar)) { _d = r.data; arsip(akar, tab); } }
+
+  async function siapkanPdf() {
+    if (!(await Exporter.muatLib('pdf'))) return false;
+    if (!_logo) _logo = await Exporter.logoDataUrl();
+    return true;
+  }
+  async function keluarkan(tab, f, no, tujuan, cetak) {
+    var jendela = cetak ? global.open('', '_blank') : null;   // dibuka saat klik agar tidak diblokir browser
+    if (!(await siapkanPdf())) { if (jendela) jendela.close(); UI.toast('Library PDF gagal dimuat. Periksa koneksi internet lalu coba lagi.', 'error'); return; }
+    var k = susun(tab, f, no), nama = (JENIS[tab].nama + '-' + (tujuan || '')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) + '.pdf';
+    k.doc.setProperties({ title: JENIS[tab].nama + ' ' + no });
+    if (cetak && jendela) { k.doc.autoPrint(); jendela.location.href = URL.createObjectURL(k.doc.output('blob')); }
+    else k.doc.save(nama);
+  }
+
+  function htmlKolom(c) {
+    var k = c[0], l = c[1], t = c[2], o = c[3] || {}, f = _edit.f, id = 'adm-f-' + k, v = f[k] === undefined ? '' : f[k], isi, lebar = o.l || /^(area|templat|orang|petugas)$/.test(t);
+    if (t === 'judul') return '<h3 class="sm:col-span-2 font-title font-bold text-sm text-light-primary dark:text-dark-primary pt-3 mt-1 border-t border-slate-200 dark:border-white/10">' + esc(l) + '</h3>';
+    var at = 'id="' + id + '" data-k="' + k + '" class="' + INPUT + '" placeholder="' + esc(o.ph || '') + '"';
+    if (t === 'area') isi = '<textarea ' + at + ' rows="' + (o.r || 3) + '">' + esc(v) + '</textarea>';
+    else if (t === 'pilih') isi = '<select ' + at + '>' + o.o.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === v ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>';
+    else if (t === 'templat') isi = '<select id="adm-templat" class="' + INPUT + '">' + Object.keys(TEMPLAT[JENIS[_edit.tab].kode]).map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>';
+    else if (t === 'orang') { var tp = o.tipe || f.Tipe || 'siswa'; isi = '<input id="adm-orang" data-tipe="' + tp + '" list="adm-dl" autocomplete="off" class="' + INPUT + '" placeholder="Ketik nama ' + (tp === 'guru' ? 'guru/staf' : 'siswa') + ', lalu pilih">' + daftarOrang('adm-dl', tp); id = 'adm-orang'; }
+    else if (t === 'petugas') isi = '<div id="adm-petugas"></div>';
+    else isi = '<input type="' + (t === 'tanggal' ? 'date' : 'text') + '" ' + at + ' value="' + esc(v) + '">';
+    return '<div class="' + (lebar ? 'sm:col-span-2' : '') + '"><label class="' + LABEL + '" for="' + (t === 'templat' ? 'adm-templat' : id) + '">' + esc(l) + '</label>' + isi + '</div>';
+  }
+  function labelOrang(x) { return x.nama + (x.ket ? ' (' + x.ket + ')' : ''); }
+  function daftarOrang(id, tipe) { return '<datalist id="' + id + '">' + (_d[tipe] || []).map(function (x) { return '<option value="' + esc(labelOrang(x)) + '"></option>'; }).join('') + '</datalist>'; }
+  function cocok(v, tipe) { return (_d[tipe] || []).filter(function (x) { return labelOrang(x) === v; })[0]; }
+
+  function editor(akar, tab) {
+    var J = JENIS[tab], E = _edit, f = E.f, T = TEMPLAT[J.kode], jam = 0, nomorOtomatis = function () {
+      return _d.setelan.nomor[J.kode].replace(/\{no\}/g, '....').replace(/\{bulan\}/g, ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'][Number(String(f.TanggalSurat).slice(5, 7)) - 1] || '..').replace(/\{tahun\}/g, String(f.TanggalSurat).slice(0, 4));
+    };
+    akar.innerHTML =
+      '<div class="flex flex-wrap items-center justify-between gap-3 mb-4"><div class="flex items-center gap-2"><button type="button" id="adm-kembali" aria-label="Kembali ke daftar" class="w-11 h-11 rounded-full bg-white dark:bg-dark-surface border border-slate-200 dark:border-white/10 flex items-center justify-center"><span class="material-symbols-outlined">arrow_back</span></button>' +
+        '<h2 class="font-title font-bold text-lg">' + (E.baca ? 'Lihat ' : E.id ? 'Ubah ' : 'Buat ') + esc(J.nama) + '</h2></div>' +
+        '<div class="flex flex-wrap gap-2"><button type="button" id="adm-cetak" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">print</span>Cetak</button><button type="button" id="adm-pdf" class="btn-pill btn-mint text-xs"><span class="material-symbols-outlined text-base">picture_as_pdf</span>Unduh PDF</button>' +
+        (E.baca ? '' : '<button type="button" id="adm-simpan" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">save</span>Simpan</button>') + '</div></div>' +
+      '<div class="adm-tab xl:hidden mb-4" role="tablist"><button type="button" role="tab" data-panel="isian" aria-selected="true">Isian Data</button><button type="button" role="tab" data-panel="desain" aria-selected="false">Desain Surat</button></div>' +
+      '<div class="adm-dua" data-aktif="isian">' +
+        '<form id="adm-form" class="sirfal-card p-5" novalidate><fieldset class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0"' + (E.baca ? ' disabled' : '') + '>' +
+          (E.baca ? '<p class="sm:col-span-2 text-xs rounded-xl bg-info-bg text-info p-3">Surat ini dibuat akun lain, jadi hanya bisa dilihat, dicetak, atau disalin.</p>' : '') +
+          '<div class="sm:col-span-2"><label class="' + LABEL + '" for="adm-no">Nomor surat</label><input id="adm-no" class="' + INPUT + '" value="' + esc(E.no) + '" placeholder="Kosongkan: nomor otomatis saat disimpan"></div>' +
+          FORM[J.kode].map(htmlKolom).join('') +
+        '</fieldset></form>' +
+        '<div id="adm-desain"><div id="adm-pratinjau"><p class="text-sm text-slate-500 p-6">Menyiapkan desain surat...</p></div></div>' +
+      '</div>';
+    var form = document.getElementById('adm-form'), pra = document.getElementById('adm-pratinjau'), inNo = document.getElementById('adm-no');
+
+    function gambar() {
+      clearTimeout(jam);
+      jam = setTimeout(async function () {
+        if (!(await siapkanPdf())) { pra.innerHTML = '<p class="text-sm text-danger p-6">Pratinjau belum bisa dimuat. Periksa koneksi internet lalu buka ulang.</p>'; return; }
+        if (!document.body.contains(pra)) return;
+        var k = susun(tab, f, E.no || nomorOtomatis());
+        pra.innerHTML = k.svg() + '<p class="text-xs text-slate-500 text-center">' + k.hal.length + ' halaman A4</p>';
+      }, 120);
+    }
+    function ubah(k, v) { f[k] = v; E.kotor = true; gambar(); }
+    function setKolom(k, v) { f[k] = v; var el = form.querySelector('[data-k="' + k + '"]'); if (el) el.value = v; }
+    form.addEventListener('input', function (e) { var k = e.target.getAttribute('data-k'); if (k) ubah(k, e.target.value); });
+    form.addEventListener('change', function (e) { if (e.target.getAttribute('data-k') === 'Tipe') { E.kotor = true; editor(akar, tab); } });
+    form.onsubmit = function (e) { e.preventDefault(); };
+    inNo.oninput = function () { E.no = inNo.value.trim(); E.kotor = true; gambar(); };
+
+    var tpl = document.getElementById('adm-templat');
+    if (tpl) tpl.onchange = function () {
+      var lama = T[f.Templat] || {}, baru = T[tpl.value], diubah = Object.keys(baru).some(function (k) { return k !== 'Tipe' && f[k] && f[k] !== lama[k]; });
+      if (diubah && !confirm('Teks surat yang sudah Anda ubah akan diganti dengan contoh "' + tpl.value + '". Lanjutkan?')) { tpl.value = f.Templat; return; }
+      f.Templat = tpl.value; E.kotor = true; var tp = f.Tipe; Object.assign(f, baru);
+      if (tp !== f.Tipe) { ['Nama', 'TempatLahir', 'TanggalLahir', 'NomorInduk', 'Jabatan', 'NamaOrtu', 'Alamat'].forEach(function (k) { f[k] = ''; }); }
+      editor(akar, tab);
+    };
+    var org = document.getElementById('adm-orang');
+    if (org) org.onchange = async function () {
+      var x = cocok(org.value, org.getAttribute('data-tipe')); if (!x) { if (org.value) UI.toast('Pilih nama dari daftar yang muncul.', 'info'); return; }
+      org.disabled = true; var r = await kirim('surat.orang', { tipe: org.getAttribute('data-tipe'), id: x.id }); org.disabled = false;
+      if (!r.success) { UI.toast(r.message, 'error'); return; }
+      ['Nama', 'TempatLahir', 'TanggalLahir', 'NomorInduk', 'Jabatan', 'Alamat', 'NamaOrtu'].forEach(function (k) { if (k in f || form.querySelector('[data-k="' + k + '"]')) setKolom(k, String(r.data[k] || '').slice(0, k === 'TanggalLahir' ? 10 : 6000)); });
+      if (J.kode === 'SK_GURU' && r.data.Mapel) setKolom('Tugas', r.data.Mapel);
+      E.kotor = true; gambar();
+    };
+    if (J.kode === 'TUGAS') petugas();
+    function petugas() {
+      var el = document.getElementById('adm-petugas'); f.Petugas = Array.isArray(f.Petugas) ? f.Petugas : [];
+      el.innerHTML = f.Petugas.map(function (x, i) {
+        var inp = function (k, ph) { return '<input data-p="' + i + '" data-pk="' + k + '" value="' + esc(x[k] || '') + '" placeholder="' + ph + '" aria-label="' + ph + ' petugas ' + (i + 1) + '" class="' + INPUT + '">'; };
+        return '<div class="grid grid-cols-[1fr_auto] gap-2 mb-3 pb-3 border-b border-slate-200 dark:border-white/10"><div class="grid grid-cols-1 sm:grid-cols-3 gap-2">' + inp('Nama', 'Nama') + inp('Nomor', 'NUPTK/NIS') + inp('Jabatan', 'Jabatan') + '</div><button type="button" data-ph="' + i + '" aria-label="Hapus petugas ' + (i + 1) + '" class="w-10 h-10 rounded-full text-danger hover:bg-danger-bg flex items-center justify-center"><span class="material-symbols-outlined">delete</span></button></div>';
+      }).join('') +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><input id="adm-p-guru" list="adm-dl-guru" autocomplete="off" aria-label="Tambah guru atau staf" placeholder="+ Ketik nama guru/staf" class="' + INPUT + '"><input id="adm-p-siswa" list="adm-dl-siswa" autocomplete="off" aria-label="Tambah siswa" placeholder="+ Ketik nama siswa" class="' + INPUT + '"></div>' + daftarOrang('adm-dl-guru', 'guru') + daftarOrang('adm-dl-siswa', 'siswa') +
+        '<button type="button" id="adm-p-manual" class="mt-2 text-xs font-semibold text-light-primary dark:text-dark-primary underline min-h-[32px]">Tambah nama di luar data</button>';
+      el.querySelectorAll('[data-p]').forEach(function (b) { b.oninput = function () { f.Petugas[Number(b.getAttribute('data-p'))][b.getAttribute('data-pk')] = b.value; E.kotor = true; gambar(); }; });
+      el.querySelectorAll('[data-ph]').forEach(function (b) { b.onclick = function () { f.Petugas.splice(Number(b.getAttribute('data-ph')), 1); E.kotor = true; petugas(); gambar(); }; });
+      ['guru', 'siswa'].forEach(function (tp) {
+        var b = document.getElementById('adm-p-' + tp);
+        b.onchange = async function () {
+          var x = cocok(b.value, tp); if (!x) return; if (f.Petugas.length >= 40) { UI.toast('Maksimal 40 petugas per surat.', 'error'); return; }
+          b.value = '';   // kosongkan dulu: peristiwa change kedua dari browser tidak menambah nama dua kali
+          b.disabled = true; var r = await kirim('surat.orang', { tipe: tp, id: x.id });
+          if (r.success) { f.Petugas.push({ Nama: r.data.Nama, Nomor: r.data.NomorInduk, Jabatan: tp === 'siswa' ? 'Siswa ' + r.data.Jabatan : r.data.Jabatan }); E.kotor = true; petugas(); gambar(); document.getElementById('adm-p-' + tp).focus(); }
+          else { b.disabled = false; b.value = labelOrang(x); UI.toast(r.message, 'error'); }
+        };
+      });
+      document.getElementById('adm-p-manual').onclick = function () { f.Petugas.push({ Nama: '', Nomor: '', Jabatan: '' }); petugas(); var a = el.querySelectorAll('[data-pk="Nama"]'); a[a.length - 1].focus(); };
+    }
+
+    function kurang() {
+      var k = WAJIB[J.kode].filter(function (x) { return x === 'Petugas' ? !(f.Petugas || []).some(function (p) { return String(p.Nama || '').trim(); }) : !String(f[x] || '').trim(); });
+      if (!f.TanggalSurat) k.push('TanggalSurat');
+      if (!k.length) return false;
+      var kol = FORM[J.kode].filter(function (c) { return c[0] === k[0]; })[0]; UI.toast('Isi dulu: ' + kol[1].replace(/ ?\*/, '').replace(/ \(.*/, '') + '.', 'error');
+      panel('isian'); var el = form.querySelector('[data-k="' + k[0] + '"]') || document.getElementById('adm-p-guru'); if (el) el.focus();
+      return true;
+    }
+    function ringkas() {
+      if (J.kode === 'KELUAR') return { p: f.Perihal, t: String(f.Kepada).split('\n')[0] };
+      if (J.kode === 'TUGAS') { var n = f.Petugas.filter(function (x) { return x.Nama; }); return { p: String(f.Tugas).split('\n')[0], t: n[0].Nama + (n.length > 1 ? ' dan ' + (n.length - 1) + ' lainnya' : '') }; }
+      return { p: J.kode === 'SK_GURU' ? isiKan(f.Tentang, f) : f.JudulSurat, t: f.Nama };
+    }
+    function panel(p) { akar.querySelector('.adm-dua').setAttribute('data-aktif', p); akar.querySelectorAll('[data-panel]').forEach(function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-panel') === p)); }); }
+    akar.querySelectorAll('[data-panel]').forEach(function (b) { b.onclick = function () { panel(b.getAttribute('data-panel')); }; });
+    async function simpan() {
+      if (kurang()) return false;
+      if (J.kode === 'TUGAS') f.Petugas = f.Petugas.filter(function (x) { return String(x.Nama || '').trim(); });
+      var r = ringkas(), b = document.getElementById('adm-simpan'); b.disabled = true;
+      var res = await kirim('surat.save', { Jenis: J.kode, SuratID: E.id, NoSurat: E.no, TanggalSurat: f.TanggalSurat, Perihal: r.p, Tujuan: r.t, Data: f });
+      if (document.body.contains(b)) b.disabled = false;
+      UI.toast(res.message, res.success ? 'success' : 'error');
+      if (!res.success) return false;
+      E.id = res.data.SuratID; E.no = res.data.NoSurat; E.kotor = false; inNo.value = E.no; gambar();
+      return true;
+    }
+    var s = document.getElementById('adm-simpan'); if (s) s.onclick = simpan;
+    /** Surat harus tersimpan dulu supaya nomornya resmi dan tidak dipakai surat lain */
+    var keluar = function (cetak) {
+      return async function () {
+        if (!E.baca && (!E.id || E.kotor)) { if (kurang()) return; if (!confirm('Surat akan disimpan dulu agar mendapat nomor resmi. Lanjutkan?')) return; if (!(await simpan())) return; if (cetak) { UI.toast('Tersimpan. Klik Cetak sekali lagi untuk mencetak.', 'info'); return; } }
+        keluarkan(tab, f, E.no, ringkas().t, cetak);
+      };
+    };
+    document.getElementById('adm-pdf').onclick = keluar(false); document.getElementById('adm-cetak').onclick = keluar(true);
+    document.getElementById('adm-kembali').onclick = function () {
+      if (E.kotor && !E.baca && !confirm('Perubahan belum disimpan. Tinggalkan halaman ini?')) return;
+      _edit = null; akar.innerHTML = '<div class="sirfal-card p-6 text-sm text-slate-500">Memuat...</div>'; muatUlang(akar, tab);
+    };
+    gambar();
+  }
+
+  function formSetelan(akar, tab) {
+    var st = _d.setelan, inp = function (n, l, v, ph) { return '<div><label class="' + LABEL + '" for="st-' + n + '">' + l + '</label><input id="st-' + n + '" name="' + n + '" value="' + esc(v || '') + '" placeholder="' + esc(ph || '') + '" class="' + INPUT + '"></div>'; };
+    UI.openModal('Kop & Nomor Surat', '<form id="adm-st" class="flex flex-col gap-3">' +
+      '<div><label class="' + LABEL + '" for="st-gaya">Gaya kop surat</label><select id="st-gaya" name="gaya" class="' + INPUT + '">' + [['hijau', 'Hijau madrasah (garis hijau & emas)'], ['klasik', 'Klasik hitam putih (garis ganda)'], ['modern', 'Modern (teks rata kiri)']].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === st.gaya ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +
+      inp('barisAtas', 'Baris di atas nama madrasah (boleh kosong)', st.barisAtas, 'Contoh: Yayasan Sirojul Athfal') + inp('barisBawah', 'Baris di bawah nama madrasah (boleh kosong)', st.barisBawah, 'Contoh: NSM ... NPSN ... Terakreditasi B') + inp('tempat', 'Tempat penandatanganan', st.tempat, _d.kop.tempat || 'Contoh: Bogor') +
+      '<p class="text-xs text-slate-500">Nama, alamat, telepon, dan email mengikuti Pengaturan Landing Page. Nama kepala mengikuti Data Guru & Staf.</p>' +
+      '<p class="font-bold text-sm pt-2">Format nomor surat</p>' + Object.keys(JENIS).map(function (t) { return inp('n_' + JENIS[t].kode, JENIS[t].nama, st.nomor[JENIS[t].kode]); }).join('') +
+      '<p class="text-xs text-slate-500"><b>{no}</b> = nomor urut, <b>{bulan}</b> = bulan romawi, <b>{tahun}</b> = tahun. Nomor urut mulai dari 001 setiap tahun untuk tiap jenis surat.</p>' +
+      '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="UI.closeModal()" class="btn-pill btn-outline text-xs">Batal</button><button type="submit" class="btn-pill btn-primary text-xs">Simpan</button></div></form>');
+    var form = document.getElementById('adm-st');
+    form.onsubmit = async function (e) {
+      e.preventDefault(); var v = {}, b = form.querySelector('[type=submit]'); new FormData(form).forEach(function (x, k) { v[k] = x; });
+      var nomor = {}; Object.keys(JENIS).forEach(function (t) { nomor[JENIS[t].kode] = v['n_' + JENIS[t].kode]; });
+      b.disabled = true; var r = await kirim('surat.setelanSave', { gaya: v.gaya, barisAtas: v.barisAtas, barisBawah: v.barisBawah, tempat: v.tempat, nomor: nomor }); b.disabled = false;
+      UI.toast(r.message, r.success ? 'success' : 'error'); if (r.success) { UI.closeModal(); muatUlang(akar, tab); }
+    };
+  }
+
+  global.AdministrasiView = { render: render };
+})(window);

@@ -438,3 +438,18 @@ html, body {
 /* layar pendek: benda di atas & bawah kartu disembunyikan agar tidak terpotong */
 @media (min-width: 1200px) and (max-height: 690px) { .lg-kaca, .lg-alat, .lg-buka, .lg-penggaris { display: none; } }
 @media (prefers-reduced-motion: reduce) { .lg-benda, .lg-benda img { transition: none; animation: none; } }
+
+/* ---------- v1.14.0 Menu Administrasi: isian & desain surat ---------- */
+.adm-dua { display: grid; gap: 20px; align-items: start; }
+.adm-kertas { display: block; width: 100%; max-width: 760px; margin: 0 auto 14px; border-radius: 4px; box-shadow: 0 1px 2px rgba(15, 23, 42, .12), 0 14px 30px -14px rgba(15, 23, 42, .35); font-family: "Times New Roman", Tinos, "Liberation Serif", Times, serif; }
+.adm-tab { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 999px; background: #E6F2EC; }
+.dark .adm-tab { background: #17241C; }
+.adm-tab button { min-height: 42px; border-radius: 999px; font-size: .85rem; font-weight: 600; color: #475569; }
+.dark .adm-tab button { color: #CBD5E1; }
+.adm-tab button[aria-selected="true"] { background: #14532D; color: #fff; }
+@media (max-width: 1279px) { .adm-dua[data-aktif="isian"] #adm-desain, .adm-dua[data-aktif="desain"] #adm-form { display: none; } }
+@media (min-width: 1280px) {
+  .adm-tab.adm-tab { display: none; }
+  .adm-dua { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); }
+  #adm-desain { position: sticky; top: 92px; max-height: calc(100dvh - 108px); overflow-y: auto; padding: 4px 8px 8px; }
+}

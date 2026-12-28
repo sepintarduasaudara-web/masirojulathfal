@@ -611,6 +611,7 @@
   }
 
   global.Exporter = {
+    muatLib: muatLib,
     bukuInduk: bukuInduk,
     suratPanggilan: suratPanggilan,
     formatRp: formatRp,

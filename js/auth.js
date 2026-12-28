@@ -107,6 +107,16 @@
         { id: 'kalender', label: 'Kalender Program Kerja', icon: 'calendar_month', roles: '*' }
       ]
     },
+    // v1.14.0: Administrasi (SK & surat ber-kop)
+    {
+      id: 'administrasi', label: 'Administrasi', icon: 'folder_managed', roles: ['BENDAHARA', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN', 'PEMBINA_OSIS'],
+      submenus: [
+        { id: 'sk_guru', label: 'SK Guru', icon: 'workspace_premium', roles: '*' },
+        { id: 'keluar', label: 'Surat Keluar', icon: 'outgoing_mail', roles: '*' },
+        { id: 'tugas', label: 'Surat Tugas', icon: 'assignment_ind', roles: '*' },
+        { id: 'keterangan', label: 'Surat Keterangan', icon: 'verified', roles: '*' }
+      ]
+    },
     // v1.11: Penilaian kepribadian bintang 1–5
     {
       id: 'penilaian', label: 'Penilaian Kepribadian', icon: 'star_rate', roles: GURU.concat(['SISWA', 'ORTU']),
