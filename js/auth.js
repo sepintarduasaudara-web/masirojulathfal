@@ -112,6 +112,7 @@
       id: 'administrasi', label: 'Administrasi', icon: 'folder_managed', roles: ['BENDAHARA', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN', 'PEMBINA_OSIS'],
       submenus: [
         { id: 'sk_guru', label: 'SK Guru', icon: 'workspace_premium', roles: '*' },
+        { id: 'sk_yayasan', label: 'SK Yayasan', icon: 'account_balance', roles: '*' },
         { id: 'keluar', label: 'Surat Keluar', icon: 'outgoing_mail', roles: '*' },
         { id: 'tugas', label: 'Surat Tugas', icon: 'assignment_ind', roles: '*' },
         { id: 'keterangan', label: 'Surat Keterangan', icon: 'verified', roles: '*' }
