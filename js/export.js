@@ -301,6 +301,11 @@
       doc.autoTable({ startY: y, body: opts.ringkasan, theme: 'plain', styles: { fontSize: 9, cellPadding: 1 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 60 } }, margin: { left: M } });
       y = doc.lastAutoTable.finalY + 6;
     }
+    if (opts.catatan) {   // kotak catatan (raport)
+      if (y > H - 80) { doc.addPage(); y = 20; }
+      doc.autoTable({ startY: y, head: [[opts.catatan[0]]], body: [[opts.catatan[1]]], theme: 'grid', styles: { fontSize: 9, cellPadding: 2.2, overflow: 'linebreak', lineColor: [148, 163, 184], lineWidth: 0.15, textColor: 20 }, headStyles: { fillColor: [220, 252, 231], textColor: [20, 83, 45], halign: 'left' }, margin: { left: M, right: M, bottom: 18 } });
+      y = doc.lastAutoTable.finalY + 9;
+    }
     if (opts.penutup) { opts.penutup(doc, y, W, H, M); return selesaiPdf(doc, opts, W, H); }   // rekap & tanda tangan khusus
     // Tanda tangan
     if (y > H - 50) { doc.addPage(); y = 25; }

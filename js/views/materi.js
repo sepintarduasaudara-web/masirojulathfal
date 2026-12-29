@@ -15,23 +15,26 @@
     'Google Drive': ['add_to_drive', 'bg-info-bg text-info'], Tautan: ['link', 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300']
   };
 
-  function render(body) {
+  /** opts (dari Bab Pembelajaran): { mapel, nama, kembali } → materi umum satu mata pelajaran */
+  function render(body, opts) {
+    if (opts) { _f = { mapel: opts.mapel, kelas: null, jenis: '', q: '' }; }
     body.innerHTML = '<div class="sirfal-card p-6 text-sm text-slate-500">Memuat sumber materi...</div>';
     API.call('materi.list', {}).then(function (res) {
       if (!res || !res.success) { body.innerHTML = '<div class="sirfal-card p-6 text-sm text-danger">' + esc((res && res.message) || 'Gagal memuat.') + '</div>'; return; }
-      gambar(body, res.data || {});
+      gambar(body, res.data || {}, opts);
     });
   }
 
-  function gambar(body, d) {
+  function gambar(body, d, opts) {
     d.rows = d.rows || []; d.mapel = d.mapel || []; d.kelas = d.kelas || []; d.hak = d.hak || {};
     if (_f.kelas === null) _f.kelas = d.kelasSaya || '';
-    var ulang = function () { render(body); };
+    var ulang = function () { render(body, opts); };
     body.innerHTML =
       '<div class="flex flex-col gap-5">' +
+        (opts ? '<div><button type="button" id="mt-kembali" class="inline-flex items-center gap-1 text-sm font-semibold text-light-primary dark:text-dark-primary min-h-[40px]"><span class="material-symbols-outlined text-base">arrow_back</span>' + esc(opts.nama) + '</button></div>' : '') +
         '<div class="sirfal-card p-5 flex flex-col gap-4">' +
           '<div class="flex flex-wrap items-end justify-between gap-3">' +
-            '<div><h2 class="font-title font-bold text-lg">Sumber Materi Pembelajaran</h2><p class="text-xs text-slate-500">Materi dalam bentuk PDF, Word, Excel, PowerPoint, Google Drive, dan video YouTube.</p></div>' +
+            '<div><h2 class="font-title font-bold text-lg">Materi Umum</h2><p class="text-xs text-slate-500">Materi dalam bentuk PDF, Word, Excel, PowerPoint, Google Drive, dan video YouTube.</p></div>' +
             (d.hak.tambah ? '<button type="button" id="mt-tambah" class="btn-pill btn-primary text-sm"><span class="material-symbols-outlined text-base">add</span>Tambah Materi</button>' : '') +
           '</div>' +
           '<div class="grid grid-cols-2 md:grid-cols-4 gap-2">' +
@@ -93,6 +96,7 @@
     document.getElementById('mt-f-jenis').onchange = function (e) { _f.jenis = e.target.value; tampil(); };
     document.getElementById('mt-f-q').oninput = function (e) { _f.q = e.target.value; tampil(); };
     var bt = document.getElementById('mt-tambah'); if (bt) bt.onclick = function () { formMateri(d, null, ulang); };
+    var bk = document.getElementById('mt-kembali'); if (bk) bk.onclick = opts.kembali;
     tampil();
   }
 
@@ -133,5 +137,5 @@
     };
   }
 
-  global.MateriView = { render: render };
+  global.MateriView = { render: render, putarYoutube: putarYoutube };
 })(window);

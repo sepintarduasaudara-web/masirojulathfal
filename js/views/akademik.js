@@ -36,7 +36,7 @@
     else if (active === 'nilai') renderNilai(body);
     else if (active === 'bank_soal') BankSoalView.renderBankSoal(body);
     else if (active === 'ljk') KoreksiView.render(body);
-    else MateriView.render(body);
+    else LmsView.render(body);
   }
 
   /* ==========================================================================
@@ -497,8 +497,34 @@
 
 
   /* v1.13 Cetak E-Raport: per siswa (1 halaman/siswa) atau rekap per kelas — TTD Kepala Madrasah & Wali Kelas */
-  function modalCetakRaport(rows) {
+  /* v1.21.0 Pengaturan raport: judul, tempat & tanggal cetak, catatan wali kelas */
+  function catatanRaport(st, rata) {
+    if (st.sumber === 'tetap' || rata === '') return st.catatan;
+    return st['catatan' + (rata >= st.batasA ? 'A' : rata >= st.batasB ? 'B' : rata >= st.batasC ? 'C' : 'D')] || st.catatan;
+  }
+  async function setelanRaport() {
+    var r = await API.call('raport.setelan', {});
+    if (r && r.success) return r.data;
+    UI.toast(/tidak dikenal/i.test((r && r.message) || '') ? 'Pengaturan raport belum aktif di server. Pastikan Apps Script sudah versi 1.21.0.' : (r && r.message) || 'Pengaturan raport gagal dimuat.', 'error'); return null;
+  }
+  async function pengaturanRaport(body) {
+    var d = await setelanRaport(); if (!d || !document.body.contains(body)) return;
+    var s = d.setelan, I = 'w-full rounded-xl border-slate-300 dark:border-white/10 dark:bg-dark-surface-2 text-sm font-normal mt-1', L = 'text-xs font-semibold text-slate-700 dark:text-slate-200 block', e = UI.esc;
+    var kop = await Exporter.ambilKop(); if (!document.body.contains(body)) return;
+    var kartu = function (ikon, judul, isi) { return '<section class="sirfal-card p-5 flex flex-col gap-4"><h3 class="font-title font-bold text-base flex items-center gap-2 pb-3 border-b border-slate-200 dark:border-white/10"><span class="material-symbols-outlined text-light-primary dark:text-dark-primary">' + ikon + '</span>' + judul + '</h3>' + isi + '</section>'; };
+    var angka = function (k) { return '<input name="batas' + k + '" type="number" required min="1" max="100" step="0.1" value="' + e(s['batas' + k]) + '" aria-label="Batas terendah predikat ' + k + '" class="w-20 rounded-xl border-slate-300 dark:border-white/10 dark:bg-dark-surface-2 text-sm py-1">'; };
+    var pred = function (k, nama, warna) { return '<div><div class="flex flex-wrap items-center gap-2 text-xs font-semibold ' + warna + '"><label for="rs-' + k + '">Catatan Predikat ' + k + ' (' + nama + ')</label><span class="inline-flex items-center gap-2">' + (k === 'D' ? 'rata-rata di bawah batas C' : 'rata-rata mulai ' + angka(k)) + '</span></div><textarea id="rs-' + k + '" name="catatan' + k + '" rows="2" maxlength="400" class="' + I + '">' + e(s['catatan' + k]) + '</textarea></div>'; };
+    body.innerHTML = '<form id="rs-form" class="flex flex-col gap-5">' +
+      kartu('description', 'Format & Tanggal Cetak Raport', '<label class="' + L + '">Judul Sub-Header Raport<input name="judul" required maxlength="100" value="' + e(s.judul) + '" class="' + I + '"></label><div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><label class="' + L + '">Kota / Tempat Cetak<input name="kota" maxlength="60" value="' + e(s.kota) + '" placeholder="' + e(kop.kota ? 'Otomatis: ' + kop.kota : 'Contoh: Bogor') + '" class="' + I + '"></label><label class="' + L + '">Tanggal Cetak Raport<input name="tanggal" type="date" value="' + e(s.tanggal) + '" class="' + I + '"><span class="block font-normal text-slate-500 mt-1">Kosong = tanggal hari ini.</span></label></div><label class="' + L + '">Isi catatan wali kelas<select name="sumber" class="' + I + '"><option value="predikat"' + (s.sumber !== 'tetap' ? ' selected' : '') + '>Otomatis menurut rata-rata nilai siswa</option><option value="tetap"' + (s.sumber === 'tetap' ? ' selected' : '') + '>Selalu memakai Catatan Default</option></select></label><label class="' + L + '">Catatan Default Wali Kelas<textarea name="catatan" rows="2" maxlength="400" class="' + I + '">' + e(s.catatan) + '</textarea></label>') +
+      kartu('edit_note', 'Template Catatan Otomatis Per-Predikat Nilai', pred('A', 'Sangat Baik', 'text-emerald-700 dark:text-emerald-300') + pred('B', 'Baik', 'text-indigo-700 dark:text-indigo-300') + pred('C', 'Cukup', 'text-amber-700 dark:text-amber-300') + pred('D', 'Perlu Bimbingan', 'text-red-700 dark:text-red-300') + '<p class="text-xs text-slate-500">Batas ini hanya untuk memilih catatan wali kelas. Nilai dan predikat tiap mata pelajaran tidak berubah.</p>') +
+      '<div class="flex justify-end gap-2"><button type="button" id="rs-batal" class="btn-pill btn-outline text-sm">Batal</button><button type="submit" class="btn-pill btn-primary text-sm"><span class="material-symbols-outlined text-base">check</span>Simpan Pengaturan Raport</button></div></form>';
+    global.scrollTo(0, 0); var f = document.getElementById('rs-form'); document.getElementById('rs-batal').onclick = function () { renderNilai(body); };
+    f.onsubmit = function (ev) { ev.preventDefault(); UI.withBusy(f.querySelector('[type=submit]'), async function () { var o = {}; Array.prototype.forEach.call(f.elements, function (x) { if (x.name) o[x.name] = x.value; }); var r = await API.call('raport.setelanSave', o); UI.toast(r.message, r.success ? 'success' : 'error'); if (r.success) renderNilai(body); }); };
+  }
+
+  async function modalCetakRaport(rows) {
     if (!rows.length) { UI.toast('Belum ada nilai untuk dicetak.', 'warning'); return; }
+    var sr = await setelanRaport(); if (!sr) return; sr = sr.setelan;
     var boot = App.bootData || {}, sisMap = {}, kelasNama = {};
     (boot.siswa || []).forEach(function (s) { sisMap[s.SiswaID] = s; });
     (boot.kelas || []).forEach(function (k) { kelasNama[k.KelasID] = k.NamaKelas; });
@@ -509,7 +535,7 @@
         '<label class="flex items-start gap-2 cursor-pointer p-3 rounded-2xl border border-slate-200 dark:border-white/10"><input type="radio" name="rp-jenis" value="siswa" checked class="mt-1"><span><b>Raport per siswa</b><br><span class="text-xs text-slate-500">Satu halaman per siswa: identitas, nilai semua mapel, rata-rata, TTD Kepala Madrasah & Wali Kelas.</span></span></label>' +
         '<label class="flex items-start gap-2 cursor-pointer p-3 rounded-2xl border border-slate-200 dark:border-white/10"><input type="radio" name="rp-jenis" value="rekap" class="mt-1"><span><b>Rekap nilai per kelas</b><br><span class="text-xs text-slate-500">Tabel nilai seluruh siswa per kelas dengan TTD Kepala Madrasah & Wali Kelas.</span></span></label>' +
         '<label class="flex flex-col gap-1"><span class="text-xs font-semibold">Kelas</span><select id="rp-kelas" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' + (kelasIds.length > 1 ? '<option value="">Semua kelas (' + kelasIds.length + ')</option>' : '') + kelasIds.map(function (k) { return '<option value="' + UI.esc(k) + '">' + UI.esc(kelasAda[k]) + '</option>'; }).join('') + '</select></label>' +
-        '<label class="flex flex-col gap-1"><span class="text-xs font-semibold">Tanggal raport</span><input id="rp-tgl" type="date" value="' + (function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })(new Date()) + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></label>' +
+        '<label class="flex flex-col gap-1"><span class="text-xs font-semibold">Tanggal raport</span><input id="rp-tgl" type="date" value="' + (sr.tanggal || (function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })(new Date())) + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></label>' +
         '<div class="flex justify-end gap-2"><button type="button" id="rp-xlsx" class="btn-pill btn-mint text-sm">Excel</button><button type="button" id="rp-cetak" class="btn-pill btn-primary text-sm"><span class="material-symbols-outlined text-base">picture_as_pdf</span>Cetak PDF</button></div>' +
       '</div>');
     var ambil = function () {
@@ -526,7 +552,7 @@
       UI.withBusy(this, async function () {
         var kop = await Exporter.ambilKop(), doc = null;
         var perKelas = {}; list.forEach(function (r) { var k = r.KelasID || (sisMap[r.SiswaID] || {}).KelasID || ''; (perKelas[k] = perKelas[k] || []).push(r); });
-        var ttdKelas = function (k) { var w = (kop.wali || {})[k] || {}; return { tanggal: tgl, kiri: { atas: 'Mengetahui,', jabatan: 'Kepala Madrasah' }, kanan: { jabatan: 'Wali Kelas', nama: w.nama, nip: w.nip } }; };
+        var ttdKelas = function (k) { var w = (kop.wali || {})[k] || {}; return Object.assign({ tanggal: tgl, kiri: { atas: 'Mengetahui,', jabatan: 'Kepala Madrasah' }, kanan: { jabatan: 'Wali Kelas', nama: w.nama, nip: w.nip } }, sr.kota ? { tempat: sr.kota } : {}); };
         var angka = function (v) { var n = Number(v); return v === '' || v === null || v === undefined || isNaN(n) ? '' : String(Math.round(n * 100) / 100); };
         var urutKelas = Object.keys(perKelas).sort(function (a, b) { return UI.bandingKelas(kelasAda[a], kelasAda[b]); });
         for (var i = 0; i < urutKelas.length; i++) {
@@ -543,7 +569,7 @@
               var s = sisMap[ids[j]] || {}, nl = perSiswa[ids[j]].slice().sort(function (a, b) { return String(a.NamaMapel).localeCompare(String(b.NamaMapel)); });
               var akhir = nl.map(function (r) { return Number(r.NilaiAkhir); }).filter(function (n) { return !isNaN(n); });
               var rata = akhir.length ? Math.round(akhir.reduce(function (a, b) { return a + b; }, 0) / akhir.length * 100) / 100 : '';
-              doc = await Exporter.pdfResmi({ judul: 'Laporan Hasil Belajar (E-Raport)', sub: kop.tahunAjaran ? 'Tahun Pelajaran ' + kop.tahunAjaran : '', kembalikanDoc: true, lanjutDoc: doc || undefined, kop: kop,
+              doc = await Exporter.pdfResmi({ catatan: ['Catatan Wali Kelas', catatanRaport(sr, rata)], judul: sr.judul, sub: kop.tahunAjaran ? 'Tahun Pelajaran ' + kop.tahunAjaran : '', kembalikanDoc: true, lanjutDoc: doc || undefined, kop: kop,
                 info: [['Nama Siswa', ': ' + (nl[0].NamaSiswa || s.NamaLengkap || ''), 'Kelas', ': ' + (kelasAda[k] || s.NamaKelas || '')], ['NIS / NISN', ': ' + (s.NIS || '-') + ' / ' + (s.NISN || '-'), 'Wali Kelas', ': ' + (((kop.wali || {})[k] || {}).nama || '-')]],
                 kolom: [{ key: 'no', label: 'No', w: 9, align: 'center' }, { key: 'NamaMapel', label: 'Mata Pelajaran' }, { key: 'NilaiTugas', label: 'Harian', w: 17, align: 'center' }, { key: 'NilaiUTS', label: 'UTS', w: 14, align: 'center' }, { key: 'NilaiUAS', label: 'UAS', w: 14, align: 'center' }, { key: 'NilaiAkhir', label: 'Nilai Akhir', w: 20, align: 'center' }, { key: 'Predikat', label: 'Predikat', w: 18, align: 'center' }, { key: 'Catatan', label: 'Catatan / Deskripsi' }],
                 rows: nl.map(function (r, n) { return Object.assign({}, r, { no: n + 1, NilaiTugas: angka(r.NilaiTugas), NilaiUTS: angka(r.NilaiUTS), NilaiUAS: angka(r.NilaiUAS), NilaiAkhir: angka(r.NilaiAkhir) }); }),
@@ -559,13 +585,14 @@
   }
 
   function renderNilai(body) {
-    var canEdit = Auth.hasRole(['SUPERADMIN', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU']);
+    var canEdit = Auth.hasRole(['SUPERADMIN', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU']), bolehAtur = Auth.hasRole(['SUPERADMIN', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM']);
     body.innerHTML =
       '<div class="sirfal-card p-5 flex flex-col gap-4">' +
         '<div class="flex flex-wrap items-center justify-between gap-3">' +
           '<div><h2 class="font-title font-bold text-lg">Nilai & E-Raport Siswa</h2><p class="text-xs text-slate-500">Rekap nilai tugas, UTS, UAS, predikat, dan cetak rapor PDF.</p></div>' +
           '<div class="flex flex-wrap gap-2">' +
             (canEdit ? '<button type="button" id="btn-nilai-add" class="btn-pill btn-mint text-xs"><span class="material-symbols-outlined text-base">add</span><span>Input Nilai</span></button>' : '') +
+            (bolehAtur ? '<button type="button" id="btn-raport-atur" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">settings</span><span>Pengaturan Raport</span></button>' : '') +
             '<button type="button" id="btn-raport-pdf" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">picture_as_pdf</span><span>Cetak E-Raport PDF</span></button>' +
           '</div>' +
         '</div>' +
@@ -593,7 +620,8 @@
     }
     loadN();
 
-    document.getElementById('btn-raport-pdf').onclick = function () { modalCetakRaport(currentRows); };
+    document.getElementById('btn-raport-pdf').onclick = function () { UI.withBusy(this, function () { return modalCetakRaport(currentRows); }); };
+    var aturBtn = document.getElementById('btn-raport-atur'); if (aturBtn) aturBtn.onclick = function () { UI.withBusy(aturBtn, function () { return pengaturanRaport(body); }); };
 
     var addBtn = document.getElementById('btn-nilai-add');
     if (addBtn) addBtn.onclick = function () { inputNilaiKelas(body, currentRows); };
