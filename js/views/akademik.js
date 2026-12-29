@@ -34,6 +34,7 @@
     else if (active === 'lms') renderLms(body);
     else if (active === 'cbt') BankSoalView.renderCbt(body);
     else if (active === 'nilai') renderNilai(body);
+    else if (active === 'rekap_nilai') RekapNilaiView.render(body);
     else if (active === 'bank_soal') BankSoalView.renderBankSoal(body);
     else if (active === 'ljk') KoreksiView.render(body);
     else LmsView.render(body);
@@ -591,12 +592,12 @@
         '<div class="flex flex-wrap items-center justify-between gap-3">' +
           '<div><h2 class="font-title font-bold text-lg">Nilai & E-Raport Siswa</h2><p class="text-xs text-slate-500">Rekap nilai tugas, UTS, UAS, predikat, dan cetak rapor PDF.</p></div>' +
           '<div class="flex flex-wrap gap-2">' +
-            (canEdit ? '<button type="button" id="btn-nilai-add" class="btn-pill btn-mint text-xs"><span class="material-symbols-outlined text-base">add</span><span>Input Nilai</span></button>' : '') +
+            (canEdit ? '<button type="button" id="btn-nilai-add" class="btn-pill btn-mint text-xs"><span class="material-symbols-outlined text-base">add</span><span>Input Nilai</span></button><button type="button" id="btn-nilai-lms" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">quiz</span><span>Ambil dari Kuis & Tugas</span></button>' : '') +
             (bolehAtur ? '<button type="button" id="btn-raport-atur" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">settings</span><span>Pengaturan Raport</span></button>' : '') +
             '<button type="button" id="btn-raport-pdf" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">picture_as_pdf</span><span>Cetak E-Raport PDF</span></button>' +
           '</div>' +
         '</div>' +
-        '<div id="nilai-tbl">Memuat...</div>' +
+        '<div id="nilai-lms"></div><div id="nilai-tbl">Memuat...</div>' +
       '</div>';
 
     var currentRows = [];
@@ -625,6 +626,23 @@
 
     var addBtn = document.getElementById('btn-nilai-add');
     if (addBtn) addBtn.onclick = function () { inputNilaiKelas(body, currentRows); };
+    // v1.23.0: nilai Kuis & Tugas yang belum masuk ke Nilai Harian
+    var lmsBtn = document.getElementById('btn-nilai-lms');
+    if (lmsBtn) {
+      var bukaLms = function (g) { UI.closeModal(); Object.assign(_inNilai, { kelas: g.KelasID, mapel: g.MapelID, jenis: 'NilaiTugas' }); inputNilaiKelas(body, currentRows); };
+      lmsBtn.onclick = function () { UI.withBusy(lmsBtn, async function () {
+        var r = await API.call('nilai.harianLms', {}); if (!r || !r.success) { UI.toast(/tidak dikenal/i.test((r && r.message) || '') ? 'Fitur ini belum aktif di server. Pastikan Apps Script sudah versi 1.23.0.' : (r && r.message) || 'Gagal memuat.', 'error'); return; }
+        var gr = r.data.grup;
+        UI.openModal('Nilai Harian dari Kuis & Tugas', '<div class="flex flex-col gap-2 text-sm">' + (gr.length ? '<p class="text-slate-600 dark:text-slate-300">Pilih kelas dan mata pelajaran. Rata-rata kuis dan tugas mengisi Nilai Harian yang masih kosong, lalu Anda periksa dan simpan.</p>' + gr.map(function (g, i) { return '<button type="button" data-gl="' + i + '" class="w-full text-left flex items-center gap-3 py-3 border-t border-slate-200 dark:border-white/10"><span class="flex-1 min-w-0"><b class="block">' + UI.esc(g.kelas + ' • ' + g.mapel) + '</b><span class="text-xs text-slate-500">' + UI.esc(g.siswa + ' siswa punya nilai' + (g.kosong ? ' • ' + g.kosong + ' belum masuk Nilai Harian' : '') + (g.beda ? ' • ' + g.beda + ' berbeda dari Nilai Harian' : '') + (!g.kosong && !g.beda ? ' • sudah masuk semua' : '')) + '</span></span><span class="material-symbols-outlined text-slate-400">chevron_right</span></button>'; }).join('') : '<p class="text-slate-500">Belum ada kuis atau tugas yang bernilai di kelas dan mata pelajaran Anda.</p>') + '</div>');
+        document.querySelectorAll('[data-gl]').forEach(function (b) { b.onclick = function () { bukaLms(gr[Number(b.getAttribute('data-gl'))]); }; });
+      }); };
+      API.call('nilai.harianLms', {}).then(function (r) {
+        var el = document.getElementById('nilai-lms'); if (!el || !r || !r.success || !el.isConnected) return;
+        var n = r.data.grup.reduce(function (a, g) { return a + g.kosong; }, 0); if (!n) return;
+        el.innerHTML = '<div class="rounded-2xl bg-mint-surface text-on-mint-surface p-3 text-sm flex flex-wrap items-center justify-between gap-2"><span><b>' + n + ' rata-rata Kuis & Tugas</b> belum masuk ke Nilai Harian.</span><button type="button" class="btn-pill btn-primary text-xs">Periksa</button></div>';
+        el.querySelector('button').onclick = function () { lmsBtn.click(); };
+      }).catch(function () {});
+    }
   }
 
   /* ==========================================================================
@@ -651,6 +669,7 @@
             Object.keys(JENIS_NILAI).map(function (k) { return '<option value="' + k + '"' + (k === st.jenis ? ' selected' : '') + '>' + JENIS_NILAI[k] + '</option>'; }).join('') + '</select></label>' +
           '<label class="text-xs font-semibold flex flex-col gap-1">KKM / KKTP<input id="in-kkm" type="number" min="0" max="100" value="' + Number(st.kkm || 75) + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"></label>' +
         '</div>' +
+        '<div id="in-lms-info" style="display:none"></div>' +
         '<div class="flex flex-wrap items-center justify-between gap-2">' +
           '<p id="in-info" class="text-xs text-slate-500"></p>' +
           '<label class="text-xs flex items-center gap-2">Cari:<input id="in-cari" type="search" class="rounded-lg border-slate-300 dark:bg-dark-surface-2 text-sm py-1 w-44"></label>' +
@@ -662,6 +681,7 @@
             '<th class="py-2 px-2">Nama</th>' +
             '<th class="py-2 px-2 w-14 text-center">L/P</th>' +
             '<th class="py-2 px-2 w-44"><div class="flex items-center gap-2">Nilai <input id="in-semua" type="number" min="0" max="100" step="any" placeholder="00" title="Ketik nilai lalu tekan Enter untuk mengisi semua siswa yang masih kosong" class="w-20 rounded-lg border-slate-300 dark:bg-dark-surface-2 text-sm py-1 px-2 font-normal"></div></th>' +
+            '<th class="py-2 px-2 w-44 in-lms" style="display:none">Kuis & Tugas</th>' +
             '<th class="py-2 px-2 w-52">Ketercapaian</th>' +
           '</tr></thead><tbody id="in-isi"><tr><td colspan="6" class="py-6 text-center text-slate-500">Pilih kelas & mata pelajaran.</td></tr></tbody></table></div>' +
         '<div class="flex flex-wrap items-center justify-between gap-2 sticky bottom-0 bg-white/95 dark:bg-dark-surface/95 py-3 -mx-5 px-5 border-t border-slate-100 dark:border-white/10">' +
@@ -672,8 +692,36 @@
 
     var selK = document.getElementById('in-kelas'), selM = document.getElementById('in-mapel'), selJ = document.getElementById('in-jenis'), inKkm = document.getElementById('in-kkm');
     var siswaKelas = [], lamaPer = {}, ubah = {};
+    /* v1.23.0 — Nilai Harian dari rata-rata Kuis & Tugas. Hanya mengisi yang kosong; tersimpan setelah guru menekan Simpan Nilai */
+    var lms = null, otomatis = {}, permintaan = 0, angkaId = function (n) { return String(n).replace('.', ','); };
+    function ubahanManual() { return Object.keys(ubah).filter(function (k) { return otomatis[k] === undefined || otomatis[k] !== ubah[k]; }).length; }
+    function selLms(sid, v) {
+      var o = lms && lms.nilai[sid]; if (!o) return '<span class="text-xs text-slate-400">belum ada nilai</span>';
+      return '<b class="tabular-nums">' + angkaId(o.r) + '</b> <span class="text-[11px] text-slate-500">' + o.n + ' dari ' + lms.items.length + ' nilai</span>' + (lms.kunci[sid] ? ' <span class="block text-[11px] text-amber-700">' + UI.esc(lms.kunci[sid]) + '</span>' : v !== '' && Number(v) === o.r ? '' : ' <button type="button" data-pakai="' + UI.esc(sid) + '" class="text-xs font-semibold underline text-light-primary dark:text-dark-primary px-1 min-h-[32px]">Pakai</button>');
+    }
+    function isiDariLms(sid) { var x = document.querySelector('#in-isi .in-nilai[data-sid="' + sid + '"]'); if (!x || !lms.nilai[sid] || lms.kunci[sid]) return false; otomatis[sid] = String(lms.nilai[sid].r); x.value = otomatis[sid]; x.dispatchEvent(new Event('input')); return true; }
+    async function muatLms() {
+      var ini = ++permintaan, info = document.getElementById('in-lms-info'); lms = null; otomatis = {};
+      info.style.display = 'none'; document.querySelectorAll('.in-lms').forEach(function (x) { x.style.display = 'none'; });
+      if (st.jenis !== 'NilaiTugas' || !st.kelas || !st.mapel) return;
+      var r = await API.call('nilai.harianLms', { KelasID: st.kelas, MapelID: st.mapel }); if (ini !== permintaan || !info.isConnected || !r || !r.success || !r.data.items.length) return;
+      lms = r.data; var diisi = 0;
+      siswaKelas.forEach(function (s2) { var sid = s2.SiswaID, o = lms.nilai[sid], l = nilaiLama(sid); if (o && !lms.kunci[sid] && ubah[sid] === undefined && (l === '' || Number(l) === 0) && o.r !== 0) { ubah[sid] = otomatis[sid] = String(o.r); diisi++; } });
+      var nk = lms.items.filter(function (x) { return x.j === 'k'; }).length, nt = lms.items.length - nk;
+      info.innerHTML = '<div class="rounded-2xl bg-mint-surface text-on-mint-surface p-3 text-sm flex flex-wrap items-center justify-between gap-3"><div class="flex-1 min-w-[220px]"><b>' + [nk ? nk + ' kuis' : '', nt ? nt + ' tugas' : ''].filter(Boolean).join(' dan ') + '</b> di Sumber Materi untuk kelas ini. ' + (diisi ? diisi + ' nilai kosong sudah diisi rata-ratanya. Periksa, lalu tekan Simpan Nilai.' : 'Nilai yang sudah ada tidak diubah.') + '<span class="block text-xs mt-0.5">Kuis atau tugas yang belum dikerjakan tidak dihitung nol.</span></div><div class="flex flex-wrap gap-2"><button type="button" id="in-lms-rinci" class="btn-pill btn-outline text-xs">Rincian</button><button type="button" id="in-lms-semua" class="btn-pill btn-primary text-xs">Pakai untuk semua</button></div></div>';
+      info.style.display = ''; gambar();
+      document.getElementById('in-lms-semua').onclick = function () {
+        var beda = siswaKelas.filter(function (s2) { var o = lms.nilai[s2.SiswaID], l = ubah[s2.SiswaID] !== undefined ? ubah[s2.SiswaID] : nilaiLama(s2.SiswaID); return o && !lms.kunci[s2.SiswaID] && Number(l || 0) !== o.r; });
+        if (!beda.length) { UI.toast('Semua Nilai Harian sudah sama dengan rata-rata Kuis & Tugas.', 'info'); return; }
+        if (!confirm('Ganti Nilai Harian ' + beda.length + ' siswa dengan rata-rata Kuis & Tugas? Nilai yang diketik manual atau dari ujian lain ikut diganti. Baru tersimpan setelah Anda menekan Simpan Nilai.')) return;
+        beda.forEach(function (s2) { isiDariLms(s2.SiswaID); });
+      };
+      document.getElementById('in-lms-rinci').onclick = function () {
+        UI.openModal('Rincian Kuis & Tugas', '<div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr class="border-b border-slate-300 dark:border-white/20"><th class="text-left py-2 pr-2">Nama</th>' + lms.items.map(function (x) { return '<th class="text-right py-2 px-2 align-bottom min-w-[72px]">' + (x.j === 'k' ? 'Kuis' : 'Tugas') + '<span class="block font-normal text-slate-500">' + UI.esc(x.judul) + '</span></th>'; }).join('') + '<th class="text-right py-2 pl-2">Rata-rata</th></tr></thead><tbody>' + siswaKelas.map(function (s2) { var o = lms.nilai[s2.SiswaID] || { d: {} }; return '<tr class="border-b border-slate-100 dark:border-white/5"><td class="py-1.5 pr-2 font-semibold">' + UI.esc(s2.NamaLengkap) + '</td>' + lms.items.map(function (x) { return '<td class="text-right px-2 tabular-nums">' + (o.d[x.id] === undefined ? '–' : angkaId(o.d[x.id])) + '</td>'; }).join('') + '<td class="text-right pl-2 font-bold tabular-nums">' + (o.r === undefined ? '–' : angkaId(o.r)) + '</td></tr>'; }).join('') + '</tbody></table></div>');
+      };
+    }
     var simpanState = function () { try { localStorage.setItem('sirfal_input_nilai', JSON.stringify(st)); } catch (e) {} };
-    var kembali = function () { if (Object.keys(ubah).length && !confirm('Ada nilai yang belum disimpan. Tinggalkan halaman ini?')) return; renderNilai(body); };
+    var kembali = function () { if (ubahanManual() && !confirm('Ada nilai yang belum disimpan. Tinggalkan halaman ini?')) return; renderNilai(body); };
     document.getElementById('in-kembali').onclick = kembali;
     document.getElementById('in-batal').onclick = kembali;
 
@@ -710,9 +758,12 @@
           '<td class="py-1.5 px-2 font-semibold">' + UI.esc(s2.NamaLengkap) + '</td>' +
           '<td class="py-1.5 px-2 text-center">' + jk + '</td>' +
           '<td class="py-1.5 px-2"><input type="number" min="0" max="100" step="any" inputmode="decimal" data-sid="' + UI.esc(s2.SiswaID) + '" value="' + UI.esc(v) + '" placeholder="00" class="in-nilai w-24 rounded-lg border-slate-300 dark:bg-dark-surface-2 text-sm py-1 px-2 tabular-nums' + (ubah[s2.SiswaID] !== undefined ? ' ring-2 ring-amber-400' : '') + '"></td>' +
+          (lms ? '<td class="py-1.5 px-2" data-lms="' + UI.esc(s2.SiswaID) + '">' + selLms(s2.SiswaID, v) + '</td>' : '') +
           '<td class="py-1.5 px-2" data-capai="' + UI.esc(s2.SiswaID) + '">' + capai(v) + '</td>' +
         '</tr>';
       }).join('');
+      document.querySelectorAll('.in-lms').forEach(function (x) { x.style.display = lms ? '' : 'none'; });
+      isi.onclick = function (e) { var b = e.target.closest('[data-pakai]'); if (b) isiDariLms(b.getAttribute('data-pakai')); };
       var inputs = Array.prototype.slice.call(isi.querySelectorAll('.in-nilai'));
       inputs.forEach(function (inp, idx) {
         inp.addEventListener('input', function () {
@@ -720,6 +771,7 @@
           if (v !== '' && (Number(v) < 0 || Number(v) > 100)) inp.classList.add('ring-2', 'ring-red-500'); else inp.classList.remove('ring-red-500');
           if (v === lama) { delete ubah[sid]; inp.classList.remove('ring-2', 'ring-amber-400'); } else { ubah[sid] = v; inp.classList.add('ring-2', 'ring-amber-400'); }
           isi.querySelector('[data-capai="' + sid + '"]').innerHTML = capai(v);
+          if (lms) isi.querySelector('[data-lms="' + sid + '"]').innerHTML = selLms(sid, v);
           infoUbah();
         });
         inp.addEventListener('keydown', function (e) {
@@ -746,8 +798,8 @@
       if (target.length) UI.toast(target.length + ' siswa diisi nilai ' + v + '. Klik Simpan Nilai.', 'info');
     });
     var gantiFilter = function () {
-      if (Object.keys(ubah).length && !confirm('Ada ' + Object.keys(ubah).length + ' nilai belum disimpan. Ganti pilihan dan buang perubahan?')) { selK.value = st.kelas; selM.value = st.mapel; selJ.value = st.jenis; return; }
-      ubah = {}; st.kelas = selK.value; st.mapel = selM.value; st.jenis = selJ.value; simpanState(); gambar();
+      if (ubahanManual() && !confirm('Ada ' + Object.keys(ubah).length + ' nilai belum disimpan. Ganti pilihan dan buang perubahan?')) { selK.value = st.kelas; selM.value = st.mapel; selJ.value = st.jenis; return; }
+      ubah = {}; st.kelas = selK.value; st.mapel = selM.value; st.jenis = selJ.value; simpanState(); lms = null; gambar(); muatLms();
     };
     selK.onchange = gantiFilter; selM.onchange = gantiFilter; selJ.onchange = gantiFilter;
     inKkm.oninput = function () { st.kkm = Number(inKkm.value || 0); simpanState(); document.querySelectorAll('#in-isi .in-nilai').forEach(function (x) { document.querySelector('[data-capai="' + x.getAttribute('data-sid') + '"]').innerHTML = capai(x.value.trim()); }); };
@@ -795,7 +847,7 @@
       if (!(ref.mapel || []).some(function (x) { return x.MapelID === st.mapel; })) st.mapel = '';
       selK.innerHTML = opsi(kelasUrut, 'KelasID', 'NamaKelas', kSaya, 'Kelas yang Anda ajar', st.kelas);
       selM.innerHTML = opsi(ref.mapel || [], 'MapelID', 'NamaMapel', mSaya, 'Mapel yang Anda ampu', st.mapel);
-      gambar();
+      gambar(); muatLms();
     });
   }
 

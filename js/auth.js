@@ -58,6 +58,8 @@
         // v1.13.10: submenu LMS Materi & Tugas dihapus — digantikan Sumber Materi Pembelajaran (data lama tetap tersimpan)
         { id: 'cbt', label: 'CBT & Ujian Online', icon: 'quiz', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA'] },
         { id: 'nilai', label: 'Nilai & Raport', icon: 'grade', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA', 'ORTU'] },
+        // v1.23.0: dasbor nilai dari Kuis, Tugas, CBT, dan Nilai Raport
+        { id: 'rekap_nilai', label: 'Rekapitulasi Nilai', icon: 'monitoring', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU', 'SISWA', 'ORTU'] },
         { id: 'bank_soal', label: 'Bank Soal', icon: 'library_books', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU'] },
         // v1.13.8: Koreksi Lembar Jawaban Komputer otomatis (scan)
         { id: 'ljk', label: 'Koreksi LJK', icon: 'document_scanner', roles: ['KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU'] },
