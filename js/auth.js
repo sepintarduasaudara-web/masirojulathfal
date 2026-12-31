@@ -50,6 +50,20 @@
         { id: 'reset', label: 'Reset Akun', icon: 'lock_reset', roles: ['SUPERADMIN'] }
       ]
     },
+    // v1.26.0: Profil Madrasah (data dari berbagai menu + isian manual, ekspor PDF/PPT/Word/Excel)
+    {
+      id: 'profil_madrasah', label: 'Profil Madrasah', icon: 'account_balance', roles: PIMPINAN,
+      submenus: [
+        { id: 'identitas', label: 'Identitas & Legalitas', icon: 'badge', roles: '*' },
+        { id: 'visi', label: 'Visi, Misi, dan Tujuan', icon: 'flag', roles: '*' },
+        { id: 'sejarah', label: 'Sejarah Singkat', icon: 'history_edu', roles: '*' },
+        { id: 'struktur', label: 'Struktur Organisasi & SDM', icon: 'account_tree', roles: '*' },
+        { id: 'data', label: 'Data Peserta Didik & Guru', icon: 'groups', roles: '*' },
+        { id: 'sarana', label: 'Sarana & Prasarana', icon: 'domain', roles: '*' },
+        { id: 'kegiatan', label: 'Ekstrakurikuler & Prestasi', icon: 'emoji_events', roles: '*' },
+        { id: 'ekspor', label: 'Ekspor Profil', icon: 'download', roles: '*' }
+      ]
+    },
     {
       id: 'akademik', label: 'Akademik', icon: 'school', roles: GURU.concat(['SISWA', 'ORTU']),
       submenus: [
@@ -108,7 +122,9 @@
       id: 'osis', label: 'OSIS', icon: 'diversity_3', roles: ['PEMBINA_OSIS', 'KEPALA_MADRASAH', 'WAKA_KESISWAAN'],
       submenus: [
         { id: 'pengurus', label: 'Susunan Pengurus OSIS', icon: 'account_tree', roles: '*' },
-        { id: 'kalender', label: 'Kalender Program Kerja', icon: 'calendar_month', roles: '*' }
+        { id: 'proker', label: 'Program Kerja OSIS', icon: 'checklist', roles: '*' },
+        { id: 'kalender', label: 'Kalender Program Kerja', icon: 'calendar_month', roles: '*' },
+        { id: 'dokumentasi', label: 'Dokumentasi Kegiatan', icon: 'photo_camera', roles: '*' }
       ]
     },
     // v1.14.0: Administrasi (SK & surat ber-kop); v1.19.0: SK Saya untuk semua akun guru

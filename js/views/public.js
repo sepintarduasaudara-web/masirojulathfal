@@ -405,6 +405,25 @@
     setTimeout(function () { bagian.forEach(function (b) { b.classList.add('lp-in'); }); }, 4000);
   }
 
+  /* v1.26.0 Dokumentasi Kegiatan: satu foto besar + pilihan kegiatan lain di bawahnya */
+  function htmlDokumentasi(dok) {
+    return '<div id="lp-dok" class="flex-1 flex flex-col gap-3 pt-4 first:pt-0"><h2 class="font-headline font-bold text-lg text-[#0B4D22] dark:text-white flex items-center gap-2"><span class="material-symbols-outlined">photo_camera</span>Dokumentasi Kegiatan</h2>' +
+      '<button type="button" id="lp-dok-utama" class="lp-dok"></button>' +
+      (dok.length > 1 ? '<div class="lp-dok-daftar">' + dok.map(function (x, i) { return '<button type="button" data-dok="' + i + '" aria-label="' + UI.esc(x.Judul) + '" title="' + UI.esc(x.Judul) + '"><img src="' + UI.esc(urlGambarAman(x.Foto[0])) + '" alt="" loading="lazy"></button>'; }).join('') + '</div>' : '') + '</div>';
+  }
+  function pasangDokumentasi(dok) {
+    var u = document.getElementById('lp-dok-utama'); if (!u) return;
+    var kini = 0;
+    var pilih = function (i) {
+      var x = dok[kini = i];
+      u.innerHTML = '<img src="' + UI.esc(urlGambarAman(x.Foto[0])) + '" alt=""><div><p class="text-xs text-white/80">' + UI.esc(tglPanjang(x.Tanggal)) + (x.Tempat ? ', ' + UI.esc(x.Tempat) : '') + '</p><h3 class="font-display font-bold text-xl leading-tight mt-1">' + UI.esc(x.Judul) + '</h3><p class="text-sm text-white/90 mt-1 line-clamp-2">' + UI.esc(x.Deskripsi) + '</p><p class="text-xs font-semibold text-[#F2C200] mt-2">Lihat ' + x.Foto.length + ' foto dan deskripsi</p></div>';
+      document.querySelectorAll('[data-dok]').forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-dok')) === i)); });
+    };
+    document.querySelectorAll('[data-dok]').forEach(function (b) { b.onclick = function () { pilih(Number(b.getAttribute('data-dok'))); }; });
+    u.onclick = function () { var x = dok[kini]; OsisProker.bukaAlbum(Object.assign({}, x, { Foto: x.Foto.map(urlGambarAman).filter(Boolean) })); };
+    pilih(0);
+  }
+
   function paintLanding(root, data) {
     var s = data.settings || {};
     var st = data.stats || {};
@@ -420,7 +439,9 @@
     var layanan = daftarLayanan(ppdbAktif);
     var tileUtama = layanan.slice(0, 8);
     var utama = artikel.filter(function (a) { return urlGambarAman(a.GambarURL); })[0] || artikel[0];
-    var lainnya = artikel.filter(function (a) { return a !== utama; }).slice(0, 4);
+    // v1.26.0: dokumentasi kegiatan OSIS di samping berita utama
+    var dok = (data.dokumentasi || []).filter(function (x) { return x && Array.isArray(x.Foto) && urlGambarAman(x.Foto[0]); }).slice(0, 4);
+    var lainnya = artikel.filter(function (a) { return a !== utama; }).slice(0, dok.length ? 2 : 4);
 
     var ikonTile = function (l) {
       return '<a href="' + l.href + '" class="lp-tile shrink-0 w-[132px] sm:w-auto bg-white dark:bg-dark-surface rounded-2xl shadow-md border border-slate-100 dark:border-white/10 px-3 py-4 flex flex-col items-center justify-center gap-2.5 text-center min-h-[112px]">' +
@@ -559,7 +580,7 @@
           '<section id="sec-berita" class="lp-muncul grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">' +
             '<div class="lg:col-span-7">' +
               (utama ?
-                '<article class="lp-angkat relative rounded-2xl overflow-hidden bg-slate-900 min-h-[300px] sm:min-h-[420px] flex items-end shadow-md">' +
+                '<article class="lp-angkat relative rounded-2xl overflow-hidden bg-slate-900 min-h-[300px] sm:min-h-[420px] ' + (dok.length ? 'lg:h-full ' : '') + 'flex items-end shadow-md">' +
                   (urlGambarAman(utama.GambarURL) ? '<img src="' + UI.esc(urlGambarAman(utama.GambarURL)) + '" alt="" class="absolute inset-0 w-full h-full object-cover">' : '<div class="absolute inset-0 bg-gradient-to-br from-[#0B6B2B] to-[#0E7490]"></div>') +
                   '<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent"></div>' +
                   '<div class="relative p-5 sm:p-7 text-white flex flex-col gap-2">' +
@@ -581,7 +602,8 @@
                   (g ? '<img src="' + UI.esc(g) + '" alt="" class="w-24 h-24 sm:w-28 sm:h-24 rounded-xl object-cover shrink-0">' : '<div class="w-24 h-24 sm:w-28 sm:h-24 rounded-xl bg-mint-surface dark:bg-emerald-950 flex items-center justify-center shrink-0 text-[#0B6B2B]"><span class="material-symbols-outlined text-3xl">article</span></div>') +
                 '</article>';
               }).join('') +
-              (!lainnya.length && utama ? '<p class="text-sm text-slate-500 py-4">Berita lainnya akan tampil di sini.</p>' : '') +
+              (dok.length ? htmlDokumentasi(dok) : '') +
+              (!lainnya.length && !dok.length && utama ? '<p class="text-sm text-slate-500 py-4">Berita lainnya akan tampil di sini.</p>' : '') +
             '</div>' +
           '</section>' +
 
@@ -696,6 +718,7 @@
 
     /* v1.13.7: efek 3D dan penghitung kunjungan; v1.13.19: foto juara */
     pasang3D(root, pakai3d);
+    if (dok.length) pasangDokumentasi(dok);
     pasangFotoJuara(root);
     mulaiKunjungan();
 

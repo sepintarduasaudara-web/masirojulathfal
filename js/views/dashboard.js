@@ -100,6 +100,37 @@
     '</section>';
   }
 
+  /* ==========================================================================
+   * v1.26.0 DASBOR SUPERADMIN 3 DIMENSI: kehadiran guru, siswa, pembayaran, pengeluaran
+   * ========================================================================== */
+  var _mode3d = 'bulan';
+  function pct(v) { return v === null || v === undefined ? '–' : String(v).replace('.', ',') + '%'; }
+  function blokSuper(sum) {
+    var g = sum.grafik3d, W = Grafik3D.WARNA, rp = function (n) { return Exporter.formatRp(n).replace(' ', '\u00a0'); }, seri = g[_mode3d], kini = seri[seri.length - 1], sebut = { hari: 'hari ini', bulan: 'bulan ini', tahun: 'tahun ini' }[_mode3d];
+    var kol = function (k) { return seri.map(function (s) { return s[k]; }); }, label = seri.map(function (s) { return s.label; });
+    var kartu = function (j, w, p, besar, ket, ke) {
+      return '<button type="button" class="g3-kartu" onclick="App.navigate(\'app/' + ke + '\')"><h3>' + j + '</h3>' + Grafik3D.tabung({ label: j, warna: w, persen: p }) + '<p class="g3-besar">' + besar + '</p><p class="g3-ket">' + ket + '</p></button>';
+    };
+    var pKeluar = kini.masuk ? Math.round(kini.keluar / kini.masuk * 1000) / 10 : null, h = (sum.rekapGuru || {}).hariIni || {}, sh = g.siswaHariIni || {};
+    var panel = function (j, ket, isi, lebar) { return '<article class="sirfal-card p-5 flex flex-col gap-2 min-w-0 ' + (lebar || '') + '"><div><h3 class="font-title font-bold text-base">' + j + '</h3><p class="text-xs text-slate-500 dark:text-slate-400">' + ket + '</p></div>' + isi + '</article>'; };
+    var status = function (w, daftar, kosong) { return Grafik3D.batang(daftar.map(function (x) { return x[0]; }), [{ nama: 'Jumlah', warna: w, nilai: daftar.map(function (x) { return x[1] || 0; }) }], { tanpaSumbu: true, lebar: 480, minLebar: 300, tinggi: 200, lebarBatang: 44, lipat: true, kaki: 40, angka: function (v) { return Number(v).toLocaleString('id-ID'); }, kosong: kosong, label: 'Status kehadiran hari ini' }); };
+    return '<section id="dasbor3d" class="flex flex-col gap-5"><div class="g3-panggung">' +
+        '<div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-headline font-bold text-xl sm:text-2xl">Ringkasan Madrasah</h2><p class="text-sm text-emerald-100">' + Number(g.siswaAktif).toLocaleString('id-ID') + ' siswa aktif, ' + g.guruAktif + ' guru dan staf. Kas dan BOS ' + rp(sum.saldoKasDanBos || 0) + '.</p></div>' +
+          '<div class="g3-segmen" role="group" aria-label="Rentang waktu">' + [['hari', 'Hari Ini'], ['bulan', 'Bulan'], ['tahun', 'Tahun']].map(function (m) { return '<button type="button" data-mode3d="' + m[0] + '" aria-pressed="' + (m[0] === _mode3d) + '">' + m[1] + '</button>'; }).join('') + '</div></div>' +
+        '<div class="g3-rak">' +
+          kartu('Kehadiran Guru', W.guru, kini.guru, pct(kini.guru), kini.guru === null ? 'Belum ada presensi ' + sebut + '.' : 'Hadir dan dinas luar ' + sebut + '.', 'presensi_guru') +
+          kartu('Kehadiran Siswa', W.siswa, kini.siswa, pct(kini.siswa), kini.siswa === null ? 'Belum ada presensi ' + sebut + '.' : 'Dari presensi yang tercatat ' + sebut + '.', 'kesiswaan/rekap_absensi') +
+          kartu('Pembayaran', W.bayar, g.persenLunas, pct(g.persenLunas), 'Tagihan sudah lunas. Masuk ' + sebut + ' ' + rp(kini.bayar) + ', tunggakan ' + rp(sum.totalTunggakan || 0) + '.', 'keuangan/pembayaran') +
+          kartu('Pengeluaran', pKeluar !== null && pKeluar > 100 ? W.buruk : W.keluar, pKeluar === null ? null : Math.min(100, pKeluar), pKeluar === null ? (kini.keluar ? rp(kini.keluar) : '–') : pct(pKeluar), pKeluar === null ? (kini.keluar ? 'Keluar ' + sebut + ', belum ada penerimaan.' : 'Belum ada transaksi ' + sebut + '.') : 'Dari penerimaan ' + sebut + '. Keluar ' + rp(kini.keluar) + ' dari ' + rp(kini.masuk) + '.', 'keuangan/kas') +
+        '</div></div>' +
+      '<div data-akhir class="grid grid-cols-1 xl:grid-cols-2 gap-5">' +
+        panel('Persentase kehadiran', { hari: '7 hari terakhir', bulan: '6 bulan terakhir', tahun: '4 tahun terakhir' }[_mode3d], Grafik3D.batang(label, [{ nama: 'Guru', warna: W.guru, nilai: kol('guru') }, { nama: 'Siswa', warna: W.siswa, nilai: kol('siswa') }], { maks: 100, format: pct, kosong: 'Belum ada presensi pada rentang ini.', label: 'Persentase kehadiran guru dan siswa' })) +
+        panel('Pembayaran dan pengeluaran', 'Dalam rupiah, ' + { hari: '7 hari terakhir', bulan: '6 bulan terakhir', tahun: '4 tahun terakhir' }[_mode3d], Grafik3D.batang(label, [{ nama: 'Pembayaran', warna: W.bayar, nilai: kol('bayar') }, { nama: 'Pengeluaran', warna: W.keluar, nilai: kol('keluar') }], { format: rp, kosong: 'Belum ada pembayaran atau pengeluaran pada rentang ini.', label: 'Pembayaran dan pengeluaran' })) +
+        panel('Guru dan staf hari ini', (h.total || 0) + ' orang aktif', status(W.guru, [['Hadir', h.hadir], ['Izin', h.izin], ['Sakit', h.sakit], ['Dinas Luar', h.dinas], ['Belum Presensi', h.belum]], 'Belum ada data guru.')) +
+        panel('Siswa hari ini', Number(g.siswaAktif).toLocaleString('id-ID') + ' siswa aktif', status(W.siswa, [['Hadir', sh.Hadir], ['Terlambat', sh.Terlambat], ['Izin', sh.Izin], ['Sakit', sh.Sakit], ['Alfa', sh.Alfa], ['Belum Presensi', sh.Belum]], 'Belum ada data siswa.')) +
+      '</div></section>';
+  }
+
   function render(container, boot) {
     var u = API.getStoredUser() || {};
     var sum = (boot && boot.summary) || {
@@ -115,11 +146,12 @@
     var adaKeuangan = sum.totalTunggakan !== null && sum.totalTunggakan !== undefined;
 
     var aktivitas = sum.aktivitasTerbaru || [];
+    var super3d = u.role === 'SUPERADMIN' && !!sum.grafik3d && !!global.Grafik3D;
 
     container.innerHTML =
       '<div class="flex flex-col gap-6 view-enter">' +
-        /* Row 1: Hero Card + 3 Stat Cards */
-        '<section class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">' +
+        /* Row 1: Hero Card + 3 Stat Cards (Superadmin: grafik 3 dimensi) */
+        (super3d ? blokSuper(sum) : '<section class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">' +
           '<article class="lg:col-span-5 sirfal-hero-card p-6 flex flex-col justify-between gap-4">' +
             '<div class="flex items-start justify-between gap-3">' +
               '<div>' +
@@ -167,12 +199,12 @@
                 '</div>' +
                 '<div><p class="font-headline font-bold text-2xl tabular-nums">' + Number(sum.ppdbJumlah || 0).toLocaleString('id-ID') + ' / ' + Number(sum.ppdbKuota || 0).toLocaleString('id-ID') + '</p><p class="text-xs text-slate-500">Pendaftar / Kuota PPDB</p></div>' +
               '</article>') +
-        '</section>' +
+        '</section>') +
 
         /* v1.11: pengingat batas alfa (siswa/ortu) */
         blokAlfaSaya(sum.alfaSaya) +
         /* v1.11: rekap kehadiran guru & staf (Waka Kesiswaan & pimpinan) */
-        blokRekapGuru(sum.rekapGuru) +
+        (super3d ? '' : blokRekapGuru(sum.rekapGuru)) +
 
         /* Quick Actions Grid (Mobile & Desktop) */
         '<section class="grid grid-cols-4 sm:grid-cols-6 gap-2 sm:gap-4">' +
@@ -237,6 +269,10 @@
         '</section>' +
       '</div>';
 
+    if (super3d) {
+      Grafik3D.hidupkan(document.getElementById('dasbor3d'));
+      container.querySelectorAll('[data-mode3d]').forEach(function (b) { b.onclick = function () { _mode3d = b.getAttribute('data-mode3d'); render(container, boot); }; });
+    }
     document.querySelectorAll('.dash-period-btn').forEach(function (b) {
       b.addEventListener('click', function () {
         _period = b.getAttribute('data-period');

@@ -13,7 +13,7 @@
   var H = 1016; // 8,6 cm @ 300 dpi
   var BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   var _cfg = null;
-  var _gambar = { latarDepan: '', latarBelakang: '', ttd: '' };
+  var _gambar = { latarDepan: '', latarBelakang: '', ttd: '', stempel: '' };
   var _imgCache = {};
   var _logo = null;
 
@@ -120,8 +120,8 @@
 
   /* ---------- gambar kartu (v1.25.0: potret 5,4 × 8,6 cm) ---------- */
   /*
-   * DEPAN  : kepala madrasah, foto 3×4 di tengah, nama, kelas, NIS, NISN, jenis kelamin, TTL, tanda tangan, masa berlaku.
-   * BELAKANG: sama dengan label QR Siswa (kepala, SCAN PRESENSI, QR besar, nama, NIS • NISN, kelas).
+   * DEPAN  : kepala madrasah, foto 3×4 di tengah, nama, NIS, NISN, jenis kelamin, TTL, tanda tangan, masa berlaku.
+   * BELAKANG: sama dengan label QR Siswa (kepala, SCAN PRESENSI, QR besar, nama, NIS • NISN).
    */
   var HK = 190;   // tinggi kepala kartu
   async function kepalaKartu(ctx, d, FN, tanpaLatar) {
@@ -151,13 +151,15 @@
   }
   function gradasiKartu(ctx, d) { var g = ctx.createLinearGradient(0, 0, W, HK); g.addColorStop(0, d.warna1); g.addColorStop(1, d.warna2); return g; }
   function kakiKartu(ctx, d) { ctx.fillStyle = gradasiKartu(ctx, d); ctx.fillRect(0, H - 22, W, 22); ctx.fillStyle = d.warnaAksen || '#F5C518'; ctx.fillRect(0, H - 26, W, 4); }
-  function pilKelas(ctx, d, FN, kelas, y) {
-    if (!kelas) return;
-    ctx.save(); ctx.textAlign = 'center'; ctx.font = f('700', 19, FN);
-    var t = 'KELAS ' + String(kelas).toUpperCase(), l = ctx.measureText(t).width + 40;
-    ctx.save(); ctx.globalAlpha = 0.14; ctx.fillStyle = d.warna1; kotakBulat(ctx, (W - l) / 2, y, l, 36, 18); ctx.fill(); ctx.restore();
-    ctx.fillStyle = d.warna1; ctx.fillText(t, W / 2, y + 25); ctx.restore();
+
+  /* v1.26.0: kotak tanda tangan & stempel (titik tengah + lebar, dalam piksel kartu) */
+  function angka(v, bawaan) { v = Number(v); return isFinite(v) ? v : bawaan; }
+  function kotakGambar(img, w, cx, cy) { var h = w * img.height / img.width; return { x: cx - w / 2, y: cy - h / 2, w: w, h: h }; }
+  function kotakTtd(b, img) {
+    var w = angka(b.ttdLebar, 0) || Math.min(240, 80 * img.width / img.height);   // 0 = otomatis (seperti sebelumnya)
+    return kotakGambar(img, w, angka(b.ttdX, 454), angka(b.ttdY, 880));
   }
+  function kotakStempel(b, img) { return kotakGambar(img, angka(b.stempelLebar, 170) || 170, angka(b.stempelX, 350), angka(b.stempelY, 885)); }
 
   async function gambarDepan(canvas, s, cfg, gbr) {
     var d = cfg.depan, b = cfg.belakang || {};   // data tanda tangan & masa berlaku tetap tersimpan di pengaturan lama
@@ -191,27 +193,28 @@
 
     // Nama & kelas
     ctx.textAlign = 'center'; ctx.fillStyle = '#0F172A';
-    teksMuat(ctx, String(s.NamaLengkap || '-'), W / 2, 560, W - 56, 32, '800', 17, FN);
-    pilKelas(ctx, d, FN, s.NamaKelas, 577);
+    teksMuat(ctx, String(s.NamaLengkap || '-'), W / 2, 572, W - 56, 34, '800', 17, FN);
 
     // Identitas: label | : | nilai (kolom sejajar)
     var baris = [['NIS', s.NIS], ['NISN', s.NISN], ['Jenis Kelamin', s.JenisKelamin], ['Tempat, Tgl Lahir', [s.TempatLahir, tanggalIndo(s.TanggalLahir)].filter(function (x) { return x && x !== '-'; }).join(', ')]];
     ctx.textAlign = 'left'; ctx.font = f('500', 19, FN);
-    var xTitik = M + Math.max.apply(null, baris.map(function (r) { return ctx.measureText(r[0]).width; })) + 12, xN = xTitik + 16, y = 658;
+    var xTitik = M + Math.max.apply(null, baris.map(function (r) { return ctx.measureText(r[0]).width; })) + 12, xN = xTitik + 16, y = 634;
     baris.forEach(function (r, i) {
       ctx.fillStyle = '#475569'; ctx.font = f('500', 19, FN); ctx.fillText(r[0], M, y); ctx.fillText(':', xTitik, y);
       ctx.fillStyle = '#0F172A'; teksMuat(ctx, String(r[1] || '-'), xN, y, W - M - xN, 21, '700', 13, FN);
       if (i < baris.length - 1) { ctx.fillStyle = '#E2E8F0'; ctx.fillRect(M, y + 11, W - M * 2, 1.5); }
-      y += 36;
+      y += 41;
     });
 
-    // Tanda tangan (kanan) & masa berlaku (kiri)
+    // Tanda tangan, stempel (lebar & posisi dari pengaturan) & masa berlaku
     var tx = W - M - 140;
     ctx.textAlign = 'center'; ctx.fillStyle = '#334155'; 
     teksMuat(ctx, b.kotaTanggal || '', tx, 812, 280, 17, '500', 12, FN);
     teksMuat(ctx, b.jabatanTtd || '', tx, 834, 280, 17, '500', 12, FN);
     var ttd = await muatGambar(gbr.ttd);
-    if (ttd) { var th = Math.min(80, 240 * ttd.height / ttd.width), tw = ttd.width * th / ttd.height; ctx.drawImage(ttd, tx - tw / 2, 840 + (80 - th) / 2, tw, th); }
+    if (ttd) { var kt = kotakTtd(b, ttd); ctx.drawImage(ttd, kt.x, kt.y, kt.w, kt.h); }
+    var stp = await muatGambar(gbr.stempel);
+    if (stp) { var ks = kotakStempel(b, stp); ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(stp, ks.x, ks.y, ks.w, ks.h); ctx.restore(); }
     ctx.fillStyle = '#0F172A';
     if (b.namaTtd) {
       teksMuat(ctx, b.namaTtd, tx, 942, 280, 18, '800', 11, FN);
@@ -243,10 +246,9 @@
     var q = s.qr ? await qrGambar(s.qr, 912, d.warnaQR) : null;
     if (q) ctx.drawImage(q, qx, qy, u, u);
     ctx.textAlign = 'center'; ctx.fillStyle = '#0F172A';
-    teksMuat(ctx, String(s.NamaLengkap || '-'), W / 2, qy + u + 74, W - 56, 32, '800', 17, FN);
+    teksMuat(ctx, String(s.NamaLengkap || '-'), W / 2, qy + u + 88, W - 56, 34, '800', 17, FN);
     ctx.fillStyle = '#334155';
-    teksMuat(ctx, 'NIS ' + (s.NIS || '-') + '   •   NISN ' + (s.NISN || '-'), W / 2, qy + u + 112, W - 56, 21, '600', 14, FN);
-    pilKelas(ctx, d, FN, s.NamaKelas, qy + u + 132);
+    teksMuat(ctx, 'NIS ' + (s.NIS || '-') + '   •   NISN ' + (s.NISN || '-'), W / 2, qy + u + 132, W - 56, 23, '600', 14, FN);
     kakiKartu(ctx, d);
     ctx.textAlign = 'left';
     return canvas;
@@ -283,7 +285,7 @@
     if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
     var contoh = CONTOH;
     var siswaBoot = ((App.bootData && App.bootData.siswa) || []).filter(function (s) { return s.Status !== 'Nonaktif'; });
-    var baru = { latarDepan: '', latarBelakang: '', ttd: '' };
+    var baru = { latarDepan: '', latarBelakang: '', ttd: '', stempel: '' };
     var d = _cfg.depan, b = _cfg.belakang;
     var inp = function (side, key, label, type) {
       var v = (side === 'depan' ? d : b)[key];
@@ -302,6 +304,13 @@
         '<div class="flex gap-2 items-center"><input type="file" accept="image/*" id="' + id + '" class="text-xs w-full"><button type="button" data-hapus="' + id + '" class="px-2.5 py-1 rounded-full bg-danger-bg text-danger text-xs font-semibold shrink-0">Hapus</button></div></div>';
     };
 
+    // Penggeser lebar & posisi (satuan yang tampil: milimeter)
+    var MM = 54 / W;
+    var geser = function (n, judul) {
+      var satu = function (k, label, min, maks) { return '<label class="text-[11px] font-semibold flex items-center gap-2"><span class="w-28 shrink-0">' + label + '</span><input type="range" min="' + min + '" max="' + maks + '" step="2" data-g="' + n + k + '" class="flex-1 min-w-0 accent-[#14532D]"><output class="w-14 text-right font-mono tabular-nums"></output></label>'; };
+      return '<div class="rounded-2xl bg-light-surface-low dark:bg-white/5 p-3 flex flex-col gap-2">' + satu('Lebar', judul, 40, 480) + satu('X', 'Kiri / kanan', 0, W) + satu('Y', 'Atas / bawah', 200, 1010) + '<button type="button" data-g-awal="' + n + '" class="self-start text-[11px] font-semibold text-light-primary dark:text-dark-primary underline">Kembalikan ke posisi awal</button></div>';
+    };
+
     el.innerHTML =
       '<div class="grid grid-cols-1 xl:grid-cols-12 gap-5">' +
         '<div class="xl:col-span-5 flex flex-col gap-5">' +
@@ -313,14 +322,16 @@
             '</div>' +
             '<div class="flex flex-wrap gap-4">' + inp('depan', 'tampilLogo', 'Tampilkan logo', 'check') + '</div>' +
             unggah('up-latar-depan', 'Gambar latar depan (opsional). Pakai gambar potret 638 × 1016 piksel') +
-            '<div class="pt-3 mt-1 border-t border-slate-200 dark:border-white/10 flex flex-col gap-3"><h4 class="font-title font-bold text-sm">Tanda tangan & masa berlaku</h4><div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' +
+            '<div class="pt-3 mt-1 border-t border-slate-200 dark:border-white/10 flex flex-col gap-3"><h4 class="font-title font-bold text-sm">Kepala Madrasah, tanda tangan & stempel</h4><div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' +
               inp('belakang', 'kotaTanggal', 'Kota & tanggal terbit', 'wide') +
               inp('belakang', 'jabatanTtd', 'Jabatan penanda tangan', 'wide') + inp('belakang', 'namaTtd', 'Nama penanda tangan', 'wide') + inp('belakang', 'nipTtd', 'NIP / NIK penanda tangan', 'wide') +
               inp('belakang', 'berlaku', 'Masa berlaku', 'wide') + '</div>' +
-              unggah('up-ttd', 'Gambar tanda tangan / stempel (PNG transparan)') + '</div>' +
+              unggah('up-ttd', 'Tanda tangan Kepala Madrasah (PNG transparan)') + geser('ttd', 'Lebar tanda tangan') +
+              unggah('up-stempel', 'Stempel madrasah (PNG transparan)') + geser('stempel', 'Lebar stempel') +
+              '<p class="text-[11px] text-slate-500">Posisi juga bisa diatur dengan menyeret tanda tangan atau stempel langsung di pratinjau (pakai mouse).</p></div>' +
           '</div>' +
           '<div class="sirfal-card p-5 flex flex-col gap-3"><h3 class="font-title font-bold text-base">Halaman Belakang</h3>' +
-            '<p class="text-xs text-slate-500">Diambil dari <b>QR Siswa</b>: kepala kartu, QR presensi, nama, NIS, NISN, dan kelas. Warna, huruf, dan logonya mengikuti Halaman Depan.</p>' +
+            '<p class="text-xs text-slate-500">Diambil dari <b>QR Siswa</b>: kepala kartu, QR presensi, nama, NIS, dan NISN. Warna, huruf, dan logonya mengikuti Halaman Depan.</p>' +
             '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' + inp('depan', 'warnaQR', 'Warna QR', 'color') + '<div class="sm:col-span-2">' + inp('depan', 'labelQR', 'Tulisan di atas QR') + '</div></div>' +
             '<p class="text-[11px] text-slate-500">Dipakai juga di menu <b>QR Siswa</b> dan tombol QR di Data Siswa. Pakai warna gelap agar mudah dipindai.</p>' +
           '</div>' +
@@ -342,7 +353,8 @@
       return {
         latarDepan: baru.latarDepan === 'HAPUS' ? '' : (baru.latarDepan || _gambar.latarDepan),
         latarBelakang: baru.latarBelakang === 'HAPUS' ? '' : (baru.latarBelakang || _gambar.latarBelakang),
-        ttd: baru.ttd === 'HAPUS' ? '' : (baru.ttd || _gambar.ttd)
+        ttd: baru.ttd === 'HAPUS' ? '' : (baru.ttd || _gambar.ttd),
+        stempel: baru.stempel === 'HAPUS' ? '' : (baru.stempel || _gambar.stempel)
       };
     };
     var jadwal = null;
@@ -362,23 +374,59 @@
       inpEl.addEventListener('input', ev);
       inpEl.addEventListener('change', ev);
     });
-    [['up-latar-depan', 'latarDepan', 1400], ['up-ttd', 'ttd', 700]].forEach(function (x) {
+    [['up-latar-depan', 'latarDepan', 1400], ['up-ttd', 'ttd', 700], ['up-stempel', 'stempel', 700]].forEach(function (x) {
       document.getElementById(x[0]).onchange = async function (e) {
         var f = e.target.files[0]; if (!f) return;
         try {
-          baru[x[1]] = x[1] === 'ttd' ? await bacaPngTransparan(f, x[2]) : await UI.readFileAsDataUrl(f, { maxSide: x[2] });
-          gambarUlang();
+          baru[x[1]] = x[1] !== 'latarDepan' ? await bacaPngTransparan(f, x[2]) : await UI.readFileAsDataUrl(f, { maxSide: x[2] });
+          gambarUlang(); samakanGeser();
         } catch (err) { UI.toast(err.message, 'error'); }
       };
     });
     el.querySelectorAll('[data-hapus]').forEach(function (btn) {
       btn.onclick = function () {
-        var map = { 'up-latar-depan': 'latarDepan', 'up-latar-belakang': 'latarBelakang', 'up-ttd': 'ttd' };
+        var map = { 'up-latar-depan': 'latarDepan', 'up-latar-belakang': 'latarBelakang', 'up-ttd': 'ttd', 'up-stempel': 'stempel' };
         baru[map[btn.getAttribute('data-hapus')]] = 'HAPUS';
         document.getElementById(btn.getAttribute('data-hapus')).value = '';
         gambarUlang();
       };
     });
+    var AWAL = { ttdLebar: 0, ttdX: 454, ttdY: 880, stempelLebar: 170, stempelX: 350, stempelY: 885 };
+    async function samakanGeser() {
+      var g = gbrPreview(), t = await muatGambar(g.ttd);
+      el.querySelectorAll('[data-g]').forEach(function (i) {
+        var k = i.getAttribute('data-g'), v = angka(_cfg.belakang[k], AWAL[k]);
+        if (k === 'ttdLebar' && !v) v = t ? kotakTtd(_cfg.belakang, t).w : 240;
+        i.value = v; i.nextElementSibling.textContent = (v * MM).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' mm';
+      });
+    }
+    el.querySelectorAll('[data-g]').forEach(function (i) { i.addEventListener('input', function () { _cfg.belakang[i.getAttribute('data-g')] = Number(i.value); samakanGeser(); gambarUlang(); }); });
+    el.querySelectorAll('[data-g-awal]').forEach(function (b) { b.onclick = function () { var n = b.getAttribute('data-g-awal'); ['Lebar', 'X', 'Y'].forEach(function (k) { _cfg.belakang[n + k] = AWAL[n + k]; }); samakanGeser(); gambarUlang(); }; });
+    samakanGeser();
+    // Seret tanda tangan / stempel di pratinjau (mouse & pena; di layar sentuh pakai penggeser agar halaman tetap bisa digulir)
+    (function () {
+      var kv = document.getElementById('pv-depan'), tarik = null, sibuk = false;
+      var titik = function (e) { var r = kv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; };
+      var kena = async function (p) {
+        var g = gbrPreview(), s = await muatGambar(g.stempel), t = await muatGambar(g.ttd), dalam = function (k) { return p.x >= k.x && p.x <= k.x + k.w && p.y >= k.y && p.y <= k.y + k.h; };
+        return s && dalam(kotakStempel(_cfg.belakang, s)) ? 'stempel' : t && dalam(kotakTtd(_cfg.belakang, t)) ? 'ttd' : '';
+      };
+      kv.addEventListener('pointerdown', async function (e) {
+        if (e.pointerType === 'touch') return;
+        var p = titik(e), id = e.pointerId, n = await kena(p); if (!n) return;
+        tarik = { n: n, dx: angka(_cfg.belakang[n + 'X'], AWAL[n + 'X']) - p.x, dy: angka(_cfg.belakang[n + 'Y'], AWAL[n + 'Y']) - p.y };
+        try { kv.setPointerCapture(id); } catch (x) {}
+      });
+      kv.addEventListener('pointermove', async function (e) {
+        if (e.pointerType === 'touch') return;
+        var p = titik(e);
+        if (!tarik) { if (!sibuk) kv.style.cursor = (await kena(p)) ? 'move' : ''; return; }
+        _cfg.belakang[tarik.n + 'X'] = Math.round(Math.max(0, Math.min(W, p.x + tarik.dx))); _cfg.belakang[tarik.n + 'Y'] = Math.round(Math.max(0, Math.min(H, p.y + tarik.dy)));
+        samakanGeser(); if (sibuk) return; sibuk = true;
+        try { await gambarDepan(kv, contoh, _cfg, gbrPreview()); } finally { sibuk = false; }
+      });
+      ['pointerup', 'pointercancel'].forEach(function (n) { kv.addEventListener(n, function () { if (tarik) { tarik = null; gambarUlang(); } }); });
+    })();
     document.getElementById('kartu-contoh').onchange = async function (e) {
       if (!e.target.value) { contoh = CONTOH; gambarUlang(); return; }
       var res = await API.call('kartu.data', { siswaIds: [e.target.value] });
@@ -391,7 +439,7 @@
         Object.keys(baru).forEach(function (k) { if (baru[k]) kirim[k] = baru[k]; });
         var res = await API.call('kartu.settingSave', { config: _cfg, gambar: kirim });
         UI.toast(res.success ? 'Desain kartu disimpan.' : res.message, res.success ? 'success' : 'error');
-        if (res.success) { _cfg = res.data.config; _gambar = res.data.gambar; baru = { latarDepan: '', latarBelakang: '', ttd: '' }; }
+        if (res.success) { _cfg = res.data.config; _gambar = res.data.gambar; baru = { latarDepan: '', latarBelakang: '', ttd: '', stempel: '' }; }
       });
     };
     gambarUlang();

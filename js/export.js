@@ -24,7 +24,8 @@
       { ada: function () { return !!(global.jspdf && global.jspdf.jsPDF); }, url: jalur('jspdf@2.5.1/dist/jspdf.umd.min.js') },
       { ada: function () { var J = global.jspdf && global.jspdf.jsPDF; return !!J && (!J.API || typeof J.API.autoTable === 'function'); }, url: jalur('jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js') }
     ] },
-    zip: { langkah: [{ ada: function () { return !!global.JSZip; }, url: jalur('jszip@3.10.1/dist/jszip.min.js') }] }
+    zip: { langkah: [{ ada: function () { return !!global.JSZip; }, url: jalur('jszip@3.10.1/dist/jszip.min.js') }] },
+    ppt: { langkah: [{ ada: function () { return typeof global.PptxGenJS === 'function'; }, url: jalur('pptxgenjs@3.12.0/dist/pptxgen.bundle.js') }] }   // v1.26.0, dimuat hanya saat ekspor PowerPoint
   };
   var _janjiLib = {};
   function sisipSkrip(url, batasMs) {

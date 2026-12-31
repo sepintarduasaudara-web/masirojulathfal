@@ -26,7 +26,7 @@
       var ulang = function () { render(main, aktif); };
       var kepala =
         '<div class="flex flex-wrap items-center gap-2 mb-4"><span class="text-xs font-semibold text-slate-500">Periode</span>' +
-          '<select id="os-periode" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs px-4">' + d.daftarPeriode.map(function (pp) { return '<option' + (pp === d.periode ? ' selected' : '') + '>' + esc(pp) + '</option>'; }).join('') + '</select>' +
+          '<select id="os-periode" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs pl-4 pr-9">' + d.daftarPeriode.map(function (pp) { return '<option' + (pp === d.periode ? ' selected' : '') + '>' + esc(pp) + '</option>'; }).join('') + '</select>' +
           (d.hak.kelola ? '<button type="button" id="os-periode-baru" class="text-xs font-semibold text-light-primary underline">+ Periode baru</button>' : '') +
           (!d.hak.kelola ? '<span class="text-[11px] text-slate-400 ml-2">Mode lihat — data dikelola Pembina OSIS</span>' : '') +
         '</div>';
@@ -35,11 +35,14 @@
       var pb = document.getElementById('os-periode-baru');
       if (pb) pb.onclick = function () {
         var v = prompt('Nama periode kepengurusan (contoh: 2027/2028):', '');
-        if (v && /^\S.{2,30}$/.test(v.trim())) { _st.periode = v.trim(); d.daftarPeriode.unshift(_st.periode); d.periode = _st.periode; d.pengurus = []; d.kegiatan = []; gambarIsi(); }
+        if (v && /^\S.{2,30}$/.test(v.trim())) { _st.periode = v.trim(); d.daftarPeriode.unshift(_st.periode); d.periode = _st.periode; d.pengurus = []; d.kegiatan = []; d.dokumentasi = []; gambarIsi(); }
       };
       function gambarIsi() {
         var isi = document.getElementById('os-isi');
-        if (aktif === 'kalender') kalender(isi, d, ulang); else pengurus(isi, d, ulang);
+        if (aktif === 'kalender') kalender(isi, d, ulang);
+        else if (aktif === 'proker') OsisProker.proker(isi, d, ulang);   // v1.26.0
+        else if (aktif === 'dokumentasi') OsisProker.dokumentasi(isi, d, ulang);
+        else pengurus(isi, d, ulang);
         var sel = document.getElementById('os-periode');
         if (sel && sel.value !== d.periode) sel.innerHTML = d.daftarPeriode.map(function (pp) { return '<option' + (pp === d.periode ? ' selected' : '') + '>' + esc(pp) + '</option>'; }).join('');
       }
