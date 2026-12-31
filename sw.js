@@ -1,5 +1,5 @@
 // Naikkan versi ini SETIAP kali file frontend diubah agar HP pengguna mengambil versi baru
-const CACHE_NAME = 'sim-sirfal-shell-v1.26.0';
+const CACHE_NAME = 'sim-sirfal-shell-v1.27.0';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const SHELL_ASSETS = [
   './js/app.js',
   './js/views/public.js',
   './js/views/pengumuman.js',
+  './js/views/dasborsuper.js',
   './js/views/dashboard.js',
   './js/views/master.js',
   './js/views/kartu.js',

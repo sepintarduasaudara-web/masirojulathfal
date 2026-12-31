@@ -90,7 +90,7 @@
     });
     // bagian 5 disisipkan sebelum bagian 6 (akhir)
     var idxAkhir = p.skema.map(function (b) { return b.id; }).indexOf('akhir');
-    bagianHtml.splice(idxAkhir, 0, perkembanganHtml(p, hak.editBagian.indexOf('perkembangan') > -1));
+    bagianHtml.splice(idxAkhir, 0, hak.isiSendiri ? isiSiswaHtml(p) : perkembanganHtml(p, hak.editBagian.indexOf('perkembangan') > -1));
 
     body.innerHTML =
       '<div class="flex flex-col gap-4">' +
@@ -136,7 +136,10 @@
     body.querySelectorAll('[data-simpan]').forEach(function (btn) {
       btn.onclick = function () {
         var id = btn.getAttribute('data-simpan'), data = {};
-        if (id === 'nilai') {
+        if (id === 'lima') {
+          data = ambilIsianSiswa(body);
+          if (!data) { UI.toast('Belum ada isian yang diubah.', 'warning'); return; }
+        } else if (id === 'nilai') {
           data = ambilNilaiForm(body);
         } else if (id === 'perkembangan') {
           data.perkembangan = {};
@@ -162,6 +165,7 @@
         if (pe) pe.placeholder = v === '' ? 'pred' : predikat(v);
       });
     });
+    pasangIsianSiswa(body);
     var tpl = document.getElementById('bi-tpl-siswa'); if (tpl) tpl.onclick = function () { templateSiswa(p); };
     var imp = document.getElementById('bi-imp-siswa');
     if (imp) imp.onchange = async function () {
@@ -212,6 +216,8 @@
     var buka = _st.buka.perkembangan;
     var IN = 'w-full rounded-lg border-slate-300 dark:bg-dark-surface-2 text-xs px-1.5 py-1 text-center';
     var ro = boleh ? '' : ' disabled';
+    var tanda = (p.data || {}).olehSiswa || {}, jmlSiswa = Object.keys(tanda).length;   // v1.27.0: isian dari siswa ditandai
+    var dariSiswa = function (k) { return tanda[k] ? ' bi-siswa" title="Diisi siswa' : ''; }, bintang = function (k) { return tanda[k] ? ' <span class="text-sky-700 dark:text-sky-300 font-semibold">(diisi siswa)</span>' : ''; };
     var kelLalu = '';
     var baris = per.mapel.map(function (m) {
       var h = '';
@@ -219,7 +225,7 @@
       return h + '<tr class="border-t border-slate-100 dark:border-white/5"><td class="px-2 py-1.5 text-xs font-semibold min-w-[150px]">' + esc(m.nama) + '</td><td class="px-1 text-center text-xs text-slate-500">' + esc(m.kkm || '-') + '</td>' +
         sem.map(function (k) {
           var n = m.nilai[k];
-          if (boleh) return '<td class="px-0.5 py-1"><input data-nv="' + esc(m.MapelID) + '.' + k + '" value="' + (n ? n.akhir : '') + '" inputmode="decimal" maxlength="6" placeholder="–" class="' + IN + ' min-w-[46px]' + (n && m.kkm && n.akhir < m.kkm ? ' text-danger font-bold' : '') + '"></td>' +
+          if (boleh) return '<td class="px-0.5 py-1"><input data-nv="' + esc(m.MapelID) + '.' + k + '" value="' + (n ? n.akhir : '') + '" inputmode="decimal" maxlength="6" placeholder="–" class="' + IN + ' min-w-[46px]' + (n && m.kkm && n.akhir < m.kkm ? ' text-danger font-bold' : '') + dariSiswa('n|' + m.MapelID + '|' + k) + '"></td>' +
             '<td class="px-0.5 py-1"><input data-np="' + esc(m.MapelID) + '.' + k + '" value="' + esc(n ? n.manual || '' : '') + '" maxlength="2" placeholder="' + esc(n ? predikat(n.akhir) : 'pred') + '" class="' + IN + ' min-w-[36px] uppercase text-slate-500"></td>';
           return '<td class="px-2 text-center font-mono text-xs ' + (n && m.kkm && n.akhir < m.kkm ? 'text-danger font-bold' : '') + '">' + (n ? (Math.round(n.akhir * 10) / 10) + (n.predikat ? ' <span class="text-[10px] text-slate-400">' + esc(n.predikat) + '</span>' : '') : '<span class="text-slate-300">–</span>') + '</td>';
         }).join('') + '</tr>';
@@ -231,37 +237,120 @@
     var sel = function (x, k) {
       var man = x.absenManual ? x.absenManual[k] : '', oto = x.absenOtomatis ? x.absenOtomatis[k] : '';
       if (!boleh) return '<td class="text-center ' + (k === 'alfa' && Number(x.absen[k]) ? 'text-danger font-bold' : '') + '">' + (x.absen[k] === '' ? '<span class="text-slate-300">–</span>' : x.absen[k]) + '</td>';
-      return '<td class="px-1 py-1"><input data-st="' + x.ke + '.' + k + '" value="' + esc(man) + '" inputmode="numeric" maxlength="3" placeholder="' + (oto === '' || oto === undefined ? '–' : oto) + '" title="' + (oto === '' || oto === undefined ? 'Belum ada presensi' : 'Kosongkan untuk memakai hitungan presensi: ' + oto) + '" class="' + IN + ' min-w-[52px]"></td>';
+      return '<td class="px-1 py-1"><input data-st="' + x.ke + '.' + k + '" value="' + esc(man) + '" inputmode="numeric" maxlength="3" placeholder="' + (oto === '' || oto === undefined ? '–' : oto) + '" title="' + (oto === '' || oto === undefined ? 'Belum ada presensi' : 'Kosongkan untuk memakai hitungan presensi: ' + oto) + '" class="' + IN + ' min-w-[52px]' + (tanda['s|' + x.ke + '|' + k] ? ' bi-siswa' : '') + '"></td>';
     };
     var tabelSem = '<div class="overflow-x-auto"><table class="w-full text-xs min-w-[760px]"><thead class="text-slate-500"><tr><th class="text-left px-2 py-2">Semester</th><th class="text-left px-2">Tahun pelajaran</th><th class="px-2">Sakit</th><th class="px-2">Izin</th><th class="px-2">Alpa</th><th class="px-2">Poin pelanggaran</th><th class="text-left px-2">Ekstrakurikuler</th></tr></thead><tbody>' +
       per.semester.map(function (x) {
         return '<tr class="border-t border-slate-100 dark:border-white/5"><td class="px-2 py-1.5 font-semibold whitespace-nowrap">' + esc(x.label) + '</td>' +
-          '<td class="px-1 py-1">' + (boleh ? '<input data-st="' + x.ke + '.tahun" value="' + esc(x.tahun) + '" maxlength="40" placeholder="' + esc(x.tahunOtomatis || 'mis. 2026/2027 Ganjil') + '" class="w-full min-w-[140px] rounded-lg border-slate-300 dark:bg-dark-surface-2 text-xs px-2 py-1">' : esc(x.tahun || '-')) + '</td>' +
+          '<td class="px-1 py-1">' + (boleh ? '<input data-st="' + x.ke + '.tahun" value="' + esc(x.tahun) + '" maxlength="40" placeholder="' + esc(x.tahunOtomatis || 'mis. 2026/2027 Ganjil') + '" class="w-full min-w-[140px] rounded-lg border-slate-300 dark:bg-dark-surface-2 text-xs px-2 py-1' + dariSiswa('s|' + x.ke + '|tahun') + '">' : esc(x.tahun || '-')) + '</td>' +
           sel(x, 'sakit') + sel(x, 'izin') + sel(x, 'alfa') + '<td class="text-center">' + (x.poinPelanggaran === '' ? '–' : x.poinPelanggaran || 0) + '</td>' +
           '<td class="px-2 py-1.5">' + (x.ekskul.length ? x.ekskul.map(function (e) { return esc(e.nama) + (e.predikat ? ' <b>(' + esc(e.predikat) + ')</b>' : '') + (e.kehadiran !== '-' ? ' <span class="text-slate-400">hadir ' + esc(e.kehadiran) + '</span>' : ''); }).join('<br>') : '<span class="text-slate-400">-</span>') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     var catatan = per.semester.map(function (x) {
       return '<div class="rounded-2xl border border-slate-200 dark:border-white/10 p-3 flex flex-col gap-2"><p class="text-xs font-bold">' + esc(x.label) + ' <span class="font-normal text-slate-400">' + esc(x.tahun) + '</span></p>' +
-        '<label class="flex flex-col gap-1"><span class="' + LABEL + '">Sikap / perilaku</span><textarea rows="2" data-pk="' + x.ke + '.sikap" class="' + INPUT + '"' + ro + '>' + esc(x.sikap) + '</textarea></label>' +
-        '<label class="flex flex-col gap-1"><span class="' + LABEL + '">Prestasi</span><textarea rows="2" data-pk="' + x.ke + '.prestasi" class="' + INPUT + '"' + ro + '>' + esc(x.prestasi) + '</textarea></label>' +
-        '<label class="flex flex-col gap-1"><span class="' + LABEL + '">Catatan wali kelas</span><input data-pk="' + x.ke + '.catatan" value="' + esc(x.catatanWali) + '" class="' + INPUT + '"' + ro + '></label>' +
+        '<label class="flex flex-col gap-1"><span class="' + LABEL + '">Sikap / perilaku' + bintang('p|' + x.ke + '|sikap') + '</span><textarea rows="2" data-pk="' + x.ke + '.sikap" class="' + INPUT + '"' + ro + '>' + esc(x.sikap) + '</textarea></label>' +
+        '<label class="flex flex-col gap-1"><span class="' + LABEL + '">Prestasi' + bintang('p|' + x.ke + '|prestasi') + '</span><textarea rows="2" data-pk="' + x.ke + '.prestasi" class="' + INPUT + '"' + ro + '>' + esc(x.prestasi) + '</textarea></label>' +
+        '<label class="flex flex-col gap-1"><span class="' + LABEL + '">Catatan wali kelas' + bintang('p|' + x.ke + '|catatan') + '</span><input data-pk="' + x.ke + '.catatan" value="' + esc(x.catatanWali) + '" class="' + INPUT + '"' + ro + '></label>' +
         (x.ekskul.length ? '<div class="flex flex-wrap gap-2">' + x.ekskul.map(function (e) { return '<label class="flex items-center gap-1 text-xs">' + esc(e.nama) + ' <select data-pk="' + x.ke + '.ekskul" data-ek="' + esc(e.nama) + '" class="rounded-lg border-slate-300 dark:bg-dark-surface-2 text-xs py-1"' + ro + '><option value="">nilai</option>' + ['A', 'B', 'C', 'D'].map(function (v) { return '<option' + (v === e.predikat ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select></label>'; }).join('') + '</div>' : '') +
       '</div>';
     }).join('');
     var aksiNilai = boleh ? '<div class="flex flex-wrap gap-2"><button type="button" id="bi-tpl-siswa" class="btn-pill btn-outline text-xs"><span class="material-symbols-outlined text-base">download</span>Unduh Template Excel</button>' +
       '<label class="btn-pill btn-mint text-xs cursor-pointer"><span class="material-symbols-outlined text-base">upload_file</span>Impor dari Excel<input type="file" id="bi-imp-siswa" accept=".xlsx,.xls" class="hidden"></label></div>' : '';
     return '<section class="sirfal-card overflow-hidden" data-bag="perkembangan">' +
-      '<button type="button" data-toggle="perkembangan" class="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-light-surface-low/60 dark:hover:bg-white/5"><span class="font-title font-bold text-base text-slate-900 dark:text-white">5. Perkembangan Siswa & Rekap Nilai</span><span class="flex items-center gap-2"><span class="text-[11px] text-slate-500">nilai diisi manual Waka Kurikulum</span><span class="material-symbols-outlined text-slate-500">' + (buka ? 'expand_less' : 'expand_more') + '</span></span></button>' +
+      '<button type="button" data-toggle="perkembangan" class="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-light-surface-low/60 dark:hover:bg-white/5"><span class="font-title font-bold text-base text-slate-900 dark:text-white">5. Perkembangan Siswa & Rekap Nilai</span><span class="flex items-center gap-2">' + (jmlSiswa ? '<span class="text-[11px] font-semibold text-sky-700 dark:text-sky-300">' + jmlSiswa + ' isian dari siswa</span>' : '<span class="text-[11px] text-slate-500">diisi siswa atau Waka Kurikulum</span>') + '<span class="material-symbols-outlined text-slate-500">' + (buka ? 'expand_less' : 'expand_more') + '</span></span></button>' +
       '<div class="px-5 pb-5 flex flex-col gap-4 ' + (buka ? '' : 'hidden') + '" data-isi="perkembangan">' +
+        (boleh && jmlSiswa ? '<p class="text-xs rounded-2xl bg-info-bg text-info px-4 py-3">' + jmlSiswa + ' isian di bagian ini berasal dari siswa (kotak bergaris biru). Cocokkan dengan raport sebelum <b>Verifikasi & Kunci</b>. Isian yang Anda ubah tidak dapat diubah lagi oleh siswa.</p>' : '') +
         '<div><div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h4 class="font-semibold text-sm">Rekap Nilai Rapor Semester 1–6 (Nilai Akhir & Predikat)</h4>' + aksiNilai + '</div>' +
           (boleh ? '<p class="text-[11px] text-slate-500 mb-2">Isi nilai 0–100 per semester. Predikat boleh dikosongkan — otomatis A (≥90), B (≥80), C (≥70), D (&lt;70). Daftar mata pelajaran diambil dari submenu <b>Mata Pelajaran</b>.</p>' : '') +
           (per.mapel.length ? '<div class="overflow-x-auto"><table class="w-full text-xs ' + (boleh ? 'min-w-[980px]' : 'min-w-[720px]') + '"><thead class="text-slate-500"><tr><th class="text-left px-2 py-2">Mata pelajaran</th><th class="px-1">KKM</th>' + th + '</tr>' + th2 + '</thead><tbody>' + baris + '</tbody></table></div>' : '<p class="text-xs text-slate-500">Belum ada mata pelajaran. Tambahkan dulu di submenu Mata Pelajaran.</p>') + '</div>' +
         '<div><h4 class="font-semibold text-sm mb-2">Tahun Pelajaran, Ketidakhadiran, Pelanggaran & Ekstrakurikuler</h4>' + (boleh ? '<p class="text-[11px] text-slate-500 mb-2">Kolom sakit/izin/alpa yang dikosongkan memakai hitungan presensi (angka samar).</p>' : '') + tabelSem + '</div>' +
         (boleh ? '<div class="flex justify-end"><button type="button" data-simpan="nilai" class="btn-pill btn-primary text-sm"><span class="material-symbols-outlined text-base">save</span>Simpan Nilai & Data Semester</button></div>' : '') +
-        '<div><h4 class="font-semibold text-sm mb-2">Catatan Sikap, Prestasi & Nilai Ekstrakurikuler' + (boleh ? '' : ' <span class="text-[11px] font-normal text-slate-400">(diisi Waka Kurikulum)</span>') + '</h4><div class="grid grid-cols-1 lg:grid-cols-2 gap-3">' + catatan + '</div>' +
+        '<div><h4 class="font-semibold text-sm mb-2">Catatan Sikap, Prestasi & Nilai Ekstrakurikuler' + (boleh ? '' : ' <span class="text-[11px] font-normal text-slate-400">(diisi siswa atau Waka Kurikulum)</span>') + '</h4><div class="grid grid-cols-1 lg:grid-cols-2 gap-3">' + catatan + '</div>' +
           (boleh ? '<div class="flex justify-end mt-3"><button type="button" data-simpan="perkembangan" class="btn-pill btn-primary text-sm"><span class="material-symbols-outlined text-base">save</span>Simpan Catatan Perkembangan</button></div>' : '') + '</div>' +
       '</div>' +
     '</section>';
+  }
+
+  /* ==========================================================================
+   * v1.27.0 Bagian 5 diisi langsung oleh siswa: satu semester satu halaman (nyaman di HP).
+   * Isian Waka Kurikulum dan hitungan presensi tampil terkunci.
+   * ========================================================================== */
+  function isiSiswaHtml(p) {
+    var per = p.perkembangan || { semester: [], mapel: [] }, tanda = (p.data || {}).olehSiswa || {}, buka = _st.buka.perkembangan;
+    var isiNilai = function (ke) { return per.mapel.filter(function (m) { return m.nilai[ke]; }).length; };
+    var total = [1, 2, 3, 4, 5, 6].reduce(function (a, k) { return a + isiNilai(k); }, 0);
+    if (!_st.smt) { _st.smt = 1; for (var q = 1; q <= 6; q++) if (isiNilai(q) < per.mapel.length) { _st.smt = q; break; } }
+    var gembok = function (t, ket) { return '<span class="bi5-kunci" title="' + esc(ket) + '"><span class="material-symbols-outlined">lock</span>' + esc(t) + '</span>'; };
+    var WK = 'Sudah diisi Waka Kurikulum';
+    var panel = per.semester.map(function (x) {
+      var ke = x.ke, kel = '';
+      var milikWaka = function (k, v) { return v !== '' && v !== undefined && v !== null && !tanda[k]; };
+      var baris = per.mapel.map(function (m) {
+        var n = m.nilai[ke], k = 'n|' + m.MapelID + '|' + ke, h = '', kode = esc(m.MapelID) + '.' + ke, kunci = n && !tanda[k];
+        if (m.kelompok !== kel) { kel = m.kelompok; h = '<p class="bi5-kel">' + esc(kel) + '</p>'; }
+        return h + '<div class="bi5-mapel"><label' + (kunci ? '' : ' for="bi5-' + kode + '"') + '>' + esc(m.nama) + (m.kkm ? '<small>KKM ' + esc(m.kkm) + '</small>' : '') + '</label>' +
+          (kunci ? gembok(String(n.akhir).replace('.', ','), WK) + '<b>' + esc(n.predikat) + '</b>'
+            : '<input id="bi5-' + kode + '" data-5n="' + kode + '" value="' + (n ? String(n.akhir).replace('.', ',') : '') + '" inputmode="decimal" maxlength="6" placeholder="0–100"><b data-5p>' + (n ? esc(predikat(n.akhir)) : '–') + '</b>') + '</div>';
+      }).join('');
+      var kotak = function (l, isi) { return '<label class="flex flex-col gap-1"><span class="' + LABEL + '">' + l + '</span>' + isi + '</label>'; };
+      var tahunKunci = milikWaka('s|' + ke + '|tahun', ((p.data.semester || {})[ke] || {}).tahun);
+      var absen = ['sakit', 'izin', 'alfa'].map(function (k) {
+        var man = x.absenManual ? x.absenManual[k] : '', nm = { sakit: 'Sakit', izin: 'Izin', alfa: 'Alpa' }[k] + ' (hari)';
+        if (milikWaka('s|' + ke + '|' + k, man)) return kotak(nm, gembok(man, WK));
+        if (x.absenOtomatis) return kotak(nm, gembok(x.absen[k], 'Dihitung dari presensi madrasah'));
+        return kotak(nm, '<input data-5s="' + ke + '.' + k + '" value="' + esc(man) + '" inputmode="numeric" maxlength="3" placeholder="0" class="' + INPUT + '">');
+      }).join('');
+      var catat = [['sikap', 'Sikap / perilaku', x.sikap, 'Salin dari raport'], ['prestasi', 'Prestasi', x.prestasi, 'Contoh: Juara 2 lomba pidato tingkat kecamatan'], ['catatan', 'Catatan wali kelas', x.catatanWali, 'Salin dari raport']].map(function (c) {
+        return milikWaka('p|' + ke + '|' + c[0], c[2]) ? kotak(c[1], '<span class="bi5-kunci teks" title="' + WK + '"><span class="material-symbols-outlined">lock</span>' + esc(c[2]) + '</span>')
+          : kotak(c[1], '<textarea rows="2" maxlength="500" data-5k="' + ke + '.' + c[0] + '" placeholder="' + c[3] + '" class="' + INPUT + '">' + esc(c[2]) + '</textarea>');
+      }).join('');
+      var ekskul = x.ekskul.length ? '<div><p class="' + LABEL + ' mb-1">Nilai ekstrakurikuler</p><div class="flex flex-wrap gap-2">' + x.ekskul.map(function (e) {
+        return '<label class="flex items-center gap-2 text-sm">' + esc(e.nama) + ' ' + (milikWaka('e|' + ke + '|' + e.nama, e.predikat) ? gembok(e.predikat, WK) : '<select data-5e="' + ke + '" data-ek="' + esc(e.nama) + '" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option value="">Pilih</option>' + ['A', 'B', 'C', 'D'].map(function (v) { return '<option' + (v === e.predikat ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>') + '</label>';
+      }).join('') + '</div></div>' : '';
+      return '<div data-5panel="' + ke + '" class="flex flex-col gap-4' + (ke === _st.smt ? '' : ' hidden') + '">' +
+        '<div class="grid grid-cols-3 sm:grid-cols-6 gap-3"><div class="col-span-3">' + kotak('Tahun pelajaran', tahunKunci ? gembok(x.tahun, WK) : '<input data-5s="' + ke + '.tahun" value="' + esc(((p.data.semester || {})[ke] || {}).tahun || '') + '" maxlength="40" placeholder="' + esc(x.tahunOtomatis || 'Contoh: 2026/2027 Ganjil') + '" class="' + INPUT + '">') + '</div>' + absen + '</div>' +
+        '<div><h4 class="font-semibold text-sm">Nilai rapor semester ' + ke + '</h4><p class="text-xs text-slate-500 mb-2">Isi nilai akhir sesuai raport. Predikat muncul otomatis.</p>' + (per.mapel.length ? '<div class="bi5-daftar">' + baris + '</div>' : '<p class="text-sm text-slate-500">Daftar mata pelajaran belum tersedia. Hubungi Waka Kurikulum.</p>') + '</div>' +
+        '<div class="grid grid-cols-1 lg:grid-cols-3 gap-3">' + catat + '</div>' + ekskul + '</div>';
+    }).join('');
+    return '<section class="sirfal-card overflow-hidden" data-bag="perkembangan">' +
+      '<button type="button" data-toggle="perkembangan" class="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-light-surface-low/60 dark:hover:bg-white/5"><span class="font-title font-bold text-base text-slate-900 dark:text-white">5. Perkembangan Siswa & Rekap Nilai</span><span class="flex items-center gap-2"><span class="text-[11px] font-semibold ' + (total ? 'text-emerald-700' : 'text-amber-700') + '">' + (total ? total + ' nilai terisi' : 'belum diisi') + '</span><span class="material-symbols-outlined text-slate-500">' + (buka ? 'expand_less' : 'expand_more') + '</span></span></button>' +
+      '<div class="px-5 pb-5 flex flex-col gap-4 ' + (buka ? '' : 'hidden') + '" data-isi="perkembangan">' +
+        '<p class="text-sm text-slate-600 dark:text-slate-300">Pilih semester, lalu salin nilai dari raport. Semester yang belum dijalani dikosongkan saja. Isian bergembok sudah diisi madrasah.</p>' +
+        '<div class="bi5-tab" role="group" aria-label="Pilih semester">' + per.semester.map(function (x) { return '<button type="button" data-5tab="' + x.ke + '" aria-pressed="' + (x.ke === _st.smt) + '">Semester ' + x.ke + '<small>' + isiNilai(x.ke) + '/' + per.mapel.length + ' nilai</small></button>'; }).join('') + '</div>' +
+        panel + '<div class="flex justify-end"><button type="button" data-simpan="lima" class="btn-pill btn-primary text-sm"><span class="material-symbols-outlined text-base">save</span>Simpan Perkembangan & Nilai</button></div>' +
+      '</div></section>';
+  }
+  function pasangIsianSiswa(body) {
+    var tab = body.querySelectorAll('[data-5tab]'); if (!tab.length) return;
+    tab.forEach(function (b) {
+      b.onclick = function () {
+        _st.smt = Number(b.getAttribute('data-5tab'));
+        tab.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+        body.querySelectorAll('[data-5panel]').forEach(function (x) { x.classList.toggle('hidden', Number(x.getAttribute('data-5panel')) !== _st.smt); });
+      };
+    });
+    body.querySelectorAll('[data-5n],[data-5s],[data-5k],[data-5e]').forEach(function (el) {
+      el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', function () {
+        el.setAttribute('data-ubah', '1');
+        if (!el.hasAttribute('data-5n')) return;
+        var v = angka(el.value), salah = v !== '' && !(Number(v) >= 0 && Number(v) <= 100);
+        el.classList.toggle('salah', salah); el.parentNode.querySelector('[data-5p]').textContent = v === '' ? '–' : salah ? '!' : predikat(v);
+      });
+    });
+  }
+  /** Hanya isian yang diubah yang dikirim */
+  function ambilIsianSiswa(body) {
+    var o = { nilai: {}, semester: {}, perkembangan: {} }, n = 0;
+    body.querySelectorAll('[data-ubah]').forEach(function (el) {
+      var k = el.getAttribute('data-5n') || el.getAttribute('data-5s') || el.getAttribute('data-5k') || el.getAttribute('data-5e'), i = k.lastIndexOf('.'), a = k.slice(0, i), b = k.slice(i + 1); n++;
+      if (el.hasAttribute('data-5n')) { o.nilai[a] = o.nilai[a] || {}; o.nilai[a][b] = { n: angka(el.value), p: '' }; }
+      else if (el.hasAttribute('data-5s')) { o.semester[a] = o.semester[a] || {}; o.semester[a][b] = el.value.trim(); }
+      else if (el.hasAttribute('data-5k')) { o.perkembangan[a] = o.perkembangan[a] || {}; o.perkembangan[a][b] = el.value; }
+      else { o.perkembangan[k] = o.perkembangan[k] || {}; (o.perkembangan[k].ekskul = o.perkembangan[k].ekskul || {})[el.getAttribute('data-ek')] = el.value; }
+    });
+    if (!n) return null;
+    Object.keys(o).forEach(function (k) { if (!Object.keys(o[k]).length) delete o[k]; });
+    return o;
   }
 
   /** Kumpulkan isian grid nilai & semester dari form */
