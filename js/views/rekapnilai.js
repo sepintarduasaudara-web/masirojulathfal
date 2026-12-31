@@ -1,5 +1,5 @@
 /**
- * rekapnilai.js — v1.23.0 Rekapitulasi Nilai
+ * rekapnilai.js — v1.24.0 Rekapitulasi Nilai
  * Dasbor nilai dari Kuis, Tugas, CBT, dan Nilai Raport. Hanya menampilkan, tidak mengubah nilai.
  * Guru: kelas & mapel yang diajar. Pimpinan & Waka Kurikulum: semua. Siswa/Ortu: nilai sendiri.
  */
@@ -10,7 +10,7 @@
   var PENDEK = { a: 'Akhir', h: 'Harian', u: 'UTS', s: 'UAS', k: 'Kuis', t: 'Tugas', c: 'CBT' }, NAMA = {}; SUMBER.forEach(function (x) { NAMA[x[0]] = x[1]; });
   var KOLOM = ['k', 't', 'c', 'h', 'u', 's', 'a'];
   var SELECT = 'rounded-xl border-slate-300 dark:border-white/10 dark:bg-dark-surface-2 text-sm font-normal w-full';
-  var _st = { kelas: '', mapel: '', sumber: '', urut: 'nama', cari: '', batas: 50 };
+  var _st = { ta: '', kelas: '', mapel: '', sumber: '', urut: 'nama', cari: '', batas: 50 };
   var ik = function (n, c) { return '<span class="material-symbols-outlined ' + (c || 'text-base') + '">' + n + '</span>'; };
   var fmt = function (n) { return n === null || n === undefined || n === '' ? '–' : String(Math.round(n * 10) / 10).replace('.', ','); };
   var rata = function (a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; };
@@ -40,11 +40,13 @@
   async function render(body) {
     var luar = Auth.hasRole(['SISWA', 'ORTU']) && !Auth.hasRole(['SUPERADMIN', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU']);
     body.innerHTML = '<div class="sirfal-card p-6 text-sm text-slate-500">Memuat rekapitulasi nilai...</div>';
-    var tanda = body.firstChild, r = await API.call(luar ? 'rekap.siswa' : 'rekap.nilai', {});
+    var tanda = body.firstChild, r = await API.call(luar ? 'rekap.siswa' : 'rekap.nilai', { tahunAkademikId: _st.ta });
     if (!body.contains(tanda)) return;
     if (!r || !r.success) { gagal(body, r); return; }
     if (luar) dasborSiswa(body, r.data); else dasborGuru(body, r.data);
   }
+
+  function pilihSemester(d) { return (d.semester || []).length > 1 ? '<label class="text-xs font-semibold flex flex-col gap-1 text-slate-600 dark:text-slate-300">Semester<select id="rk-sem" class="' + SELECT + '">' + d.semester.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === d.ta ? ' selected' : '') + '>' + esc(x.nama + (x.aktif ? ' (aktif)' : '')) + '</option>'; }).join('') + '</select></label>' : ''; }
 
   /* ==================== GURU & PIMPINAN ==================== */
   function dasborGuru(body, d) {
@@ -56,8 +58,9 @@
     var opsi = function (l, v, semua) { return '<option value="">' + semua + '</option>' + l.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === v ? ' selected' : '') + '>' + esc(x.nama) + '</option>'; }).join(''); };
     var lbl = 'text-xs font-semibold flex flex-col gap-1 text-slate-600 dark:text-slate-300';
     body.innerHTML = '<div class="flex flex-col gap-5"><section class="sirfal-card p-5 flex flex-col gap-4"><div class="flex flex-wrap items-start justify-between gap-3"><div><h2 class="font-title font-bold text-lg">Rekapitulasi Nilai</h2><p class="text-xs text-slate-500 dark:text-slate-400">' + esc((d.semua ? 'Semua kelas dan mata pelajaran' : 'Kelas dan mata pelajaran yang Anda ajar, serta kelas perwalian') + (d.periode ? ' • ' + d.periode : '')) + '</p></div><div class="flex flex-wrap gap-2"><button type="button" id="rk-xlsx" class="btn-pill btn-mint text-xs">' + ik('table_view') + 'Excel</button><button type="button" id="rk-pdf" class="btn-pill btn-outline text-xs">' + ik('picture_as_pdf') + 'PDF</button></div></div>' +
-      '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><label class="' + lbl + '">Mata Pelajaran<select id="rk-mapel" class="' + SELECT + '">' + opsi(d.mapel, _st.mapel, 'Semua mata pelajaran') + '</select></label><label class="' + lbl + '">Kelas<select id="rk-kelas" class="' + SELECT + '">' + opsi(d.kelas, _st.kelas, 'Semua kelas') + '</select></label><label class="' + lbl + '">Sumber Nilai<select id="rk-sumber" class="' + SELECT + '">' + SUMBER.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === _st.sumber ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label></div><p id="rk-ket" class="text-xs text-slate-500 dark:text-slate-400"></p></section><div id="rk-isi" class="flex flex-col gap-5"></div></div>';
+      '<div class="grid grid-cols-1 sm:grid-cols-2 ' + ((d.semester || []).length > 1 ? 'lg:grid-cols-4' : 'lg:grid-cols-3') + ' gap-3">' + pilihSemester(d) + '<label class="' + lbl + '">Mata Pelajaran<select id="rk-mapel" class="' + SELECT + '">' + opsi(d.mapel, _st.mapel, 'Semua mata pelajaran') + '</select></label><label class="' + lbl + '">Kelas<select id="rk-kelas" class="' + SELECT + '">' + opsi(d.kelas, _st.kelas, 'Semua kelas') + '</select></label><label class="' + lbl + '">Sumber Nilai<select id="rk-sumber" class="' + SELECT + '">' + SUMBER.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === _st.sumber ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label></div><p id="rk-ket" class="text-xs text-slate-500 dark:text-slate-400"></p></section><div id="rk-isi" class="flex flex-col gap-5"></div></div>';
     var isi = document.getElementById('rk-isi'), $ = function (i) { return document.getElementById(i); };
+    if ($('rk-sem')) $('rk-sem').onchange = function () { _st.ta = this.value; _st.sumber = ''; render(body); };
     if (!d.kelas.length) { isi.innerHTML = '<section class="sirfal-card p-5">' + kosong('Belum ada kelas untuk akun ini. Kelas muncul dari Jadwal Pelajaran, wali kelas, atau nilai yang pernah Anda isi.') + '</section>'; }
     function hitung() {
       var S = _st.sumber, o = { S: S };
@@ -100,13 +103,13 @@
         var komp = KOLOM.filter(function (k) { return sah(b.komp[k]); }).map(function (k) { return PENDEK[k] + ' ' + fmt(b.komp[k]); }).join(' • ');
         return '<button type="button" data-rs="' + esc(b.s.id) + '" class="w-full text-left grid grid-cols-[1.75rem_1fr_3.25rem] sm:grid-cols-[2rem_minmax(0,1.1fr)_minmax(0,1fr)_3.5rem] items-center gap-x-3 gap-y-1.5 py-3 border-t border-slate-200 dark:border-white/10 hover:bg-light-surface-low dark:hover:bg-white/5"><span class="text-xs text-slate-500 tabular-nums text-right">' + (i + 1) + '</span><span class="min-w-0"><b class="block text-sm text-slate-900 dark:text-white break-words">' + esc(b.s.nama) + '</b><span class="block text-xs text-slate-500 dark:text-slate-400">' + esc(b.kelas + (komp ? ' • ' + komp : ' • belum ada nilai')) + '</span>' + (b.kurang ? '<span class="block text-xs font-semibold text-amber-700 dark:text-amber-300">' + (mp ? 'di bawah KKM' : b.kurang + ' mapel di bawah KKM') + '</span>' : '') + '</span><span class="col-start-2 col-span-2 row-start-2 sm:col-start-auto sm:col-span-1 sm:row-start-auto">' + batang(b.n, mp ? mp.kkm : 0) + '</span><b class="row-start-1 col-start-3 sm:col-start-4 text-right tabular-nums text-base text-slate-900 dark:text-white">' + fmt(b.n) + '</b></button>';
       }).join('') + (l.length > _st.batas ? '<div class="pt-3 text-center"><button type="button" id="rk-lagi" class="btn-pill btn-outline text-xs">Tampilkan semua (' + l.length + ' siswa)</button></div>' : '') : kosong('Tidak ada siswa yang cocok.');
-      el.querySelectorAll('[data-rs]').forEach(function (b) { b.onclick = function () { UI.withBusy(b, async function () { var r = await API.call('rekap.siswa', { SiswaID: b.getAttribute('data-rs') }); if (!r || !r.success) { UI.toast((r && r.message) || 'Rincian gagal dimuat.', 'error'); return; } UI.openModal(r.data.siswa.nama, '<div id="rk-rinci"></div>'); rincian(document.getElementById('rk-rinci'), r.data, _st.mapel); }); }; });
+      el.querySelectorAll('[data-rs]').forEach(function (b) { b.onclick = function () { UI.withBusy(b, async function () { var r = await API.call('rekap.siswa', { SiswaID: b.getAttribute('data-rs'), tahunAkademikId: d.ta }); if (!r || !r.success) { UI.toast((r && r.message) || 'Rincian gagal dimuat.', 'error'); return; } UI.openModal(r.data.siswa.nama, '<div id="rk-rinci"></div>'); rincian(document.getElementById('rk-rinci'), r.data, _st.mapel); }); }; });
       var lagi = $('rk-lagi'); if (lagi) lagi.onclick = function () { _st.batas = 9999; daftar(o, mp); };
     }
     [['rk-mapel', 'mapel'], ['rk-kelas', 'kelas'], ['rk-sumber', 'sumber']].forEach(function (x) { $(x[0]).onchange = function () { _st[x[1]] = this.value; _st.batas = 50; gambar(); }; });
     function ekspor() {
       var o = hitung(), mp = cari(d.mapel, _st.mapel), kl = cari(d.kelas, _st.kelas), ket = [mp ? mp.nama : 'semua mata pelajaran', kl ? 'Kelas ' + kl.nama : 'semua kelas'];
-      return { rows: urutkan(o.baris).map(function (b, i) { var r = { no: i + 1, nis: b.s.nis, nama: b.s.nama, kelas: b.kelas, pred: sah(b.komp.a) ? pred(b.komp.a) : '' }; KOLOM.forEach(function (k) { r[k] = sah(b.komp[k]) ? Math.round(b.komp[k] * 10) / 10 : ''; }); return r; }), ket: ket, file: 'rekapitulasi-nilai-' + ket.join('-').toLowerCase().replace(/[^a-z0-9]+/g, '-') };
+      return { rows: urutkan(o.baris).map(function (b, i) { var r = { no: i + 1, nis: b.s.nis, nama: b.s.nama, kelas: b.kelas, pred: sah(b.komp.a) ? pred(b.komp.a) : '' }; KOLOM.forEach(function (k) { r[k] = sah(b.komp[k]) ? Math.round(b.komp[k] * 10) / 10 : ''; }); return r; }), ket: ket, file: 'rekapitulasi-nilai-' + ket.concat(d.periode || []).join('-').toLowerCase().replace(/[^a-z0-9]+/g, '-') };
     }
     var KOL = [{ key: 'no', label: 'No', w: 10, align: 'center' }, { key: 'nis', label: 'NIS', w: 26 }, { key: 'nama', label: 'Nama Siswa' }, { key: 'kelas', label: 'Kelas', w: 20 }].concat(KOLOM.map(function (k) { return { key: k, label: PENDEK[k], w: 18, align: 'center' }; }), [{ key: 'pred', label: 'Predikat', w: 18, align: 'center' }]);
     $('rk-xlsx').onclick = function () { UI.withBusy(this, async function () { var e = ekspor(); await Exporter.exportExcel(e.file, 'Rekap Nilai', e.rows, KOL); }); };
@@ -120,8 +123,9 @@
   /* ==================== SISWA & ORTU ==================== */
   function dasborSiswa(body, d) {
     if (!d.terhubung) { body.innerHTML = '<div class="sirfal-card p-6">' + kosong('Akun ini belum terhubung ke data siswa. Hubungi operator madrasah.') + '</div>'; return; }
-    body.innerHTML = '<div class="flex flex-col gap-5"><section class="sirfal-card p-5 flex flex-wrap items-end justify-between gap-3"><div class="min-w-0"><h2 class="font-title font-bold text-lg">Rekapitulasi Nilai</h2><p class="text-sm font-semibold break-words">' + esc(d.siswa.nama) + '</p><p class="text-xs text-slate-500 dark:text-slate-400">' + esc([d.siswa.kelas ? 'Kelas ' + d.siswa.kelas : '', d.periode].filter(Boolean).join(' • ')) + '</p></div>' + (d.anak.length > 1 ? '<label class="text-xs font-semibold flex flex-col gap-1">Pilih anak<select id="rk-anak" class="' + SELECT + '">' + d.anak.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === d.siswa.id ? ' selected' : '') + '>' + esc(a.nama) + '</option>'; }).join('') + '</select></label>' : '') + '</section><div id="rk-rinci"></div></div>';
-    var a = document.getElementById('rk-anak'); if (a) a.onchange = async function () { var r = await API.call('rekap.siswa', { SiswaID: a.value }); if (r && r.success && body.contains(a)) dasborSiswa(body, r.data); else UI.toast((r && r.message) || 'Gagal memuat.', 'error'); };
+    body.innerHTML = '<div class="flex flex-col gap-5"><section class="sirfal-card p-5 flex flex-wrap items-end justify-between gap-3"><div class="min-w-0"><h2 class="font-title font-bold text-lg">Rekapitulasi Nilai</h2><p class="text-sm font-semibold break-words">' + esc(d.siswa.nama) + '</p><p class="text-xs text-slate-500 dark:text-slate-400">' + esc([d.siswa.kelas ? 'Kelas ' + d.siswa.kelas : '', d.periode].filter(Boolean).join(' • ')) + '</p></div>' + '<div class="flex flex-wrap gap-3">' + pilihSemester(d) + (d.anak.length > 1 ? '<label class="text-xs font-semibold flex flex-col gap-1">Pilih anak<select id="rk-anak" class="' + SELECT + '">' + d.anak.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === d.siswa.id ? ' selected' : '') + '>' + esc(a.nama) + '</option>'; }).join('') + '</select></label>' : '') + '</div></section><div id="rk-rinci"></div></div>';
+    var sm = document.getElementById('rk-sem'); if (sm) sm.onchange = async function () { var r = await API.call('rekap.siswa', { SiswaID: d.siswa.id, tahunAkademikId: sm.value }); if (r && r.success && body.contains(sm)) { _st.ta = sm.value; dasborSiswa(body, r.data); } else UI.toast((r && r.message) || 'Gagal memuat.', 'error'); };
+    var a = document.getElementById('rk-anak'); if (a) a.onchange = async function () { var r = await API.call('rekap.siswa', { SiswaID: a.value, tahunAkademikId: d.ta }); if (r && r.success && body.contains(a)) dasborSiswa(body, r.data); else UI.toast((r && r.message) || 'Gagal memuat.', 'error'); };
     rincian(document.getElementById('rk-rinci'), d, '', true);
   }
   /** Rincian satu siswa (dasbor siswa/ortu, dan jendela rincian di dasbor guru) */

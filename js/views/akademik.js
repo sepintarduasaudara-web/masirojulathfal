@@ -523,7 +523,15 @@
     f.onsubmit = function (ev) { ev.preventDefault(); UI.withBusy(f.querySelector('[type=submit]'), async function () { var o = {}; Array.prototype.forEach.call(f.elements, function (x) { if (x.name) o[x.name] = x.value; }); var r = await API.call('raport.setelanSave', o); UI.toast(r.message, r.success ? 'success' : 'error'); if (r.success) renderNilai(body); }); };
   }
 
+  /* v1.24.0 — nilai per semester */
+  var _semNilai = '';
+  function daftarSemester() {
+    return ((App.bootData || {}).tahunAkademik || []).map(function (t) { return { id: t.TahunAkademikID, tahun: String(t.NamaTahun || ''), sem: t.Semester || '', nama: [t.NamaTahun, t.Semester].filter(Boolean).join(' '), aktif: t.Aktif === 'Ya', selesai: String(t.TanggalSelesai || '').slice(0, 10) }; })
+      .sort(function (a, b) { return a.tahun !== b.tahun ? (a.tahun < b.tahun ? 1 : -1) : (b.sem === 'Genap' ? 1 : 0) - (a.sem === 'Genap' ? 1 : 0); });
+  }
+  function semesterPilih() { var l = daftarSemester(); return l.filter(function (x) { return x.id === _semNilai; })[0] || l.filter(function (x) { return x.aktif; })[0] || { id: '', nama: '', aktif: true, selesai: '' }; }
   async function modalCetakRaport(rows) {
+    var semR = semesterPilih();
     if (!rows.length) { UI.toast('Belum ada nilai untuk dicetak.', 'warning'); return; }
     var sr = await setelanRaport(); if (!sr) return; sr = sr.setelan;
     var boot = App.bootData || {}, sisMap = {}, kelasNama = {};
@@ -545,13 +553,13 @@
     };
     document.getElementById('rp-xlsx').onclick = function () {
       var list = ambil();
-      Exporter.exportExcel('nilai-raport', 'Nilai', list.map(function (r) { var s = sisMap[r.SiswaID] || {}; return Object.assign({ NIS: s.NIS || '', Kelas: kelasAda[r.KelasID || s.KelasID || ''] || s.NamaKelas || '' }, r); }),
+      Exporter.exportExcel('nilai-raport' + (semR.nama ? '-' + semR.nama.toLowerCase().replace(/[^a-z0-9]+/g, '-') : ''), 'Nilai', list.map(function (r) { var s = sisMap[r.SiswaID] || {}; return Object.assign({ NIS: s.NIS || '', Kelas: kelasAda[r.KelasID || s.KelasID || ''] || s.NamaKelas || '' }, r); }),
         [{ key: 'NIS', label: 'NIS' }, { key: 'NamaSiswa', label: 'Nama Siswa' }, { key: 'Kelas', label: 'Kelas' }, { key: 'NamaMapel', label: 'Mata Pelajaran' }, { key: 'NilaiTugas', label: 'Harian' }, { key: 'NilaiUTS', label: 'UTS' }, { key: 'NilaiUAS', label: 'UAS' }, { key: 'NilaiAkhir', label: 'Nilai Akhir' }, { key: 'Predikat', label: 'Predikat' }, { key: 'Catatan', label: 'Catatan' }]);
     };
     document.getElementById('rp-cetak').onclick = function () {
       var jenis = (document.querySelector('input[name="rp-jenis"]:checked') || {}).value, tgl = document.getElementById('rp-tgl').value, list = ambil();
       UI.withBusy(this, async function () {
-        var kop = await Exporter.ambilKop(), doc = null;
+        var kop = await Exporter.ambilKop(), doc = null; if (semR.tahun) kop = Object.assign({}, kop, { tahunAjaran: semR.tahun + (semR.sem ? ' — Semester ' + semR.sem : '') });
         var perKelas = {}; list.forEach(function (r) { var k = r.KelasID || (sisMap[r.SiswaID] || {}).KelasID || ''; (perKelas[k] = perKelas[k] || []).push(r); });
         var ttdKelas = function (k) { var w = (kop.wali || {})[k] || {}; return Object.assign({ tanggal: tgl, kiri: { atas: 'Mengetahui,', jabatan: 'Kepala Madrasah' }, kanan: { jabatan: 'Wali Kelas', nama: w.nama, nip: w.nip } }, sr.kota ? { tempat: sr.kota } : {}); };
         var angka = function (v) { var n = Number(v); return v === '' || v === null || v === undefined || isNaN(n) ? '' : String(Math.round(n * 100) / 100); };
@@ -586,7 +594,10 @@
   }
 
   function renderNilai(body) {
-    var canEdit = Auth.hasRole(['SUPERADMIN', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU']), bolehAtur = Auth.hasRole(['SUPERADMIN', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM']);
+    var semua = daftarSemester(), sem = semesterPilih(), bolehAtur = Auth.hasRole(['SUPERADMIN', 'KEPALA_MADRASAH', 'WAKA_KURIKULUM']);
+    var canEdit = Auth.hasRole(sem.aktif ? ['SUPERADMIN', 'WAKA_KURIKULUM', 'WALI_KELAS', 'GURU'] : ['SUPERADMIN', 'WAKA_KURIKULUM']);
+    var hariIni = (function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })(new Date());
+    var lewat = canEdit && sem.aktif && /^\d{4}-\d{2}-\d{2}$/.test(sem.selesai) && sem.selesai < hariIni;
     body.innerHTML =
       '<div class="sirfal-card p-5 flex flex-col gap-4">' +
         '<div class="flex flex-wrap items-center justify-between gap-3">' +
@@ -597,6 +608,8 @@
             '<button type="button" id="btn-raport-pdf" class="btn-pill btn-primary text-xs"><span class="material-symbols-outlined text-base">picture_as_pdf</span><span>Cetak E-Raport PDF</span></button>' +
           '</div>' +
         '</div>' +
+        (semua.length ? '<div class="flex flex-wrap items-center gap-3"><label class="text-xs font-semibold flex items-center gap-2">Semester<select id="nilai-sem" class="rounded-xl border-slate-300 dark:border-white/10 dark:bg-dark-surface-2 text-sm font-normal">' + semua.map(function (x) { return '<option value="' + UI.esc(x.id) + '"' + (x.id === sem.id ? ' selected' : '') + '>' + UI.esc(x.nama + (x.aktif ? ' (aktif)' : '')) + '</option>'; }).join('') + '</select></label>' + (sem.aktif ? '' : '<span class="text-xs text-slate-500">Arsip nilai semester lama.' + (canEdit ? '' : ' Hanya bisa dilihat dan dicetak.') + '</span>') + '</div>' : '') +
+        (lewat ? '<div id="nilai-lewat" class="rounded-2xl bg-danger-bg text-danger p-3 text-sm">Semester <b>' + UI.esc(sem.nama) + '</b> menurut data sudah selesai pada ' + UI.esc(Exporter.tglPanjangId(sem.selesai)) + '. Nilai yang diisi sekarang masih masuk ke semester ini. Untuk mulai semester berikutnya, Superadmin perlu <b>menambah</b> Tahun Akademik baru di Master Data, lalu mengaktifkannya.</div>' : '') +
         '<div id="nilai-lms"></div><div id="nilai-tbl">Memuat...</div>' +
       '</div>';
 
@@ -613,13 +626,15 @@
     ];
 
     function loadN() {
-      API.swr('nilai.list', {}, function (rows) {
+      API.swr('nilai.list', { tahunAkademikId: sem.id }, function (rows) {
+        if (semesterPilih().id !== sem.id) return;
         currentRows = rows || [];
         var el = document.getElementById('nilai-tbl');
-        if (el) el.innerHTML = UI.responsiveTable(currentRows, cols);
+        if (el) el.innerHTML = currentRows.length || semua.length < 2 ? UI.responsiveTable(currentRows, cols) : '<p class="text-sm text-slate-500 py-8 text-center">Belum ada nilai untuk semester ' + UI.esc(sem.nama) + '. Nilai semester lain bisa dibuka lewat pilihan Semester.</p>';
       });
     }
     loadN();
+    var selSem = document.getElementById('nilai-sem'); if (selSem) selSem.onchange = function () { _semNilai = selSem.value; renderNilai(body); };
 
     document.getElementById('btn-raport-pdf').onclick = function () { UI.withBusy(this, function () { return modalCetakRaport(currentRows); }); };
     var aturBtn = document.getElementById('btn-raport-atur'); if (aturBtn) aturBtn.onclick = function () { UI.withBusy(aturBtn, function () { return pengaturanRaport(body); }); };
@@ -631,12 +646,12 @@
     if (lmsBtn) {
       var bukaLms = function (g) { UI.closeModal(); Object.assign(_inNilai, { kelas: g.KelasID, mapel: g.MapelID, jenis: 'NilaiTugas' }); inputNilaiKelas(body, currentRows); };
       lmsBtn.onclick = function () { UI.withBusy(lmsBtn, async function () {
-        var r = await API.call('nilai.harianLms', {}); if (!r || !r.success) { UI.toast(/tidak dikenal/i.test((r && r.message) || '') ? 'Fitur ini belum aktif di server. Pastikan Apps Script sudah versi 1.23.0.' : (r && r.message) || 'Gagal memuat.', 'error'); return; }
+        var r = await API.call('nilai.harianLms', { tahunAkademikId: sem.id }); if (!r || !r.success) { UI.toast(/tidak dikenal/i.test((r && r.message) || '') ? 'Fitur ini belum aktif di server. Pastikan Apps Script sudah versi 1.23.0.' : (r && r.message) || 'Gagal memuat.', 'error'); return; }
         var gr = r.data.grup;
         UI.openModal('Nilai Harian dari Kuis & Tugas', '<div class="flex flex-col gap-2 text-sm">' + (gr.length ? '<p class="text-slate-600 dark:text-slate-300">Pilih kelas dan mata pelajaran. Rata-rata kuis dan tugas mengisi Nilai Harian yang masih kosong, lalu Anda periksa dan simpan.</p>' + gr.map(function (g, i) { return '<button type="button" data-gl="' + i + '" class="w-full text-left flex items-center gap-3 py-3 border-t border-slate-200 dark:border-white/10"><span class="flex-1 min-w-0"><b class="block">' + UI.esc(g.kelas + ' • ' + g.mapel) + '</b><span class="text-xs text-slate-500">' + UI.esc(g.siswa + ' siswa punya nilai' + (g.kosong ? ' • ' + g.kosong + ' belum masuk Nilai Harian' : '') + (g.beda ? ' • ' + g.beda + ' berbeda dari Nilai Harian' : '') + (!g.kosong && !g.beda ? ' • sudah masuk semua' : '')) + '</span></span><span class="material-symbols-outlined text-slate-400">chevron_right</span></button>'; }).join('') : '<p class="text-slate-500">Belum ada kuis atau tugas yang bernilai di kelas dan mata pelajaran Anda.</p>') + '</div>');
         document.querySelectorAll('[data-gl]').forEach(function (b) { b.onclick = function () { bukaLms(gr[Number(b.getAttribute('data-gl'))]); }; });
       }); };
-      API.call('nilai.harianLms', {}).then(function (r) {
+      API.call('nilai.harianLms', { tahunAkademikId: sem.id }).then(function (r) {
         var el = document.getElementById('nilai-lms'); if (!el || !r || !r.success || !el.isConnected) return;
         var n = r.data.grup.reduce(function (a, g) { return a + g.kosong; }, 0); if (!n) return;
         el.innerHTML = '<div class="rounded-2xl bg-mint-surface text-on-mint-surface p-3 text-sm flex flex-wrap items-center justify-between gap-2"><span><b>' + n + ' rata-rata Kuis & Tugas</b> belum masuk ke Nilai Harian.</span><button type="button" class="btn-pill btn-primary text-xs">Periksa</button></div>';
@@ -654,13 +669,13 @@
   try { Object.assign(_inNilai, JSON.parse(localStorage.getItem('sirfal_input_nilai') || '{}')); } catch (e) {}
 
   function inputNilaiKelas(body, semuaNilai) {
-    var st = _inNilai;
+    var st = _inNilai, sem = semesterPilih();
     var boot = App.bootData || {};
     body.innerHTML =
       '<div class="sirfal-card p-5 flex flex-col gap-4">' +
         '<div class="flex flex-wrap items-center justify-between gap-3">' +
           '<div class="flex items-center gap-3"><button type="button" id="in-kembali" aria-label="Kembali" class="w-10 h-10 rounded-full bg-light-surface-low dark:bg-dark-surface-2 flex items-center justify-center"><span class="material-symbols-outlined">arrow_back</span></button>' +
-          '<div><h2 class="font-title font-bold text-lg">Input Nilai per Kelas</h2><p class="text-xs text-slate-500">Pilih kelas, mapel & jenis nilai, isi kolom Nilai, lalu Simpan. Tekan Enter untuk pindah ke siswa berikutnya.</p></div></div>' +
+          '<div><h2 class="font-title font-bold text-lg">Input Nilai per Kelas' + (sem.nama ? ' <span id="in-sem" class="inline-block align-middle text-xs font-semibold px-2.5 py-1 rounded-full ' + (sem.aktif ? 'bg-mint-surface text-on-mint-surface' : 'bg-danger-bg text-danger') + '">Semester ' + UI.esc(sem.nama) + (sem.aktif ? '' : ' (arsip)') + '</span>' : '') + '</h2><p class="text-xs text-slate-500">Pilih kelas, mapel & jenis nilai, isi kolom Nilai, lalu Simpan. Tekan Enter untuk pindah ke siswa berikutnya.</p></div></div>' +
         '</div>' +
         '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' +
           '<label class="text-xs font-semibold flex flex-col gap-1">Kelas<select id="in-kelas" class="rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm"><option value="">Memuat…</option></select></label>' +
@@ -704,7 +719,7 @@
       var ini = ++permintaan, info = document.getElementById('in-lms-info'); lms = null; otomatis = {};
       info.style.display = 'none'; document.querySelectorAll('.in-lms').forEach(function (x) { x.style.display = 'none'; });
       if (st.jenis !== 'NilaiTugas' || !st.kelas || !st.mapel) return;
-      var r = await API.call('nilai.harianLms', { KelasID: st.kelas, MapelID: st.mapel }); if (ini !== permintaan || !info.isConnected || !r || !r.success || !r.data.items.length) return;
+      var r = await API.call('nilai.harianLms', { KelasID: st.kelas, MapelID: st.mapel, tahunAkademikId: sem.id }); if (ini !== permintaan || !info.isConnected || !r || !r.success || !r.data.items.length) return;
       lms = r.data; var diisi = 0;
       siswaKelas.forEach(function (s2) { var sid = s2.SiswaID, o = lms.nilai[sid], l = nilaiLama(sid); if (o && !lms.kunci[sid] && ubah[sid] === undefined && (l === '' || Number(l) === 0) && o.r !== 0) { ubah[sid] = otomatis[sid] = String(o.r); diisi++; } });
       var nk = lms.items.filter(function (x) { return x.j === 'k'; }).length, nt = lms.items.length - nk;
@@ -812,20 +827,20 @@
       var m = (boot.mapel || []).filter(function (x) { return x.MapelID === st.mapel; })[0] || {};
       var items = ids.filter(function (sid) { return ubah[sid] !== ''; }).map(function (sid) {
         var s2 = siswaKelas.filter(function (x) { return x.SiswaID === sid; })[0] || {}, lama = lamaPer[sid] || {};
-        var it = { SiswaID: sid, NamaSiswa: s2.NamaLengkap, KelasID: s2.KelasID, MapelID: st.mapel, NamaMapel: m.NamaMapel || lama.NamaMapel || '',
-          NilaiTugas: lama.NilaiTugas || 0, NilaiUTS: lama.NilaiUTS || 0, NilaiUAS: lama.NilaiUAS || 0, Catatan: lama.Catatan || '' };
-        if (lama.NilaiID) { it.NilaiID = lama.NilaiID; if (lama.TahunAkademikID) it.TahunAkademikID = lama.TahunAkademikID; if (lama.StatusRapor) it.StatusRapor = lama.StatusRapor; }
+        // Hanya kolom yang diisi yang dikirim; server memasangkannya ke baris semester ini
+        var it = { SiswaID: sid, NamaSiswa: s2.NamaLengkap, KelasID: s2.KelasID, MapelID: st.mapel, NamaMapel: m.NamaMapel || lama.NamaMapel || '', Kolom: st.jenis };
+        if (lama.NilaiID) it.NilaiID = lama.NilaiID;
         it[st.jenis] = Number(ubah[sid]);
         return it;
       });
       if (!items.length) { UI.toast('Nilai yang dikosongkan tidak disimpan. Isi angka 0–100.', 'info'); return; }
       var tombol = this;
       UI.withBusy(tombol, async function () {
-        var res = await API.call('nilai.saveBatch', { items: items });
+        var res = await API.call('nilai.saveBatch', { items: items, tahunAkademikId: sem.id });
         UI.toast(res.message, res.success ? 'success' : 'error');
         if (!res.success) return;
         ubah = {};
-        var r2 = await API.call('nilai.list', {});
+        var r2 = await API.call('nilai.list', { tahunAkademikId: sem.id });
         if (r2.success) semuaNilai = r2.data || [];
         gambar();
       });
