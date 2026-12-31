@@ -453,3 +453,70 @@ html, body {
   .adm-dua { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); }
   #adm-desain { position: sticky; top: 92px; max-height: calc(100dvh - 108px); overflow-y: auto; padding: 4px 8px 8px; }
 }
+
+/* ==========================================================================
+ * MENU APLIKASI v1.25.0 — sidebar, laci menu ponsel, dan navigasi bawah
+ * (hanya tampilan; susunan menu & hak akses tetap diatur di js/auth.js)
+ * ========================================================================== */
+.nv-panel {
+  --nv-teks: #D9EBDF; --nv-redup: #9CC3AB; --nv-aksen: #F5C518;
+  color: var(--nv-teks);
+  background: radial-gradient(24rem 16rem at 100% 0%, rgba(34, 150, 84, .38), transparent 70%), linear-gradient(180deg, #11492A 0%, #0C3820 55%, #092C19 100%);
+}
+.dark .nv-panel { background: radial-gradient(24rem 16rem at 100% 0%, rgba(34, 150, 84, .2), transparent 70%), linear-gradient(180deg, #0F2A1B 0%, #0A1D13 100%); }
+.nv-kepala { display: flex; align-items: center; gap: .75rem; padding: 1.1rem 1.1rem 1rem; border-bottom: 1px solid rgba(255, 255, 255, .1); }
+.nv-logo { width: 44px; height: 44px; border-radius: 13px; background: #fff; display: grid; place-items: center; flex: none; box-shadow: 0 4px 14px rgba(0, 0, 0, .22); }
+.nv-logo img { width: 38px; height: 38px; object-fit: contain; }
+.nv-nama { font-weight: 800; font-size: 1.02rem; line-height: 1.2; color: #fff; letter-spacing: .01em; }
+.nv-sub { font-size: .7rem; color: var(--nv-redup); }
+.nv-peran { padding: .8rem 1.1rem .8rem; border-bottom: 1px solid rgba(255, 255, 255, .1); }
+.nv-peran label { display: block; font-size: .68rem; font-weight: 600; color: var(--nv-redup); margin-bottom: .3rem; }
+.nv-peran select { width: 100%; min-height: 40px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .2); background-color: rgba(255, 255, 255, .1); color: #fff; font-size: .78rem; font-weight: 600; }
+.nv-peran option { color: #0F172A; background: #fff; }
+.nv-gulir { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .8rem .8rem 1rem; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .25) transparent; }
+.nv-bagian { font-size: .68rem; font-weight: 700; color: var(--nv-redup); padding: .95rem .6rem .35rem; }
+.nv-item {
+  position: relative; display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 46px; padding: .35rem .6rem;
+  border-radius: 14px; text-align: left; font-size: .855rem; font-weight: 600; line-height: 1.25; color: var(--nv-teks); transition: background-color .16s, color .16s;
+}
+.nv-item + .nv-item, .nv-grup + .nv-item, .nv-item + .nv-grup, .nv-grup + .nv-grup { margin-top: 2px; }
+.nv-item:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.nv-ikon { width: 34px; height: 34px; border-radius: 11px; flex: none; display: grid; place-items: center; background: rgba(255, 255, 255, .09); color: #CFE8D8; transition: background-color .16s, color .16s; }
+.nv-ikon .material-symbols-outlined { font-size: 20px; }
+.nv-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.nv-panah { flex: none; font-size: 20px !important; color: var(--nv-redup); transition: transform .2s; }
+.nv-item[aria-expanded="true"] .nv-panah { transform: rotate(180deg); }
+.nv-item.nv-aktif { background: #fff; color: #0F3D22; box-shadow: 0 6px 18px rgba(0, 0, 0, .2); }
+.nv-item.nv-aktif .nv-ikon { background: #14532D; color: #fff; }
+.nv-item.nv-induk { color: #fff; }
+.nv-item.nv-induk .nv-ikon { background: var(--nv-aksen); color: #14351F; }
+.nv-anak { margin: 3px 0 6px 26px; padding-left: 13px; border-left: 1.5px solid rgba(255, 255, 255, .16); flex-direction: column; gap: 1px; }
+.nv-anak a { position: relative; display: flex; align-items: center; gap: .6rem; min-height: 40px; padding: .3rem .7rem; border-radius: 11px; font-size: .79rem; font-weight: 500; line-height: 1.25; color: var(--nv-teks); transition: background-color .16s, color .16s; }
+.nv-anak a:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.nv-anak .material-symbols-outlined { font-size: 18px; flex: none; color: var(--nv-redup); }
+.nv-anak a.nv-aktif { background: #fff; color: #0F3D22; font-weight: 700; }
+.nv-anak a.nv-aktif .material-symbols-outlined { color: #14532D; }
+.nv-anak a.nv-aktif::before { content: ''; position: absolute; left: -14.5px; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--nv-aksen); }
+.nv-anak.nv-buka { animation: nvBuka .2s ease-out; }
+@keyframes nvBuka { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+.nv-kaki { padding: .8rem 1.1rem 1rem; border-top: 1px solid rgba(255, 255, 255, .1); display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.nv-status { display: flex; align-items: center; gap: .55rem; min-width: 0; font-size: .7rem; color: var(--nv-redup); line-height: 1.35; }
+.nv-status b { display: block; color: #fff; font-size: .76rem; }
+.nv-status i { width: 9px; height: 9px; border-radius: 50%; background: #4ADE80; box-shadow: 0 0 0 4px rgba(74, 222, 128, .2); flex: none; margin: 0 3px; }
+.nv-keluar { display: inline-flex; align-items: center; gap: .35rem; min-height: 40px; padding: 0 .85rem; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .22); color: #fff; font-size: .76rem; font-weight: 600; flex: none; transition: background-color .16s; }
+.nv-keluar:hover { background: rgba(255, 255, 255, .12); }
+.nv-panel a:focus-visible, .nv-panel button:focus-visible, .nv-panel select:focus-visible { outline: 2px solid var(--nv-aksen); outline-offset: 2px; }
+
+/* Laci menu di ponsel */
+.nv-tirai { position: fixed; inset: 0; z-index: 50; background: rgba(8, 20, 13, .6); animation: nvPudar .18s ease-out; }
+.nv-laci { position: absolute; inset: 0 auto 0 0; width: min(330px, 88vw); display: flex; flex-direction: column; box-shadow: 0 0 40px rgba(0, 0, 0, .35); animation: nvGeser .22s ease-out; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.nv-tutup { margin-left: auto; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: #fff; flex: none; }
+.nv-tutup:hover { background: rgba(255, 255, 255, .12); }
+@keyframes nvPudar { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nvGeser { from { transform: translateX(-24px); opacity: .4; } to { transform: none; opacity: 1; } }
+
+/* Navigasi bawah: penanda menu aktif */
+.mob-nav-link .material-symbols-outlined { padding: 2px 16px; border-radius: 999px; transition: background-color .16s; }
+.mob-nav-link[aria-current="page"] .material-symbols-outlined { background: #DCFCE7; }
+.dark .mob-nav-link[aria-current="page"] .material-symbols-outlined { background: rgba(38, 179, 91, .22); }
+@media (prefers-reduced-motion: reduce) { .nv-panel *, .nv-tirai, .nv-laci { animation: none !important; transition: none !important; } }

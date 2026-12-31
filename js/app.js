@@ -248,36 +248,34 @@
     return { route: 'landing', param: '' };
   }
 
+  /* v1.25.0 tampilan menu: label bagian hanya pemisah visual, susunan menu tetap dari js/auth.js */
+  var BAGIAN_MENU = { akademik: 'Akademik & Kesiswaan', ekskul: 'Akademik & Kesiswaan', presensi_guru: 'Akademik & Kesiswaan', ppdb: 'Akademik & Kesiswaan', kesiswaan: 'Akademik & Kesiswaan', bukuinduk: 'Akademik & Kesiswaan', osis: 'Akademik & Kesiswaan',
+    administrasi: 'Administrasi & Penilaian', ujian_adm: 'Administrasi & Penilaian', tpg: 'Administrasi & Penilaian', penilaian: 'Administrasi & Penilaian', keuangan: 'Keuangan & Informasi', informasi: 'Keuangan & Informasi', profil: 'Pengaturan', sistem: 'Pengaturan' };
+  var _navGrup = '';
   function renderSidebarTreeHtml(tree, activeGroup, activeSub) {
+    var bagian = '', baru = _navGrup !== activeGroup;
+    _navGrup = activeGroup;
+    var ikon = function (n) { return '<span class="nv-ikon"><span class="material-symbols-outlined" aria-hidden="true">' + n + '</span></span>'; };
     return tree.map(function (g) {
+      var b = BAGIAN_MENU[g.id] || bagian, judul = b !== bagian ? '<p class="nv-bagian">' + esc(b) + '</p>' : '';
+      bagian = b;
       // Menu utama tanpa submenu (Dashboard, Ekstrakurikuler, Presensi Guru & Staf, PPDB)
       if (g.single && g.submenus.length === 1) {
         var isSingleActive = activeGroup === g.id;
-        return '<a href="#app/' + g.id + '" class="flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm font-semibold transition-colors min-h-[44px] ' +
-          (isSingleActive ? 'bg-light-primary text-white shadow-sm' : 'text-slate-700 dark:text-slate-200 hover:bg-light-surface-low dark:hover:bg-dark-surface-2') + '">' +
-          '<span class="material-symbols-outlined text-lg">' + g.icon + '</span><span>' + esc(g.id === 'dashboard' ? 'Dashboard' : g.label) + '</span></a>';
+        return judul + '<a href="#app/' + g.id + '" class="nv-item' + (isSingleActive ? ' nv-aktif" aria-current="page' : '') + '">' + ikon(g.icon) + '<span class="nv-label">' + esc(g.id === 'dashboard' ? 'Dashboard' : g.label) + '</span></a>';
       }
-
       var isGroupActive = activeGroup === g.id;
       var isOpen = isGroupActive || _expandedGroup === g.id;
       var firstSub = g.submenus[0] ? g.submenus[0].id : '';
-
-      return '<div class="flex flex-col">' +
-        '<button type="button" data-toggle-grp="' + g.id + '" data-first-sub="' + firstSub + '" class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-full text-sm font-semibold transition-colors min-h-[44px] w-full text-left ' +
-          (isGroupActive ? 'bg-mint-surface text-on-mint-surface dark:bg-emerald-950 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-200 hover:bg-light-surface-low dark:hover:bg-dark-surface-2') + '">' +
-          '<span class="flex items-center gap-3 min-w-0"><span class="material-symbols-outlined text-lg shrink-0">' + g.icon + '</span><span class="truncate">' + esc(g.label) + '</span></span>' +
-          '<span class="material-symbols-outlined text-base transition-transform ' + (isOpen ? 'rotate-180' : '') + '">expand_more</span>' +
-        '</button>' +
-        '<div data-sublist="' + g.id + '" class="' + (isOpen ? 'flex' : 'hidden') + ' flex-col gap-0.5 pl-4 mt-1 ml-4 border-l-2 border-slate-200/80 dark:border-white/10">' +
+      return judul + '<div class="nv-grup">' +
+        '<button type="button" data-toggle-grp="' + g.id + '" data-first-sub="' + firstSub + '" aria-expanded="' + isOpen + '" class="nv-item' + (isGroupActive ? ' nv-induk' : '') + '">' +
+          ikon(g.icon) + '<span class="nv-label">' + esc(g.label) + '</span><span class="material-symbols-outlined nv-panah" aria-hidden="true">expand_more</span></button>' +
+        '<div data-sublist="' + g.id + '" class="nv-anak ' + (isOpen ? 'flex' : 'hidden') + (baru ? ' nv-buka' : '') + '">' +
           g.submenus.map(function (sub) {
             var isSubAct = isGroupActive && (activeSub === sub.id || (!activeSub && sub.id === firstSub));
-            return '<a href="#app/' + g.id + '/' + sub.id + '" class="flex items-center gap-2.5 px-3 py-2 rounded-full text-xs font-semibold min-h-[38px] transition-colors ' +
-              (isSubAct ? 'bg-light-primary text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-light-surface-low dark:hover:bg-dark-surface-2') + '">' +
-              '<span class="material-symbols-outlined text-base shrink-0">' + sub.icon + '</span><span class="truncate">' + esc(sub.label) + '</span>' +
-            '</a>';
+            return '<a href="#app/' + g.id + '/' + sub.id + '"' + (isSubAct ? ' class="nv-aktif" aria-current="page"' : '') + '><span class="material-symbols-outlined" aria-hidden="true">' + sub.icon + '</span><span class="nv-label">' + esc(sub.label) + '</span></a>';
           }).join('') +
-        '</div>' +
-      '</div>';
+        '</div></div>';
     }).join('');
   }
 
@@ -310,31 +308,12 @@
       root.innerHTML =
         '<div class="min-h-dvh flex flex-col md:flex-row">' +
           /* Desktop Persistent Sidebar dengan Submenu di Bawah Setiap Menu Induk */
-          '<aside class="hidden md:flex w-72 shrink-0 bg-white dark:bg-dark-surface border-r border-slate-200/70 dark:border-white/10 flex-col justify-between p-4 sticky top-0 h-screen overflow-y-auto">' +
-            '<div class="flex flex-col gap-4">' +
-              '<a href="#landing" class="flex items-center gap-3 px-2 pt-1">' +
-                '<div class="w-11 h-11 rounded-xl bg-white flex items-center justify-center shadow-sm border border-slate-200/70 overflow-hidden"><img src="img/logo.png" alt="Logo MAS Sirojul Athfal" class="w-10 h-10 object-contain"></div>' +
-                '<div><p class="font-title font-bold text-base leading-tight">SIM-SIRFAL</p><p class="text-[11px] text-slate-500">MAS Sirojul Athfal</p></div>' +
-              '</a>' +
-
-              (canSwitchRole ?
-                '<div class="p-3 rounded-2xl bg-light-surface-low dark:bg-dark-surface-2 border border-slate-200/60 dark:border-white/10">' +
-                  '<label for="desk-role-switch" class="text-[11px] font-semibold text-slate-500 block mb-1">Masuk Sebagai (Akun / Jabatan)</label>' +
-                  '<select id="desk-role-switch" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface text-xs font-semibold py-1.5">' +
-                    opsiPeran() +
-                  '</select>' +
-                '</div>' : '') +
-
-              '<nav id="desk-sidebar-nav" aria-label="Menu utama aplikasi" class="flex flex-col gap-1"></nav>' +
-            '</div>' +
-
-            '<div class="flex flex-col gap-2 pt-4 mt-4 border-t border-slate-200/70 dark:border-white/10">' +
-              '<div class="p-3 rounded-2xl bg-mint-surface text-on-mint-surface dark:bg-emerald-950 dark:text-emerald-300 flex items-center gap-2.5 text-xs">' +
-                '<span class="material-symbols-outlined text-lg">cloud_done</span>' +
-                '<div><p class="font-bold">' + (API.isDemoMode() ? 'Mode Pratinjau' : 'MAS Sirojul Athfal') + '</p><p class="opacity-80">Tersambung ke server</p></div>' +
-              '</div>' +
-              '<button type="button" id="btn-logout-desk" class="btn-pill btn-outline text-xs w-full justify-start"><span class="material-symbols-outlined text-base">logout</span><span>Keluar</span></button>' +
-            '</div>' +
+          '<aside class="nv-panel hidden md:flex w-72 shrink-0 flex-col sticky top-0 h-screen">' +
+            '<a href="#landing" class="nv-kepala"><span class="nv-logo"><img src="img/logo.png" alt="Logo MAS Sirojul Athfal"></span><span><span class="nv-nama block font-title">SIM-SIRFAL</span><span class="nv-sub block">MAS Sirojul Athfal</span></span></a>' +
+            (canSwitchRole ? '<div class="nv-peran"><label for="desk-role-switch">Masuk Sebagai (Akun / Jabatan)</label><select id="desk-role-switch">' + opsiPeran() + '</select></div>' : '') +
+            '<nav id="desk-sidebar-nav" aria-label="Menu utama aplikasi" class="nv-gulir"></nav>' +
+            '<div class="nv-kaki"><div class="nv-status"><i></i><span class="min-w-0"><b class="truncate">' + (API.isDemoMode() ? 'Mode Pratinjau' : 'MAS Sirojul Athfal') + '</b>Tersambung ke server</span></div>' +
+              '<button type="button" id="btn-logout-desk" class="nv-keluar"><span class="material-symbols-outlined text-base">logout</span><span>Keluar</span></button></div>' +
           '</aside>' +
 
           /* Main Workspace */
@@ -394,16 +373,18 @@
 
       var openMobileDrawer = function () {
         var cur = parseHash();
-        openModal('Menu Navigasi SIM-SIRFAL',
-          '<div class="flex flex-col gap-3">' +
-            '<div class="flex flex-col gap-1.5">' + renderSidebarTreeHtml(tree, cur.group || groupId, cur.sub || subId) + '</div>' +
-            (canSwitchRole ?
-              '<div class="pt-3 border-t border-slate-200 dark:border-white/10"><label class="text-xs font-semibold block mb-1">Masuk Sebagai (Akun / Jabatan)</label><select id="mob-role-sw" class="w-full rounded-xl border-slate-300 dark:bg-dark-surface-2 text-sm">' +
-                opsiPeran() +
-              '</select></div>' : '') +
-            '<button type="button" onclick="Auth.logout();UI.closeModal();document.getElementById(\'app\').removeAttribute(\'data-role\');App.navigate(\'landing\')" class="btn-pill bg-danger-bg text-danger text-sm mt-1">Keluar dari Akun</button>' +
-          '</div>'
-        );
+        var akar = document.getElementById('modal-root');
+        if (!akar) return;
+        akar.innerHTML = '<div id="nv-tirai" class="nv-tirai no-print"><div role="dialog" aria-modal="true" aria-label="Menu Navigasi SIM-SIRFAL" class="nv-panel nv-laci">' +
+          '<div class="nv-kepala"><span class="nv-logo"><img src="img/logo.png" alt=""></span><span class="min-w-0"><span class="nv-nama block font-title truncate">' + esc(user.nama || 'SIM-SIRFAL') + '</span><span class="nv-sub block">' + esc(user.roleNama || user.role) + '</span></span>' +
+            '<button type="button" onclick="UI.closeModal()" aria-label="Tutup menu" class="nv-tutup"><span class="material-symbols-outlined">close</span></button></div>' +
+          (canSwitchRole ? '<div class="nv-peran"><label for="mob-role-sw">Masuk Sebagai (Akun / Jabatan)</label><select id="mob-role-sw">' + opsiPeran() + '</select></div>' : '') +
+          '<nav aria-label="Menu utama aplikasi" class="nv-gulir">' + renderSidebarTreeHtml(tree, cur.group || groupId, cur.sub || subId) + '</nav>' +
+          '<div class="nv-kaki"><div class="nv-status"><i></i><span><b>MAS Sirojul Athfal</b>Tersambung ke server</span></div>' +
+            '<button type="button" onclick="Auth.logout();UI.closeModal();document.getElementById(\'app\').removeAttribute(\'data-role\');App.navigate(\'landing\')" class="nv-keluar"><span class="material-symbols-outlined text-base">logout</span><span>Keluar</span></button></div>' +
+        '</div></div>';
+        document.getElementById('nv-tirai').addEventListener('click', function (e) { if (e.target.id === 'nv-tirai') closeModal(); });
+        var aktifM = akar.querySelector('[aria-current="page"]'); if (aktifM) aktifM.scrollIntoView({ block: 'center' });
         bindDrawerEvents();
         var mSel = document.getElementById('mob-role-sw');
         if (mSel) {
@@ -424,7 +405,7 @@
           btn.onclick = function () {
             var gid = btn.getAttribute('data-toggle-grp');
             var subList = rootM.querySelector('[data-sublist="' + gid + '"]');
-            if (subList) subList.classList.toggle('hidden');
+            if (subList) { subList.classList.add('nv-buka'); btn.setAttribute('aria-expanded', String(!subList.classList.toggle('hidden'))); subList.classList.toggle('flex', !subList.classList.contains('hidden')); }
           };
         });
         rootM.querySelectorAll('a[href^="#app/"]').forEach(function (a) {
@@ -439,7 +420,12 @@
     // Update pohon menu sidebar desktop + highlight submenu aktif
     var navEl = document.getElementById('desk-sidebar-nav');
     if (navEl) {
+      var gulir = navEl.scrollTop, pertama = !navEl.firstChild;
       navEl.innerHTML = renderSidebarTreeHtml(tree, groupId, subId);
+      navEl.scrollTop = gulir;
+      // Menu aktif selalu terlihat tanpa menggeser halaman
+      var aktifNav = navEl.querySelector('.nv-anak [aria-current="page"]') || navEl.querySelector('[aria-current="page"]');
+      if (aktifNav) { var ka = aktifNav.getBoundingClientRect(), kn = navEl.getBoundingClientRect(); if (ka.bottom > kn.bottom - 8 || ka.top < kn.top + 8) navEl.scrollTop += ka.top - kn.top - (pertama ? kn.height / 2 : kn.height / 3); }
       navEl.querySelectorAll('[data-toggle-grp]').forEach(function (btn) {
         btn.onclick = function () {
           var gid = btn.getAttribute('data-toggle-grp');
@@ -452,6 +438,7 @@
 
     document.querySelectorAll('.mob-nav-link').forEach(function (a) {
       var active = a.getAttribute('data-mnav') === groupId;
+      if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
       a.className = 'mob-nav-link flex flex-col items-center justify-center py-1.5 text-[11px] font-semibold min-h-[48px] ' +
         (active ? 'text-light-primary dark:text-dark-primary' : 'text-slate-500 dark:text-slate-400');
     });
@@ -592,7 +579,7 @@
     if (global.requestIdleCallback) requestIdleCallback(jalan, { timeout: 3000 }); else setTimeout(jalan, 300);
   }
   /* ---------- v1.13.1 Pengaman tampilan: tidak pernah blank ---------- */
-  var VERSI_TAMPILAN = '1.24.0';
+  var VERSI_TAMPILAN = '1.25.0';
   function tampilGagal(main, pesan, saran, groupId, subId) {
     if (!main) return;
     main.innerHTML = '<div class="max-w-xl mx-auto my-10 sirfal-card p-6 flex flex-col gap-4 view-enter" data-galat-muat role="alert">' +

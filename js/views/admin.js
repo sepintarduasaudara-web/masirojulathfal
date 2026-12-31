@@ -807,6 +807,31 @@
       '<span class="font-title font-bold text-2xl text-slate-900 dark:text-white">' + nilai + '</span>' + (ekstra || '') +
       '<span class="text-[11px] text-slate-500">' + ket + '</span></div>';
   }
+  /* v1.25.0 Kapasitas Supabase: terpakai sekarang & perkiraan 1, 3, 5 tahun lagi */
+  function kartuKapasitas(d) {
+    if (d.ukuranDb === null || d.ukuranDb === undefined) return '';
+    var k = d.kapasitas || { lajuHari: 0, hari: 0, sumber: '' }, batas = d.kuotaMb * 1048576, persen = d.ukuranDb / batas * 100, laju = Number(k.lajuHari) || 0;
+    var id = function (n, x) { return n.toLocaleString('id-ID', { maximumFractionDigits: x === undefined ? 1 : x }); };
+    var tahun = laju > 0 ? Math.max(0, batas - d.ukuranDb) / laju / 365 : null, pesan, warna = '';
+    if (d.ukuranDb >= batas) { pesan = 'Kapasitas sudah penuh. Bersihkan data lama atau naikkan paket Supabase.'; warna = 'text-danger'; }
+    else if (tahun === null) pesan = k.sumber === 'catatan' ? 'Ukuran database tidak bertambah dalam ' + k.hari + ' hari terakhir.' : 'Perkiraan muncul setelah ukuran database tercatat beberapa hari.';
+    else if (tahun > 20) pesan = 'Dengan kecepatan sekarang, cukup untuk lebih dari 20 tahun.';
+    else if (tahun >= 1) pesan = 'Dengan kecepatan sekarang, cukup untuk sekitar ' + id(tahun, tahun < 5 ? 1 : 0) + ' tahun.';
+    else { pesan = 'Dengan kecepatan sekarang, penuh dalam sekitar ' + Math.max(1, Math.round(tahun * 12)) + ' bulan.'; warna = 'text-danger'; }
+    var baris = [['Sekarang', d.ukuranDb]].concat(laju > 0 ? [1, 3, 5].map(function (t) { return [t + ' tahun lagi', d.ukuranDb + laju * 365 * t]; }) : []);
+    return '<section id="sa-kapasitas" class="rounded-2xl border border-slate-200 dark:border-white/10 p-4 sm:p-5 mt-4 flex flex-col gap-3">' +
+      '<div><h4 class="font-title font-bold text-base">Kapasitas Supabase</h4><p class="text-xs text-slate-500 dark:text-slate-400">Isi database dibanding batas paket gratis, ' + d.kuotaMb + ' MB.</p></div>' +
+      '<p><span class="font-title font-bold text-2xl text-slate-900 dark:text-white tabular-nums">' + fmtByte(d.ukuranDb) + '</span> <span class="text-sm text-slate-500 dark:text-slate-400">terpakai, ' + id(persen) + '% dari ' + d.kuotaMb + ' MB</span></p>' +
+      '<p class="font-semibold text-sm ' + (warna || 'text-slate-800 dark:text-slate-100') + '">' + pesan + '</p>' +
+      '<div class="flex flex-col gap-3">' + baris.map(function (b) {
+        var p = b[1] / batas * 100, lewat = p >= 100;
+        return '<div><div class="flex items-baseline justify-between gap-3 text-sm"><span class="text-slate-700 dark:text-slate-200">' + b[0] + '</span><span class="font-semibold tabular-nums ' + (lewat ? 'text-danger' : 'text-slate-900 dark:text-white') + '">' + (lewat ? 'melewati batas • ' : '') + fmtByte(Math.round(b[1])) + '</span></div>' +
+          '<div class="relative h-4 mt-1 pr-0.5"><div class="absolute inset-y-0.5 left-0 rounded-r-md ' + (lewat ? 'bg-red-600' : p >= 75 ? 'bg-amber-500' : HIJAU_BG) + '" style="width:' + Math.min(100, Math.max(0.6, p)).toFixed(1) + '%"></div><div class="absolute inset-y-0 right-0 border-r-2 border-dashed border-slate-500 dark:border-slate-300"></div></div></div>';
+      }).join('') + '</div>' +
+      '<p class="text-[11px] text-slate-500 dark:text-slate-400">Garis putus-putus adalah batas ' + d.kuotaMb + ' MB. ' + (laju > 0 ? (k.sumber === 'catatan'
+        ? 'Perkiraan dari rata-rata ' + fmtByte(Math.round(laju)) + ' per hari selama ' + k.hari + ' hari terakhir.' + (k.hari < 30 ? ' Datanya masih sedikit, jadi bisa berubah banyak.' : '')
+        : 'Perkiraan awal dari isi tabel selama ' + k.hari + ' hari (' + fmtByte(Math.round(laju)) + ' per hari), termasuk data yang diimpor sekaligus di awal. Akan lebih tepat setelah ukuran tercatat beberapa hari.') : '') + '</p></section>';
+  }
   function renderAnalitikSupabase(el, force) {
     if (!el) return;
     var kepala = '<div class="flex flex-wrap items-center justify-between gap-3">' +
@@ -834,6 +859,7 @@
           kartuAngkaSa('Aktivitas ' + d.hari + ' hari', fmtAngka(totAkt), d.sumberAktivitas === 'supabase' ? 'catatan Audit Log di Supabase' : 'catatan Audit Log (engine ' + UI.esc(String(d.dbMode || '')) + ')', 'history') +
           kartuAngkaSa('Koneksi aktif', fmtAngka(d.koneksi), d.versi ? 'PostgreSQL ' + UI.esc(String(d.versi).split(' ')[0]) : 'engine aplikasi: ' + UI.esc(String(d.dbMode || '')), 'lan') +
         '</div>' +
+        kartuKapasitas(d) +
         '<div class="grid grid-cols-1 xl:grid-cols-2 gap-4 mt-4">' +
           '<div class="rounded-2xl border border-slate-200 dark:border-white/10 p-4"><h4 class="text-sm font-bold mb-1">10 tabel ' + (_sa.metrik === 'baris' ? 'dengan baris terbanyak' : 'terbesar') + '</h4><p class="text-[11px] text-slate-500 mb-3">' + (_sa.metrik === 'baris' ? 'Jumlah baris tepat per tabel.' : 'Ukuran tabel + indeks di Supabase.') + ' Sentuh/arahkan ke batang untuk detail.</p><div id="sa-tabel">' + grafikTabel(d.tabel, _sa.metrik) + '</div></div>' +
           '<div class="rounded-2xl border border-slate-200 dark:border-white/10 p-4"><h4 class="text-sm font-bold mb-1">Aktivitas per hari</h4><p class="text-[11px] text-slate-500 mb-3">Jumlah perubahan data (simpan, hapus, login, pembayaran, dll.) yang tercatat di Audit Log.</p><div id="sa-akt"></div></div>' +

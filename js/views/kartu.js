@@ -1,16 +1,16 @@
 /**
  * kartu.js — Kartu Pelajar MAS Sirojul Athfal
- * - Editor desain halaman DEPAN & BELAKANG (ukuran ID card 8,6 × 5,4 cm)
+ * - Editor desain halaman DEPAN & BELAKANG (ukuran ID card potret 5,4 × 8,6 cm)
  * - Data tersinkron dengan Data Siswa: NIS, NISN, Nama, Jenis Kelamin, Tempat & Tanggal Lahir, Foto
  * - QR berisi NIS, NISN, Nama, TTL + kode presensi bertanda tangan (sama dengan QR di Data Siswa)
  * - Tipografi: grid label/titik dua/nilai sejajar, pilihan jenis huruf & warna aksen
- * - Cetak sebagai JPG 300 dpi (1016 × 638 px), satuan per siswa, ZIP satu kelas, atau lembar A4
+ * - Cetak sebagai JPG 300 dpi (638 × 1016 px), satuan per siswa, ZIP satu kelas, atau lembar A4
  */
 (function (global) {
   'use strict';
 
-  var W = 1016; // 8,6 cm @ 300 dpi
-  var H = 638;  // 5,4 cm @ 300 dpi
+  var W = 638;  // 5,4 cm @ 300 dpi
+  var H = 1016; // 8,6 cm @ 300 dpi
   var BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   var _cfg = null;
   var _gambar = { latarDepan: '', latarBelakang: '', ttd: '' };
@@ -117,195 +117,138 @@
     });
     return baris;
   }
-  function latar(ctx, warna1, warna2, img) {
-    if (img) { gambarCover(ctx, img, 0, 0, W, H); return; }
-    var g = ctx.createLinearGradient(0, 0, W, H);
-    g.addColorStop(0, warna1); g.addColorStop(1, warna2);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    // ornamen lembut
-    ctx.save(); ctx.globalAlpha = 0.08; ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath(); ctx.arc(W - 90, 60, 220, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(60, H + 40, 200, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
+
+  /* ---------- gambar kartu (v1.25.0: potret 5,4 × 8,6 cm) ---------- */
+  /*
+   * DEPAN  : kepala madrasah, foto 3×4 di tengah, nama, kelas, NIS, NISN, jenis kelamin, TTL, tanda tangan, masa berlaku.
+   * BELAKANG: sama dengan label QR Siswa (kepala, SCAN PRESENSI, QR besar, nama, NIS • NISN, kelas).
+   */
+  var HK = 190;   // tinggi kepala kartu
+  async function kepalaKartu(ctx, d, FN, tanpaLatar) {
+    var aksen = d.warnaAksen || '#F5C518';
+    if (!tanpaLatar) {
+      ctx.fillStyle = gradasiKartu(ctx, d); ctx.fillRect(0, 0, W, HK);
+      ctx.save(); ctx.globalAlpha = 0.08; ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(W - 40, 10, 160, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+    var lg = d.tampilLogo ? await logo() : null, xT = 32;
+    if (lg) {
+      ctx.save(); ctx.fillStyle = '#FFFFFF'; kotakBulat(ctx, 30, 42, 104, 104, 22); ctx.fill(); ctx.restore();
+      var sk = Math.min(86 / lg.width, 86 / lg.height);
+      ctx.drawImage(lg, 82 - lg.width * sk / 2, 94 - lg.height * sk / 2, lg.width * sk, lg.height * sk);
+      xT = 156;
+    }
+    var lebar = W - xT - 28;
+    ctx.textAlign = 'left'; ctx.fillStyle = aksen; ctx.font = f('700', 18, FN);
+    teksSpasi(ctx, String(d.judul || 'KARTU PELAJAR').toUpperCase(), xT, 66, 3);
+    ctx.fillStyle = d.warnaTeks;
+    teksMuat(ctx, d.namaSekolah, xT, 103, lebar, 32, '800', 19, FN);
+    // Alamat panjang dilipat maksimal 2 baris supaya tetap terbaca saat dicetak
+    var uk = 16, al;
+    do { ctx.font = f('500', uk, FN); al = bungkus(ctx, d.alamat, lebar); } while (al.length > 2 && --uk > 12);
+    if (al.length > 2) { al = al.slice(0, 2); while (al[1] && ctx.measureText(al[1] + '…').width > lebar) al[1] = al[1].slice(0, -1); al[1] += '…'; }
+    ctx.save(); ctx.globalAlpha = 0.9; al.forEach(function (t, i) { ctx.fillText(t, xT, 130 + i * (uk + 4)); }); ctx.restore();
+    ctx.fillStyle = aksen; ctx.fillRect(0, HK - 4, W, 6);
+  }
+  function gradasiKartu(ctx, d) { var g = ctx.createLinearGradient(0, 0, W, HK); g.addColorStop(0, d.warna1); g.addColorStop(1, d.warna2); return g; }
+  function kakiKartu(ctx, d) { ctx.fillStyle = gradasiKartu(ctx, d); ctx.fillRect(0, H - 22, W, 22); ctx.fillStyle = d.warnaAksen || '#F5C518'; ctx.fillRect(0, H - 26, W, 4); }
+  function pilKelas(ctx, d, FN, kelas, y) {
+    if (!kelas) return;
+    ctx.save(); ctx.textAlign = 'center'; ctx.font = f('700', 19, FN);
+    var t = 'KELAS ' + String(kelas).toUpperCase(), l = ctx.measureText(t).width + 40;
+    ctx.save(); ctx.globalAlpha = 0.14; ctx.fillStyle = d.warna1; kotakBulat(ctx, (W - l) / 2, y, l, 36, 18); ctx.fill(); ctx.restore();
+    ctx.fillStyle = d.warna1; ctx.fillText(t, W / 2, y + 25); ctx.restore();
   }
 
-  /* ---------- gambar kartu ---------- */
-  /*
-   * Grid kartu depan (1016 × 638 px @300 dpi, margin 40 px):
-   *  - Kepala 0–168: logo 108 px, judul kecil berspasi, nama madrasah, alamat
-   *  - Garis aksen 4 px pada y=168
-   *  - Foto 3×4 (180 × 240) di x=40, y=200
-   *  - Data: kolom label rata kiri, titik dua sejajar, nilai; baris 44 px
-   *  - QR 156 px di pojok kanan bawah, pita aksen 10 px di dasar kartu
-   */
   async function gambarDepan(canvas, s, cfg, gbr) {
-    var d = cfg.depan;
+    var d = cfg.depan, b = cfg.belakang || {};   // data tanda tangan & masa berlaku tetap tersimpan di pengaturan lama
     var FN = await siapkanFont(d.font);
     var ctx = canvas.getContext('2d');
     canvas.width = W; canvas.height = H;
     ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-    var bg = await muatGambar(gbr.latarDepan);
-    latar(ctx, d.warna1, d.warna2, bg);
-    var aksen = d.warnaAksen || '#F5C518';
-    var M = 40;
-
-    // Kepala kartu
-    var lg = d.tampilLogo ? await logo() : null;
-    var xTeks = M;
-    if (lg) {
-      ctx.save(); ctx.fillStyle = '#FFFFFF'; ctx.shadowColor = 'rgba(0,0,0,0.18)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
-      kotakBulat(ctx, M, 30, 112, 112, 24); ctx.fill(); ctx.restore();
-      var sk = Math.min(92 / lg.width, 92 / lg.height);
-      ctx.drawImage(lg, M + 56 - lg.width * sk / 2, 86 - lg.height * sk / 2, lg.width * sk, lg.height * sk);
-      xTeks = M + 112 + 26;
+    var aksen = d.warnaAksen || '#F5C518', M = 44, bg = await muatGambar(gbr.latarDepan);
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+    if (bg) {   // gambar latar sendiri: isi kartu diberi alas putih agar tulisan tetap terbaca
+      gambarCover(ctx, bg, 0, 0, W, H);
+      ctx.save(); ctx.globalAlpha = 0.92; ctx.fillStyle = '#FFFFFF'; kotakBulat(ctx, 18, HK + 16, W - 36, H - HK - 58, 26); ctx.fill(); ctx.restore();
     }
-    var lebarKepala = W - xTeks - M;
-    ctx.fillStyle = aksen; ctx.font = f('700', 19, FN);
-    teksSpasi(ctx, String(d.judul || '').toUpperCase(), xTeks, 60, 4);
-    ctx.fillStyle = d.warnaTeks;
-    teksMuat(ctx, d.namaSekolah, xTeks, 104, lebarKepala, 38, '800', 22, FN);
-    ctx.save(); ctx.globalAlpha = 0.85;
-    teksMuat(ctx, d.alamat, xTeks, 136, lebarKepala, 18, '500', 12, FN);
-    ctx.restore();
-    ctx.fillStyle = aksen; ctx.fillRect(M, 166, W - M * 2, 4);
+    await kepalaKartu(ctx, d, FN, !!bg);
 
-    // Foto 3×4
-    var fx = M, fy = 200, fw = 180, fh = 240;
-    ctx.save(); ctx.fillStyle = '#FFFFFF'; ctx.shadowColor = 'rgba(0,0,0,0.2)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 4;
-    kotakBulat(ctx, fx - 5, fy - 5, fw + 10, fh + 10, 16); ctx.fill(); ctx.restore();
+    // Foto 3×4 di tengah
+    var fw = 210, fh = 280, fx = (W - fw) / 2, fy = 224;
+    ctx.save(); ctx.fillStyle = '#FFFFFF'; ctx.shadowColor = 'rgba(15,23,42,0.22)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 5;
+    kotakBulat(ctx, fx - 9, fy - 9, fw + 18, fh + 18, 24); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.strokeStyle = aksen; ctx.lineWidth = 4; kotakBulat(ctx, fx - 9, fy - 9, fw + 18, fh + 18, 24); ctx.stroke(); ctx.restore();
     var foto = await muatGambar(s.foto, true);
-    ctx.save(); kotakBulat(ctx, fx, fy, fw, fh, 12); ctx.clip();
+    ctx.save(); kotakBulat(ctx, fx, fy, fw, fh, 16); ctx.clip();
     if (foto) gambarCover(ctx, foto, fx, fy, fw, fh);
     else {
       ctx.fillStyle = '#E2E8F0'; ctx.fillRect(fx, fy, fw, fh);
       ctx.fillStyle = '#94A3B8';
-      ctx.beginPath(); ctx.arc(fx + fw / 2, fy + 92, 48, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(fx + fw / 2, fy + fh + 10, 84, 92, 0, Math.PI, 0); ctx.fill();
+      ctx.beginPath(); ctx.arc(fx + fw / 2, fy + 108, 54, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(fx + fw / 2, fy + fh + 10, 98, 106, 0, Math.PI, 0); ctx.fill();
     }
     ctx.restore();
-    // Kelas di bawah foto
-    if (s.NamaKelas) {
-      ctx.save(); ctx.fillStyle = aksen; kotakBulat(ctx, fx, fy + fh + 18, fw, 40, 20); ctx.fill(); ctx.restore();
-      ctx.fillStyle = d.warna1; ctx.textAlign = 'center';
-      teksMuat(ctx, 'KELAS ' + s.NamaKelas, fx + fw / 2, fy + fh + 45, fw - 20, 20, '800', 14, FN);
-      ctx.textAlign = 'left';
-    }
 
-    // Data siswa: label | : | nilai (kolom sejajar)
-    var tampilQR = d.tampilQR && s.qr;
-    var qrUk = 168, qrX = W - M - qrUk, qrY = H - 26 - qrUk;
-    var dx = fx + fw + 40;
-    var baris = [
-      ['Nama', s.NamaLengkap],
-      ['NIS', s.NIS],
-      ['NISN', s.NISN],
-      ['Jenis Kelamin', s.JenisKelamin],
-      ['Tempat Lahir', s.TempatLahir],
-      ['Tanggal Lahir', tanggalIndo(s.TanggalLahir)]
-    ];
-    ctx.font = f('500', 20, FN);
-    var lebarLabel = Math.max.apply(null, baris.map(function (b) { return ctx.measureText(b[0]).width; }));
-    var xTitik = dx + lebarLabel + 14, xNilai = xTitik + 18;
-    var y = 226, tinggiBaris = 42;
-    baris.forEach(function (b, i) {
-      var nama = i === 0;
-      // Baris yang sejajar QR dibatasi agar tidak menabrak QR
-      var batasKanan = (tampilQR && y > qrY - 30) ? qrX - 24 : W - M;
-      ctx.fillStyle = d.warnaTeks;
-      ctx.save(); ctx.globalAlpha = 0.8; ctx.font = f('500', 20, FN); ctx.fillText(b[0], dx, y); ctx.fillText(':', xTitik, y); ctx.restore();
-      teksMuat(ctx, String(b[1] || '-'), xNilai, y, batasKanan - xNilai, nama ? 25 : 22, nama ? '800' : '700', 15, FN);
-      if (nama) { ctx.save(); ctx.globalAlpha = 0.25; ctx.fillRect(dx, y + 15, (tampilQR ? qrX - 24 : W - M) - dx, 1.5); ctx.restore(); y += 10; }
-      y += tinggiBaris;
+    // Nama & kelas
+    ctx.textAlign = 'center'; ctx.fillStyle = '#0F172A';
+    teksMuat(ctx, String(s.NamaLengkap || '-'), W / 2, 560, W - 56, 32, '800', 17, FN);
+    pilKelas(ctx, d, FN, s.NamaKelas, 577);
+
+    // Identitas: label | : | nilai (kolom sejajar)
+    var baris = [['NIS', s.NIS], ['NISN', s.NISN], ['Jenis Kelamin', s.JenisKelamin], ['Tempat, Tgl Lahir', [s.TempatLahir, tanggalIndo(s.TanggalLahir)].filter(function (x) { return x && x !== '-'; }).join(', ')]];
+    ctx.textAlign = 'left'; ctx.font = f('500', 19, FN);
+    var xTitik = M + Math.max.apply(null, baris.map(function (r) { return ctx.measureText(r[0]).width; })) + 12, xN = xTitik + 16, y = 658;
+    baris.forEach(function (r, i) {
+      ctx.fillStyle = '#475569'; ctx.font = f('500', 19, FN); ctx.fillText(r[0], M, y); ctx.fillText(':', xTitik, y);
+      ctx.fillStyle = '#0F172A'; teksMuat(ctx, String(r[1] || '-'), xN, y, W - M - xN, 21, '700', 13, FN);
+      if (i < baris.length - 1) { ctx.fillStyle = '#E2E8F0'; ctx.fillRect(M, y + 11, W - M * 2, 1.5); }
+      y += 36;
     });
 
-    // QR presensi
-    if (tampilQR) {
-      var q = await qrGambar(s.qr, 420, d.warnaQR);
-      if (q) {
-        ctx.save(); ctx.fillStyle = '#FFFFFF'; kotakBulat(ctx, qrX - 8, qrY - 8, qrUk + 16, qrUk + 16, 14); ctx.fill(); ctx.restore();
-        ctx.drawImage(q, qrX, qrY, qrUk, qrUk);
-        ctx.fillStyle = d.warnaTeks; ctx.textAlign = 'center'; ctx.font = f('700', 13, FN);
-        teksSpasi(ctx, String(d.labelQR === undefined ? 'SCAN PRESENSI' : d.labelQR).toUpperCase(), qrX + qrUk / 2, qrY - 18, 2);
-        ctx.textAlign = 'left';
-      }
+    // Tanda tangan (kanan) & masa berlaku (kiri)
+    var tx = W - M - 140;
+    ctx.textAlign = 'center'; ctx.fillStyle = '#334155'; 
+    teksMuat(ctx, b.kotaTanggal || '', tx, 812, 280, 17, '500', 12, FN);
+    teksMuat(ctx, b.jabatanTtd || '', tx, 834, 280, 17, '500', 12, FN);
+    var ttd = await muatGambar(gbr.ttd);
+    if (ttd) { var th = Math.min(80, 240 * ttd.height / ttd.width), tw = ttd.width * th / ttd.height; ctx.drawImage(ttd, tx - tw / 2, 840 + (80 - th) / 2, tw, th); }
+    ctx.fillStyle = '#0F172A';
+    if (b.namaTtd) {
+      teksMuat(ctx, b.namaTtd, tx, 942, 280, 18, '800', 11, FN);
+      var ln = Math.min(280, ctx.measureText(b.namaTtd).width); ctx.fillRect(tx - ln / 2, 948, ln, 1.5);
     }
-    // Pita aksen dasar
-    ctx.fillStyle = aksen; ctx.fillRect(0, H - 10, W, 10);
+    if (b.nipTtd) { ctx.fillStyle = '#334155'; teksMuat(ctx, b.nipTtd, tx, 968, 280, 15, '500', 11, FN); }
+    ctx.textAlign = 'left';
+    if (b.berlaku) {
+      ctx.fillStyle = d.warna1; ctx.font = f('700', 15, FN);
+      var br = bungkus(ctx, b.berlaku, 200).slice(0, 3), y0 = 942 - (br.length - 1) * 21;
+      ctx.fillStyle = aksen; ctx.fillRect(M, y0 - 16, 4, br.length * 21);
+      ctx.fillStyle = d.warna1; br.forEach(function (t, i) { ctx.fillText(t, M + 14, y0 + i * 21); });
+    }
+    kakiKartu(ctx, d);
     return canvas;
   }
 
-  async function gambarBelakang(canvas, s, cfg, gbr) {
-    var b = cfg.belakang;
-    var FN = await siapkanFont(b.font);
-    var ctx = canvas.getContext('2d');
+  /** Halaman belakang = desain QR Siswa, ukuran kartu */
+  async function gambarBelakang(canvas, s, cfg) {
+    var d = cfg.depan, FN = await siapkanFont(d.font), ctx = canvas.getContext('2d'), aksen = d.warnaAksen || '#F5C518';
     canvas.width = W; canvas.height = H;
-    ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-    var bg = await muatGambar(gbr.latarBelakang);
-    latar(ctx, b.warna1, b.warna2, bg);
-    var aksen = b.warnaAksen || '#14532D';
-    var M = 48;
-
-    // Logo samar di tengah sebagai watermark
-    var lg = await logo();
-    if (lg && !bg) { ctx.save(); ctx.globalAlpha = 0.06; ctx.drawImage(lg, W / 2 - 190, H / 2 - 170, 380, 380); ctx.restore(); }
-
-    // Pita aksen atas + judul
-    ctx.fillStyle = aksen; ctx.fillRect(0, 0, W, 10);
-    ctx.fillStyle = aksen; ctx.textAlign = 'center'; ctx.font = f('800', 26, FN);
-    teksSpasi(ctx, String(b.judul || '').toUpperCase(), W / 2, 64, 5);
-    ctx.textAlign = 'left';
-    ctx.fillRect(W / 2 - 40, 80, 80, 4);
-
-    // Isi ketentuan: nomor menggantung (hanging indent) agar rapi
-    var tampilQR = b.tampilQR && s.qr;
-    ctx.fillStyle = b.warnaTeks;
-    ctx.font = f('500', 20, FN);
-    var y = 122, maxY = 388;
-    String(b.isi || '').split('\n').forEach(function (par) {
-      if (y > maxY) return;
-      var m = par.match(/^\s*(\d+[.)]|[-•])\s+(.*)$/);
-      var nomor = m ? m[1] : '', teks = m ? m[2] : par;
-      var xIsi = nomor ? M + 34 : M;
-      if (nomor) { ctx.save(); ctx.font = f('700', 20, FN); ctx.fillStyle = aksen; ctx.fillText(nomor, M, y); ctx.restore(); }
-      bungkus(ctx, teks, W - M - xIsi).forEach(function (t) {
-        if (y > maxY) return;
-        ctx.fillText(t, xIsi, y); y += 29;
-      });
-      y += 4;
-    });
-
-    // Tanda tangan (kanan bawah, rata tengah blok)
-    var tx = W - M - 150;
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+    await kepalaKartu(ctx, d, FN);
+    var lbl = String(d.labelQR === undefined ? 'SCAN PRESENSI' : d.labelQR).toUpperCase(), u = 456, qx = (W - u) / 2, qy = lbl ? 288 : 262;
     ctx.textAlign = 'center';
-    ctx.font = f('500', 18, FN);
-    ctx.fillText(b.kotaTanggal || '', tx, 428);
-    ctx.fillText(b.jabatanTtd || '', tx, 452);
-    var ttd = await muatGambar(gbr.ttd);
-    if (ttd) {
-      var th = 86, tw = Math.min(250, ttd.width * th / ttd.height);
-      ctx.drawImage(ttd, tx - tw / 2, 460, tw, th);
-    }
-    if (b.namaTtd) {
-      teksMuat(ctx, b.namaTtd, tx, 572, 300, 20, '800', 14, FN);
-      var lebarNama = Math.min(300, ctx.measureText(b.namaTtd).width);
-      ctx.fillRect(tx - lebarNama / 2, 579, lebarNama, 2);
-    }
-    if (b.nipTtd) { ctx.font = f('500', 16, FN); ctx.fillText(b.nipTtd, tx, 602); }
+    if (lbl) { ctx.fillStyle = warnaQrValid(d.warnaQR); ctx.font = f('800', 22, FN); teksSpasi(ctx, lbl, W / 2, 247, 3); }
+    ctx.save(); ctx.strokeStyle = aksen; ctx.lineWidth = 4; kotakBulat(ctx, qx - 17, qy - 17, u + 34, u + 34, 24); ctx.stroke(); ctx.restore();
+    var q = s.qr ? await qrGambar(s.qr, 912, d.warnaQR) : null;
+    if (q) ctx.drawImage(q, qx, qy, u, u);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#0F172A';
+    teksMuat(ctx, String(s.NamaLengkap || '-'), W / 2, qy + u + 74, W - 56, 32, '800', 17, FN);
+    ctx.fillStyle = '#334155';
+    teksMuat(ctx, 'NIS ' + (s.NIS || '-') + '   •   NISN ' + (s.NISN || '-'), W / 2, qy + u + 112, W - 56, 21, '600', 14, FN);
+    pilKelas(ctx, d, FN, s.NamaKelas, qy + u + 132);
+    kakiKartu(ctx, d);
     ctx.textAlign = 'left';
-
-    // Kiri bawah: QR (opsional) & masa berlaku
-    if (tampilQR) {
-      var q = await qrGambar(s.qr, 360, (cfg.depan || {}).warnaQR);
-      if (q) { ctx.save(); ctx.fillStyle = '#FFFFFF'; kotakBulat(ctx, M - 6, 430, 166, 166, 12); ctx.fill(); ctx.restore(); ctx.drawImage(q, M, 436, 154, 154); }
-    }
-    if (b.berlaku) {
-      var bx = tampilQR ? M + 180 : M;
-      ctx.font = f('700', 15, FN);
-      var lb = ctx.measureText(b.berlaku).width + 32;
-      ctx.save(); ctx.globalAlpha = 0.12; ctx.fillStyle = aksen; kotakBulat(ctx, bx, 568, lb, 36, 18); ctx.fill(); ctx.restore();
-      ctx.fillStyle = aksen; ctx.fillText(b.berlaku, bx + 16, 592);
-    }
-    ctx.fillStyle = aksen; ctx.fillRect(0, H - 10, W, 10);
     return canvas;
   }
 
@@ -368,34 +311,29 @@
               inp('depan', 'warnaAksen', 'Warna aksen (garis, judul)', 'color') + pilihFont('depan') +
               inp('depan', 'judul', 'Judul kartu', 'wide') + inp('depan', 'namaSekolah', 'Nama sekolah', 'wide') + inp('depan', 'alamat', 'Alamat', 'wide') +
             '</div>' +
-            '<div class="flex flex-wrap gap-4">' + inp('depan', 'tampilLogo', 'Tampilkan logo', 'check') + inp('depan', 'tampilQR', 'QR presensi di depan', 'check') + '</div>' +
-            '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' + inp('depan', 'warnaQR', 'Warna QR', 'color') + inp('depan', 'labelQR', 'Tulisan di atas QR') + '</div>' +
-            '<p class="text-[11px] text-slate-500 -mt-1">Warna & tulisan QR juga dipakai di menu <b>QR Siswa</b> (QR seluruh siswa) dan tombol QR di Data Siswa. Pakai warna gelap agar mudah dipindai.</p>' +
-            unggah('up-latar-depan', 'Gambar latar depan (opsional, menggantikan warna)') +
-          '</div>' +
-          '<div class="sirfal-card p-5 flex flex-col gap-3"><h3 class="font-title font-bold text-base">Halaman Belakang</h3>' +
-            '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' +
-              inp('belakang', 'warna1', 'Warna latar 1', 'color') + inp('belakang', 'warna2', 'Warna latar 2', 'color') + inp('belakang', 'warnaTeks', 'Warna teks', 'color') +
-              inp('belakang', 'warnaAksen', 'Warna aksen', 'color') + pilihFont('belakang') +
-              inp('belakang', 'judul', 'Judul', 'wide') + inp('belakang', 'isi', 'Isi / ketentuan kartu', 'area') +
+            '<div class="flex flex-wrap gap-4">' + inp('depan', 'tampilLogo', 'Tampilkan logo', 'check') + '</div>' +
+            unggah('up-latar-depan', 'Gambar latar depan (opsional). Pakai gambar potret 638 × 1016 piksel') +
+            '<div class="pt-3 mt-1 border-t border-slate-200 dark:border-white/10 flex flex-col gap-3"><h4 class="font-title font-bold text-sm">Tanda tangan & masa berlaku</h4><div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' +
               inp('belakang', 'kotaTanggal', 'Kota & tanggal terbit', 'wide') +
               inp('belakang', 'jabatanTtd', 'Jabatan penanda tangan', 'wide') + inp('belakang', 'namaTtd', 'Nama penanda tangan', 'wide') + inp('belakang', 'nipTtd', 'NIP / NIK penanda tangan', 'wide') +
-              inp('belakang', 'berlaku', 'Masa berlaku', 'wide') +
-            '</div>' +
-            inp('belakang', 'tampilQR', 'QR presensi di belakang', 'check') +
-            unggah('up-ttd', 'Gambar tanda tangan / stempel (PNG transparan)') +
-            unggah('up-latar-belakang', 'Gambar latar belakang (opsional)') +
+              inp('belakang', 'berlaku', 'Masa berlaku', 'wide') + '</div>' +
+              unggah('up-ttd', 'Gambar tanda tangan / stempel (PNG transparan)') + '</div>' +
+          '</div>' +
+          '<div class="sirfal-card p-5 flex flex-col gap-3"><h3 class="font-title font-bold text-base">Halaman Belakang</h3>' +
+            '<p class="text-xs text-slate-500">Diambil dari <b>QR Siswa</b>: kepala kartu, QR presensi, nama, NIS, NISN, dan kelas. Warna, huruf, dan logonya mengikuti Halaman Depan.</p>' +
+            '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' + inp('depan', 'warnaQR', 'Warna QR', 'color') + '<div class="sm:col-span-2">' + inp('depan', 'labelQR', 'Tulisan di atas QR') + '</div></div>' +
+            '<p class="text-[11px] text-slate-500">Dipakai juga di menu <b>QR Siswa</b> dan tombol QR di Data Siswa. Pakai warna gelap agar mudah dipindai.</p>' +
           '</div>' +
           '<button type="button" id="kartu-simpan" class="btn-pill btn-primary text-sm self-start"><span class="material-symbols-outlined text-base">save</span><span>Simpan Desain</span></button>' +
         '</div>' +
         '<div class="xl:col-span-7 flex flex-col gap-4">' +
           '<div class="sirfal-card p-5 flex flex-col gap-3 xl:sticky xl:top-24">' +
-            '<div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-title font-bold text-base">Pratinjau (8,6 × 5,4 cm)</h3>' +
+            '<div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-title font-bold text-base">Pratinjau (5,4 × 8,6 cm)</h3>' +
               '<select id="kartu-contoh" class="rounded-full border-slate-300 dark:bg-dark-surface-2 text-xs max-w-[220px]"><option value="">Data contoh</option>' +
                 siswaBoot.map(function (s) { return '<option value="' + UI.esc(s.SiswaID) + '">' + UI.esc(s.NamaLengkap) + '</option>'; }).join('') + '</select></div>' +
-            '<p class="text-[11px] text-slate-500">Depan</p><canvas id="pv-depan" class="w-full rounded-xl shadow border border-slate-200" style="aspect-ratio:86/54"></canvas>' +
-            '<p class="text-[11px] text-slate-500">Belakang</p><canvas id="pv-belakang" class="w-full rounded-xl shadow border border-slate-200" style="aspect-ratio:86/54"></canvas>' +
-            '<p class="text-[11px] text-slate-500">Hasil cetak JPG berukuran 1016 × 638 piksel (300 dpi) = 8,6 × 5,4 cm. Cetak dengan skala 100% / "ukuran sebenarnya".</p>' +
+            '<div class="grid grid-cols-2 gap-4 max-w-[680px]"><figure class="m-0"><figcaption class="text-[11px] text-slate-500 mb-1">Depan</figcaption><canvas id="pv-depan" class="w-full rounded-xl shadow border border-slate-200" style="aspect-ratio:638/1016"></canvas></figure>' +
+            '<figure class="m-0"><figcaption class="text-[11px] text-slate-500 mb-1">Belakang</figcaption><canvas id="pv-belakang" class="w-full rounded-xl shadow border border-slate-200" style="aspect-ratio:638/1016"></canvas></figure></div>' +
+            '<p class="text-[11px] text-slate-500">Hasil cetak JPG berukuran 638 × 1016 piksel (300 dpi) = 5,4 × 8,6 cm. Cetak dengan skala 100% / "ukuran sebenarnya".</p>' +
           '</div>' +
         '</div>' +
       '</div>';
@@ -424,7 +362,7 @@
       inpEl.addEventListener('input', ev);
       inpEl.addEventListener('change', ev);
     });
-    [['up-latar-depan', 'latarDepan', 1400], ['up-latar-belakang', 'latarBelakang', 1400], ['up-ttd', 'ttd', 700]].forEach(function (x) {
+    [['up-latar-depan', 'latarDepan', 1400], ['up-ttd', 'ttd', 700]].forEach(function (x) {
       document.getElementById(x[0]).onchange = async function (e) {
         var f = e.target.files[0]; if (!f) return;
         try {
@@ -485,7 +423,7 @@
    * ========================================================================== */
   var _kelasCetak = '';
   var PER_MUAT = 30;          // siswa per panggilan server (foto ikut dikirim)
-  var TW = 340, TH = 213;     // ukuran pratinjau di layar (kartu asli 1016 × 638)
+  var TW = 319, TH = 508;     // ukuran pratinjau di layar (kartu asli 638 × 1016)
   async function renderCetak(el, pilihanAwal) {
     var kelas = (App.bootData && App.bootData.kelas) || [];
     var totalAktif = ((App.bootData && App.bootData.siswa) || []).filter(function (s) { return s.Status !== 'Nonaktif'; }).length;
@@ -506,7 +444,7 @@
         '</div>' +
         '<div class="flex flex-col gap-1.5"><div id="ct-status" class="text-xs text-slate-500"></div>' +
           '<div id="ct-bar" class="hidden h-1.5 rounded-full bg-slate-100 dark:bg-dark-surface-3 overflow-hidden"><div class="h-full bg-light-primary dark:bg-dark-primary transition-all" style="width:0%"></div></div></div>' +
-        '<div id="ct-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>' +
+        '<div id="ct-grid" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4"></div>' +
       '</div>';
 
     var data = [];
@@ -545,9 +483,9 @@
     function tambahKartu(siswa) {
       var kartu = document.createElement('div');
       kartu.className = 'sirfal-card p-3 flex flex-col gap-2';
-      kartu.innerHTML = '<canvas width="' + TW + '" height="' + TH + '" class="w-full rounded-lg border border-slate-200 bg-slate-50" style="aspect-ratio:86/54"></canvas>' +
-        '<div class="flex items-center justify-between gap-2"><p class="text-xs font-semibold truncate">' + UI.esc(siswa.NamaLengkap) + (siswa.foto ? '' : ' <span class="text-warning">(tanpa foto)</span>') + '</p>' +
-        '<div class="flex gap-1 shrink-0"><button type="button" data-dl="depan" class="px-2.5 py-1 rounded-full bg-mint-surface text-on-mint-surface text-[11px] font-semibold">JPG Depan</button>' +
+      kartu.innerHTML = '<canvas width="' + TW + '" height="' + TH + '" class="w-full rounded-lg border border-slate-200 bg-slate-50" style="aspect-ratio:638/1016"></canvas>' +
+        '<div class="flex flex-col gap-2"><p class="text-xs font-semibold break-words">' + UI.esc(siswa.NamaLengkap) + (siswa.foto ? '' : ' <span class="text-warning">(tanpa foto)</span>') + '</p>' +
+        '<div class="flex flex-wrap gap-1"><button type="button" data-dl="depan" class="px-2.5 py-1 rounded-full bg-mint-surface text-on-mint-surface text-[11px] font-semibold">JPG Depan</button>' +
         '<button type="button" data-dl="belakang" class="px-2.5 py-1 rounded-full bg-info-bg text-info text-[11px] font-semibold">JPG Belakang</button></div></div>';
       grid.appendChild(kartu);
       var kanvas = kartu.querySelector('canvas');
@@ -628,8 +566,8 @@
     };
     btnA4.onclick = async function () {
       await UI.withBusy(btnA4, async function () {
-        // A4 300 dpi = 2480 × 3508 px; 2 kolom × 5 baris = 10 kartu per lembar
-        var per = 10, lembar = 0, totalLembar = Math.ceil(data.length / per);
+        // A4 300 dpi = 2480 × 3508 px; 3 kolom × 3 baris = 9 kartu potret per lembar
+        var per = 9, lembar = 0, totalLembar = Math.ceil(data.length / per);
         var zip = totalLembar > 1 && global.JSZip ? new global.JSZip() : null;
         for (var mulai = 0; mulai < data.length; mulai += per) {
           lembar++;
@@ -639,12 +577,12 @@
             var sisi = si === 0 ? 'depan' : 'belakang';
             var c = document.createElement('canvas'); c.width = 2480; c.height = 3508;
             var ctx = c.getContext('2d'); ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, c.width, c.height);
-            var mx = Math.round((2480 - 2 * W - 60) / 2), my = 180;
+            var mx = Math.round((2480 - 3 * W - 120) / 2), my = 180;
             var potong = data.slice(mulai, mulai + per);
             for (var i = 0; i < potong.length; i++) {
-              var col = i % 2, row = Math.floor(i / 2);
+              var col = i % 3, row = Math.floor(i / 3);
               // Belakang dicerminkan kolomnya agar pas saat dicetak bolak-balik
-              if (sisi === 'belakang') col = 1 - col;
+              if (sisi === 'belakang') col = 2 - col;
               var kc = document.createElement('canvas');
               if (sisi === 'depan') await gambarDepan(kc, potong[i], _cfg, _gambar); else await gambarBelakang(kc, potong[i], _cfg, _gambar);
               var x = mx + col * (W + 60), y = my + row * (H + 40);
